@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import Backdrop from './Backdrop';
 import { Ic } from './icons';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -54,7 +53,7 @@ export function AuthScreen({ mode, setMode, onSubmit, onReset, color, notice }) 
 
   return (
     <div className="auth">
-      <Backdrop color={color} playing />
+      <div className="blobs" aria-hidden="true"><i /><i /><i /><i /></div>
       <section className="auth-brand">
         <div className="mark" role="img" aria-label="Void">void</div>
         <p className="auth-tag">Every source. One queue.</p>
@@ -95,10 +94,10 @@ export function AuthScreen({ mode, setMode, onSubmit, onReset, color, notice }) 
               <label htmlFor={`${uid}-e`}>Email</label>
               <div className="input" data-invalid={!!showEmailErr}>
                 <input id={`${uid}-e`} ref={emailRef} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
-                  value={email} onChange={(e) => setEmail(e.target.value)} onBlur={() => setTouched((t) => ({ ...t, email: true }))}
+                  value={email} onChange={(e) => setEmail(e.target.value)} onBlur={() => email && setTouched((t) => ({ ...t, email: true }))}
                   aria-invalid={!!showEmailErr} aria-describedby={showEmailErr ? `${uid}-ee` : undefined} />
               </div>
-              {showEmailErr && <p className="field-err" id={`${uid}-ee`}>{emailErr}</p>}
+              <p className="field-err" id={`${uid}-ee`} aria-live="polite">{showEmailErr || ''}</p>
             </div>
 
             {!reset && (
@@ -109,14 +108,15 @@ export function AuthScreen({ mode, setMode, onSubmit, onReset, color, notice }) 
                 </div>
                 <div className="input" data-invalid={!!showPassErr}>
                   <input id={`${uid}-p`} ref={passRef} type={show ? 'text' : 'password'} autoComplete={login ? 'current-password' : 'new-password'}
-                    value={password} onChange={(e) => setPassword(e.target.value)} onBlur={() => setTouched((t) => ({ ...t, password: true }))}
+                    value={password} onChange={(e) => setPassword(e.target.value)} onBlur={() => password && setTouched((t) => ({ ...t, password: true }))}
                     aria-invalid={!!showPassErr} aria-describedby={showPassErr ? `${uid}-pe` : !login ? `${uid}-ph` : undefined} />
                   <button type="button" aria-label={show ? 'Hide password' : 'Show password'} aria-pressed={show} onClick={() => setShow((v) => !v)}>
                     {show ? <Ic.eyeOff s={19} /> : <Ic.eye s={19} />}
                   </button>
                 </div>
-                {showPassErr ? <p className="field-err" id={`${uid}-pe`}>{passErr}</p>
-                  : !login && <p className="hint" id={`${uid}-ph`}>At least 6 characters.</p>}
+                {showPassErr || login
+                  ? <p className="field-err" id={`${uid}-pe`} aria-live="polite">{showPassErr || ''}</p>
+                  : <p className="hint field-line" id={`${uid}-ph`}>At least 6 characters.</p>}
               </div>
             )}
 
@@ -146,7 +146,7 @@ export function SignedOutScreen({ onLogin, onSignup, color }) {
   useEffect(() => { heading.current?.focus(); }, []);
   return (
     <div className="auth out">
-      <Backdrop color={color} />
+      <div className="blobs" aria-hidden="true"><i /><i /><i /><i /></div>
       <main className="out-card" id="main">
         <div className="out-ic" aria-hidden="true"><i /></div>
         <h1 ref={heading} tabIndex={-1}>You’re signed out</h1>

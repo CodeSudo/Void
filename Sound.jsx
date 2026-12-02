@@ -33,7 +33,7 @@ export default function Sound({ crossfade, onCrossfade, eq, eqSupported, onEqTog
           </button>
         </div>
         {eqSupported === false && <p className="hint warn">Your browser or the audio source blocks the equalizer, so it’s switched off.</p>}
-        <div className={`eq${eq.on ? '' : ' off'}`}>
+        <div className={`eqbox${eq.on ? '' : ' off'}`}>
           <div className="chips" role="group" aria-label="Equalizer presets">
             {Object.entries(EQ_PRESETS).map(([name, g]) => (
               <button key={name} disabled={!eq.on} aria-pressed={same(eq.gains, g)} className={`chip${same(eq.gains, g) ? ' on' : ''}`} onClick={() => onEqPreset(g)}>{name}</button>

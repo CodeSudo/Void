@@ -6,7 +6,7 @@ import { signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, se
 import { doc, setDoc, getDoc, updateDoc, deleteDoc, arrayUnion, arrayRemove, collection, addDoc, onSnapshot, query, deleteField, increment } from 'firebase/firestore';
 import { API_BASE, APIs, MOODS, fetchLaunch, fetchJson, resolveSong } from './api';
 import { Ic } from './icons';
-import Backdrop from './Backdrop';
+import Wave from './Wave';
 import Modal from './Modal';
 import { AuthScreen, SignedOutScreen } from './Auth';
 import Lyrics from './Lyrics';
@@ -20,8 +20,9 @@ import MiniPlayer from './MiniPlayer';
 import { loadAds, pickAd, createAdGate } from './ads';
 
 // ---------- Constants ----------
-const ACC = { rose: '255 93 143', ember: '255 142 66', aurora: '96 224 190', ultra: '139 124 255' };
-const NAV = [['home', 'Home', 'home'], ['search', 'Search', 'search'], ['library', 'Library', 'library'], ['profile', 'Settings', 'user']];
+const ACC = { blue: '53 78 207', coral: '254 120 95', mint: '160 232 212', lavender: '187 169 245' };
+const ON = { blue: '#ffffff', coral: '#1B2133', mint: '#1B2133', lavender: '#1B2133' }; // text colour that stays readable on each accent
+const NAV = [['home', 'Home', 'home'], ['search', 'Search', 'search'], ['library', 'Library', 'music'], ['profile', 'Settings', 'user']];
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 const LANGS = ['hindi', 'english', 'punjabi', 'tamil', 'telugu', 'marathi', 'gujarati', 'bengali', 'kannada', 'malayalam', 'bhojpuri', 'haryanvi'];
 const TYPE_LABEL = { song: 'Song', album: 'Album', playlist: 'Playlist', artist: 'Artist', radio_station: 'Radio', mix: 'Mix', channel: 'Channel', show: 'Podcast' };
@@ -32,7 +33,8 @@ const SHELVES = [
   ['Editors’ picks', 'editorial', 'playlist'], ['Fresh hits', 'fresh', 'playlist'], ['Best of the 90s', 'nineties', 'playlist'],
   ['New Hindi pop', 'hindiPop', 'album'], ['Artist radio', 'radio', 'artist'],
 ];
-const TOAST = { style: { background: '#1a1a28', color: '#f3f1f8', border: '1px solid rgba(255,255,255,.08)', borderRadius: '14px' } };
+const TOAST = { style: { background: '#FCFAF2', color: '#1B2133', border: '2px solid #1B2133', borderRadius: '14px', boxShadow: '3px 3px 0 #1B2133', fontWeight: 700 } };
+const badgeFor = (title) => (/trending/i.test(title) ? { text: 'Trending', cls: 's-lav' } : /\bnew\b/i.test(title) ? { text: 'New', cls: 's-yellow' } : null);
 const AUTH_ERRORS = {
   'auth/invalid-credential': 'That email and password don’t match.', 'auth/invalid-login-credentials': 'That email and password don’t match.',
   'auth/user-not-found': 'That email and password don’t match.', 'auth/wrong-password': 'That email and password don’t match.',
@@ -561,8 +563,7 @@ function App() {
   const [libTab, setLibTab] = useState('playlists');
   const [panel, setPanel] = useState('queue');
   const [pop, setPop] = useState(false);
-  const [glow, setGlow] = useState(null);
-  const [accent, setAccent] = useState(() => localStorage.getItem('void_accent') || 'rose');
+  const [accent, setAccent] = useState(() => { const v = localStorage.getItem('void_accent'); return ACC[v] ? v : 'blue'; });
   const [speed, setSpeed] = useState(1);
   const [muted, setMuted] = useState(false);
   const [sleepMin, setSleepMin] = useState(0);
@@ -591,28 +592,6 @@ function App() {
 
   // Re-run the current search when the source changes
   useEffect(() => { if (searched) doSearch(searched); }, [source]);
-
-  // Ambient light: sample the artwork's colourful pixels for the glow
-  useEffect(() => {
-    const u = currentSong && getImg(currentSong.image);
-    if (!u || u === FALLBACK) { setGlow(null); return; }
-    const im = new Image(); im.crossOrigin = 'anonymous';
-    im.onload = () => {
-      try {
-        const c = document.createElement('canvas'); c.width = c.height = 16;
-        const x = c.getContext('2d'); x.drawImage(im, 0, 0, 16, 16);
-        const d = x.getImageData(0, 0, 16, 16).data; let r = 0, g = 0, b = 0, n = 0;
-        for (let i = 0; i < d.length; i += 4) {
-          const hi = Math.max(d[i], d[i + 1], d[i + 2]), lo = Math.min(d[i], d[i + 1], d[i + 2]);
-          if (hi - lo < 40 || hi < 60) continue;
-          r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
-        }
-        setGlow(n ? `${(r / n) | 0} ${(g / n) | 0} ${(b / n) | 0}` : null);
-      } catch { setGlow(null); }
-    };
-    im.onerror = () => setGlow(null);
-    im.src = u;
-  }, [currentSong?.id]);
 
   // Sleep timer
   useEffect(() => {
@@ -1085,6 +1064,7 @@ function App() {
   const greet = hr < 5 ? 'Good night' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
   const launchHero = launch.find((x) => /trending/i.test(x.title))?.items.find((i) => i.type === 'song') || launch[0]?.items[0];
   const feat = launchHero || homeData.trending[0];
+  const heroTrending = !!launchHero && launch.some((x) => /trending/i.test(x.title) && x.items.includes(launchHero));
   const isCustom = !!selectedItem && userPlaylists.some((p) => p.id === selectedItem.id);
   const noResults = !loading && searched && !resSongs.length && !resAlbums.length && !resArtists.length && !resPlaylists.length;
   const navTab = ['details', 'mood', 'artist'].includes(tab) ? lastMain.current : tab;
@@ -1094,21 +1074,23 @@ function App() {
   // ---------- render helpers ----------
   const skeleton = (n = 6) => <div className="scroller">{Array.from({ length: n }, (_, i) => <div key={i} className="card"><div className="cover sk" /><div className="sk-line sk" /></div>)}</div>;
 
-  const card = (it, type) => (
+  const card = (it, type, badge) => (
     <article key={it.id} className={`card${type === 'artist' ? ' artist' : ''}`} tabIndex={0}
       onClick={() => handleCardClick(it, type)} onKeyDown={(e) => e.key === 'Enter' && handleCardClick(it, type)}>
+      {badge && <span className={`sticker ${badge.cls}`}>{badge.text}</span>}
       <div className={`cover${type === 'artist' ? ' round' : ''}`}><img src={getImg(it.image)} alt="" loading="lazy" /></div>
       <h3>{getName(it)}</h3><p>{subOf(it, type)}</p>
     </article>
   );
 
   const shelf = (title, items, type) => items?.length > 0 && (
-    <section className="shelf" key={title}><h2>{title}</h2><div className="scroller">{items.map((it) => card(it, type))}</div></section>
+    <section className="shelf" key={title}><h2>{title}</h2><div className="scroller">{items.map((it, i) => card(it, type, i < 3 && badgeFor(title)))}</div></section>
   );
 
-  const launchCard = (it, i) => (
+  const launchCard = (it, i, badge) => (
     <article key={`${it.id}-${i}`} className={`card${it.type === 'artist' ? ' artist' : ''}`} tabIndex={0}
       onClick={() => openLaunchItem(it)} onKeyDown={(e) => e.key === 'Enter' && openLaunchItem(it)}>
+      {badge && <span className={`sticker ${badge.cls}`}>{badge.text}</span>}
       <div className={`cover${it.type === 'artist' ? ' round' : ''}`}><img src={getImg(it.image)} alt="" loading="lazy" /></div>
       <h3>{getName(it)}</h3><p>{decode(it.subtitle) || TYPE_LABEL[it.type] || ''}</p>
     </article>
@@ -1116,7 +1098,7 @@ function App() {
   const launchShelf = (sec) => (
     <section className="shelf" key={sec.id}>
       <h2>{decode(sec.title)}</h2>{sec.subtitle && <p className="sub shelf-sub">{decode(sec.subtitle)}</p>}
-      <div className="scroller">{sec.items.map(launchCard)}</div>
+      <div className="scroller">{sec.items.map((it, i) => launchCard(it, i, i < 3 && badgeFor(decode(sec.title))))}</div>
     </section>
   );
 
@@ -1126,7 +1108,7 @@ function App() {
     return (
       <div key={`${s.id}-${i}`} className={`row${on ? ' on' : ''}`}>
         <button className="row-main" onClick={() => playSong(list, i)}>
-          <span className="idx">{on && isPlaying ? <span className="eq"><i /><i /><i /></span> : <><b>{i + 1}</b><Ic.play s={14} /></>}</span>
+          <span className="pbtn" aria-hidden="true">{on && isPlaying ? <span className="eq"><i /><i /><i /></span> : <Ic.play s={14} />}</span>
           <img src={getImg(s.image)} alt="" loading="lazy" />
           <span className="meta"><b>{getName(s)}</b><small>{getDesc(s)}</small></span>
         </button>
@@ -1152,10 +1134,9 @@ function App() {
   );
 
   const scrub = (
-    <div className="scrub-wrap">
+    <div className="wave-row">
       <span>{formatTime(progress)}</span>
-      <input className="scrub" type="range" aria-label="Seek" min="0" max={duration || 0} step="1" value={Math.min(progress, duration || 0)}
-        style={{ '--p': `${pct}%`, '--b': `${bpct}%` }} onChange={(e) => seekTo(+e.target.value)} onPointerUp={(e) => e.currentTarget.blur()} />
+      <Wave id={currentSong?.id} progress={progress} duration={duration} onSeek={seekTo} valueText={`${formatTime(progress)} of ${formatTime(duration)}`} />
       <span>{formatTime(duration)}</span>
     </div>
   );
@@ -1163,12 +1144,11 @@ function App() {
   const vol = muted ? 0 : volume;
 
   return (
-    <div className="shell" style={{ '--ar': ACC[accent], '--glow': glow || ACC[accent] }}>
+    <div className="shell" style={{ '--ar': ACC[accent], '--on-accent': ON[accent] }}>
       <Toaster position="top-center" toastOptions={TOAST} />
       <a className="skip" href="#main">Skip to content</a>
       <p className="sr" aria-live="polite">{currentSong ? `${isPlaying ? 'Now playing' : 'Paused'}: ${getName(currentSong)}` : ''}</p>
-      <div key={glow || 'default'} className="aura" />
-      <Backdrop color={glow || ACC[accent]} playing={isPlaying} focus={theaterMode} />
+      <div className="blobs" aria-hidden="true"><i /><i /><i /><i /></div>
       <div className="yt-host" aria-hidden="true"><div id="hidden-yt-player" /></div>
 
       {/* Rail (desktop) */}
@@ -1185,12 +1165,13 @@ function App() {
         <header className="top">
           <div className="m-logo">void</div>
           <label className="search">
-            <Ic.search s={18} />
             <input ref={searchRef} aria-label="Search music" placeholder={`Search ${APIs[source].name}`} value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && doSearch()} />
             {searchQuery && <button type="button" aria-label="Clear search" onClick={() => setSearchQuery('')}><Ic.x s={16} /></button>}
+            <Ic.search s={20} />
           </label>
           <button className="mini-toggle" aria-pressed={mini} aria-label={mini ? 'Close mini player' : 'Open mini player'} onClick={() => setMini((m) => !m)}><Ic.disc s={20} /></button>
+          <button className="avatar-btn" aria-label="Settings and account" onClick={() => setTab('profile')}>{(user.email || '?')[0]}</button>
           {!online && <p className="offline" role="status"><Ic.wifiOff s={16} />You’re offline. Search, streaming and sign-in need a connection.</p>}
         </header>
 
@@ -1210,8 +1191,10 @@ function App() {
             )}
             {feat ? (
               <section className="feat">
+                {heroTrending && <span className="sticker s-lav">Trending</span>}
                 <img src={getImg(feat.image)} alt="" />
                 <div>
+                  <span className="kicker">{heroTrending ? 'Trending now' : 'Featured'}</span>
                   <h2>{getName(feat)}</h2><p>{getDesc(feat)}</p>
                   <div className="acts">
                     <button className="btn pri" onClick={() => (launchHero ? openLaunchItem(launchHero) : playSong(homeData.trending, 0))}><Ic.play s={18} />{launchHero ? (launchHero.type === 'song' ? 'Play' : 'Open') : 'Play trending'}</button>
@@ -1224,7 +1207,7 @@ function App() {
             {history.length > 0 && (
               <section className="shelf"><h2>Jump back in</h2>
                 <div className="quick">{history.slice(0, 6).map((s, i) => (
-                  <button key={s.id} className="tile" onClick={() => playSong(history, i)}><img src={getImg(s.image)} alt="" /><span>{getName(s)}</span></button>
+                  <button key={s.id} className="tile" onClick={() => playSong(history, i)} aria-label={`Play ${getName(s)}`}><img src={getImg(s.image)} alt="" /><span className="t"><b>{getName(s)}</b><small>{getDesc(s)}</small></span><span className="pbtn" aria-hidden="true"><Ic.play s={14} /></span></button>
                 ))}</div>
               </section>
             )}
@@ -1438,6 +1421,7 @@ function App() {
       {/* Dock */}
       {currentSong && (
         <div className="dock">
+          <span className={`sticker ${isPlaying ? 's-mint' : 's-peach'}`}>{isPlaying ? 'Playing' : 'Paused'}</span>
           <i className="dock-line" style={{ width: `${pct}%` }} />
           <button className="dock-track" onClick={() => setTheaterMode(true)} aria-label="Open now playing">
             <img src={getImg(currentSong.image)} alt="" />
@@ -1472,9 +1456,9 @@ function App() {
         <button className="np-close" aria-label="Close now playing" onClick={() => setTheaterMode(false)}><Ic.down s={26} /></button>
         {currentSong && (<>
           <div className="np-stage">
-            <div className="sleeve">
-              <div className="vinyl"><div className={`disc${isPlaying ? '' : ' paused'}`}><img src={getImg(currentSong.image)} alt="" /></div></div>
-              <img className="sleeve-art" src={getImg(currentSong.image)} alt="" />
+            <div className="np-art">
+              <img src={getImg(currentSong.image)} alt="" />
+              <span className={`sticker ${isPlaying ? 's-yellow' : 's-peach'}`}>{isPlaying ? 'Now playing' : 'Paused'}</span>
             </div>
             <div className="np-title"><h2>{getName(currentSong)}</h2><p><button className="artist-link" onClick={() => { setTheaterMode(false); openArtistOf(currentSong); }}>{getDesc(currentSong)}</button></p></div>
             {playError && <p className="np-err" role="alert"><Ic.alert s={16} />This track couldn’t be played. <button onClick={() => playSong(queue, qIndex + 1)}>Skip to next</button></p>}
