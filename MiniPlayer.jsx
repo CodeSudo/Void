@@ -103,7 +103,7 @@ export default function MiniPlayer({ song, queue, qIndex, isPlaying, progress, d
                     <button className={i === qIndex ? 'on' : ''} aria-current={i === qIndex ? 'true' : undefined} onClick={() => onPlayAt(i)}>
                       <span className="n">{i + 1}.</span>
                       <span className="t"><b>{h.name(s)}</b><small>{h.desc(s)}</small></span>
-                      <span className="d">{h.time(s.duration)}</span>
+                      <span className="d">{h.playableTime(s) ? h.time(h.playableTime(s)) : '—'}</span>
                     </button>
                   </li>
                 );

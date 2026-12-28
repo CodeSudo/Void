@@ -1,3 +1,5 @@
+import { credit, playableTime } from './tracks.js';
+
 // Pure helpers for what the app remembers about a user: where they left off, shared playlists and listening stats.
 
 const clip = (s, n = 120) => String(s ?? '').slice(0, n);
@@ -5,20 +7,24 @@ const decode = (s) => String(s ?? '').replace(/&amp;/g, '&').replace(/&quot;/g, 
 
 export const imageUrl = (img) => (Array.isArray(img) ? (img[img.length - 1]?.url || img[0]?.url) : img) || '';
 export const artistIdOf = (s) => String(s?.artistId || s?.primaryArtistsId || s?.artists?.primary?.[0]?.id || '').split(',')[0].trim();
-export const firstArtistName = (s) => decode(s?.primaryArtists || s?.subtitle || '').split(',')[0].trim();
+export const firstArtistName = (s) => decode(credit(s)).split(',')[0].trim();
 
 // The fields worth keeping when a song is stored (queue, shared playlist): enough to play and display it.
 export function trimSong(s) {
   return {
-    id: String(s.id), name: s.name || s.title || '', primaryArtists: s.primaryArtists || s.subtitle || '', artistId: artistIdOf(s),
+    id: String(s.id), name: s.name || s.title || '', primaryArtists: credit(s), artistId: artistIdOf(s),
     image: Array.isArray(s.image) ? s.image.slice(-2) : s.image || '', downloadUrl: Array.isArray(s.downloadUrl) ? s.downloadUrl : [],
-    duration: s.duration || 0, source: s.source || 'saavn',
+    duration: s.duration || 0, previewDuration: s.previewDuration || 0, source: s.source || 'saavn',
   };
 }
 
 // ---------- Remembered queue and position ----------
 const RKEY = (uid) => `void_resume_${uid}`;
 const KEEP_BEFORE = 10, KEEP_TOTAL = 60;
+
+export function clearResume(uid, store = globalThis.localStorage) {
+  try { if (uid) store.removeItem(RKEY(uid)); } catch { /* storage disabled */ }
+}
 
 export function saveResume(uid, st, store = globalThis.localStorage) {
   try {
@@ -38,7 +44,7 @@ export function loadResume(uid, store = globalThis.localStorage) {
   try {
     const r = JSON.parse(store.getItem(RKEY(uid)) || 'null');
     if (!r || r.v !== 1 || !Array.isArray(r.queue) || !r.queue[r.qIndex]?.id) return null;
-    const dur = +r.queue[r.qIndex].duration || 0;
+    const dur = playableTime(r.queue[r.qIndex]);
     const position = dur && r.position > dur - 3 ? 0 : +r.position || 0; // finished already: start the track over
     return {
       ...r, position: Math.max(0, position), volume: Number.isFinite(r.volume) ? Math.min(1, Math.max(0, r.volume)) : 1,

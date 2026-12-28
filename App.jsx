@@ -7,16 +7,19 @@ import { doc, setDoc, getDoc, updateDoc, deleteDoc, arrayUnion, arrayRemove, col
 import { API_BASE, APIs, MOODS, fetchLaunch, fetchJson, resolveSong } from './api';
 import { Ic } from './icons';
 import Wave from './Wave';
-import Modal from './Modal';
+import Modal, { useDialogFocus } from './Modal';
+import { credit, preview, unavailable, playableTime, sameTrack, reorder } from './tracks';
+import { searchCatalog } from './catalog';
 import { AuthScreen, SignedOutScreen } from './Auth';
 import Lyrics from './Lyrics';
 import Sound from './Sound';
 import { fetchSyncedLyrics } from './lrc';
 import { fadeVolume, createEq, EQ_PRESETS } from './audioFx';
-import { saveResume, loadResume, parseShareHash, shareUrl, toShareDoc, trimSong, artistIdOf, firstArtistName, imageUrl, mergeStats, statsUpdate, topOf, fmtDuration } from './userdata';
+import { clearResume, saveResume, loadResume, parseShareHash, shareUrl, toShareDoc, trimSong, artistIdOf, firstArtistName, imageUrl, mergeStats, statsUpdate, topOf, fmtDuration } from './userdata';
 import { registerSW, useOnline, useInstall } from './pwa';
 import AdBreak from './AdBreak';
 import MiniPlayer from './MiniPlayer';
+import QueueList from './QueueList';
 import { loadAds, pickAd, createAdGate } from './ads';
 
 // ---------- Constants ----------
@@ -55,7 +58,10 @@ const FALLBACK = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://
 const decode = (s) => { if (typeof s !== 'string' || !s.includes('&')) return s; const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
 const getImg = (i) => (Array.isArray(i) ? (i[i.length - 1]?.url || i[0]?.url) : i) || FALLBACK;
 const getName = (i) => decode(i?.name || i?.title || 'Unknown');
-const getDesc = (i) => decode(i?.primaryArtists || i?.subtitle || i?.year || '');
+const getDesc = (song) => decode(credit(song));
+const sourceName = song => APIs[song?.source || 'saavn']?.name || '';
+const trackNote = song => unavailable(song) ? 'Unavailable' : preview(song) ? 'Preview' : '';
+const subtitle = song => [trackNote(song), getDesc(song) || sourceName(song)].filter(Boolean).join(' · ');
 const subOf = (it, t) => (t === 'artist' ? 'Artist' : t === 'album' ? (it.year || 'Album') : (it.language || 'Playlist'));
 
 function App() {
@@ -76,10 +82,14 @@ function App() {
   const [history, setHistory] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   
-  const [resSongs, setResSongs] = useState([]);
-  const [resAlbums, setResAlbums] = useState([]);
-  const [resArtists, setResArtists] = useState([]);
-  const [resPlaylists, setResPlaylists] = useState([]);
+  const [results, setResults] = useState({});
+  const { songs: resSongs = [], albums: resAlbums = [], artists: resArtists = [], playlists: resPlaylists = [] } = results;
+  const searchRequest = useRef(null);
+  const [showLanguages, setShowLanguages] = useState(false);
+  useEffect(() => () => {
+    searchRequest.current?.abort();
+    searchRequest.current = null;
+  }, []);
   const [moodPlaylists, setMoodPlaylists] = useState([]);
 
   const [homeData, setHomeData] = useState({ 
@@ -107,12 +117,14 @@ function App() {
   
   // YouTube IFrame Player Refs
   const ytPlayerRef = useRef(null);
-  const watchdogRef = useRef(null);
+  const playbackRequest = useRef(0);
   const ytProgressInterval = useRef(null);
   const [ytReady, setYtReady] = useState(false);
 
   // Player State
   const [isPlaying, setIsPlaying] = useState(false);
+  const [buffering, setBuffering] = useState(false);
+  const [playError, setPlayError] = useState(false);
   const [currentSong, setCurrentSong] = useState(null);
   const [queue, setQueue] = useState([]);
   const [qIndex, setQIndex] = useState(-1);
@@ -129,7 +141,7 @@ function App() {
   const currentSongRef = useRef(null);
   useEffect(() => { currentSongRef.current = currentSong; }, [currentSong]);
   // Helpers
-  const isLiked = (id) => likedSongs.some(s => String(s.id) === String(id));
+  const isLiked = song => likedSongs.some(s => sameTrack(s, song));
   
   const formatTime = (s) => {
     if(isNaN(s)) return "0:00";
@@ -140,7 +152,7 @@ function App() {
 
   const addToHistory = (song) => {
     const prev = JSON.parse(localStorage.getItem('musiq_history') || '[]');
-    const newHist = [song, ...prev.filter(s => String(s.id) !== String(song.id))].slice(0, 15);
+    const newHist = [song, ...prev.filter(s => !sameTrack(s, song))].slice(0, 15);
     localStorage.setItem('musiq_history', JSON.stringify(newHist));
     setHistory(newHist);
     if(user) {
@@ -152,6 +164,7 @@ function App() {
 
   // --- YOUTUBE IFRAME INITIALIZATION ---
   const initYTPlayer = (videoId = '') => {
+    setYtReady(false);
     if (ytPlayerRef.current && typeof ytPlayerRef.current.destroy === 'function') {
       try { ytPlayerRef.current.destroy(); } catch (e) {}
     }
@@ -161,36 +174,46 @@ function App() {
       playerVars: { 'autoplay': 1, 'controls': 0, 'origin': window.location.origin },
       events: {
         'onReady': (event) => {
+          if (event.target !== ytPlayerRef.current) return;
           setYtReady(true);
-          if (videoId) event.target.playVideo();
+          if (videoId && currentSongRef.current?.source === 'youtube' && currentSongRef.current.id === videoId) event.target.playVideo();
         },
         'onStateChange': (event) => {
+          if (event.target !== ytPlayerRef.current || currentSongRef.current?.source !== 'youtube') return;
           if (event.data === window.YT.PlayerState.PLAYING) {
-            clearTimeout(watchdogRef.current);
+            setPlayError(false);
             setIsPlaying(true);
           }
           if (event.data === window.YT.PlayerState.PAUSED) { setIsPlaying(false); }
           if (event.data === window.YT.PlayerState.ENDED) { onTrackEndRef.current(); }
         },
-        'onError': () => {
-          console.warn("YT Player Error - Attempting Reset...");
-          if (currentSongRef.current?.id) initYTPlayer(currentSongRef.current.id);
+        'onError': (event) => {
+          if (event.target !== ytPlayerRef.current || currentSongRef.current?.source !== 'youtube') return;
+          setPlayError(true); setIsPlaying(false); setBuffering(false);
         }
       }
     });
   };
 
   useEffect(() => {
-    if (!window.YT) {
-      const tag = document.createElement('script');
-      tag.src = "https://www.youtube.com/iframe_api";
-      const firstScriptTag = document.getElementsByTagName('script')[0];
-      firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
-      window.onYouTubeIframeAPIReady = () => initYTPlayer();
-    } else {
-      initYTPlayer();
-    }
-  }, []);
+    if (view !== 'app') return;
+    const ready = () => { if (!ytPlayerRef.current) initYTPlayer(); };
+    if (!window.YT?.Player) {
+      window.onYouTubeIframeAPIReady = ready;
+      const src = 'https://www.youtube.com/iframe_api';
+      if (!document.querySelector(`script[src="${src}"]`)) {
+        const tag = document.createElement('script');
+        tag.src = src;
+        tag.onerror = () => tag.remove();
+        document.head.appendChild(tag);
+      }
+    } else ready();
+    return () => {
+      if (window.onYouTubeIframeAPIReady === ready) delete window.onYouTubeIframeAPIReady;
+      ytPlayerRef.current?.destroy?.();
+      ytPlayerRef.current = null;
+    };
+  }, [view]);
 
   const fetchHomeFallback = async () => {
     setLoading(true);
@@ -219,33 +242,38 @@ function App() {
     finally { setLoading(false); }
   };
 
-  const doSearch = async (qq) => {
-    const sq = (typeof qq === 'string' ? qq : searchQuery).trim();
-    if(!sq) return;
-    saveRecent(sq); setSearched(sq);
-    setLoading(true); setTab('search');
-    
-    setResSongs([]); setResAlbums([]); setResArtists([]); setResPlaylists([]);
-    
+  const changeSearch = value => {
+    setSearchQuery(value);
+    if (!value.trim()) {
+      searchRequest.current?.abort();
+      searchRequest.current = null;
+      setSearched('');
+      setResults({});
+    }
+  };
+
+  const doSearch = async (value = searchQuery, provider = source) => {
+    const term = value.trim();
+    searchRequest.current?.abort();
+    setSource(provider);
+    setTab('search');
+    changeSearch(term);
+    containerRef.current?.scrollTo({ top: 0 });
+    if (!term) { searchRef.current?.focus(); return; }
+
+    setSearched(term);
+    saveRecent(term);
+    const controller = new AbortController();
+    searchRequest.current = controller;
+    setResults({ state: 'loading' });
+    const timer = setTimeout(() => controller.abort(), 15000);
     try {
-      if (source === 'saavn') {
-          const [s, a, ar, p] = await Promise.all([
-            fetch(`${API_BASE}/search/songs?query=${encodeURIComponent(sq)}`).then(r=>r.json()),
-            fetch(`${API_BASE}/search/albums?query=${encodeURIComponent(sq)}`).then(r=>r.json()),
-            fetch(`${API_BASE}/search/artists?query=${encodeURIComponent(sq)}`).then(r=>r.json()),
-            fetch(`${API_BASE}/search/playlists?query=${encodeURIComponent(sq)}`).then(r=>r.json())
-          ]);
-          setResSongs(s?.data?.results || []); setResAlbums(a?.data?.results || []); setResArtists(ar?.data?.results || []); setResPlaylists(p?.data?.results || []);
-      } else {
-          // --- REVERTED: Just fetch the single array of songs for all other sources (including current YouTube API) ---
-          const songs = await APIs[source].search(sq);
-          setResSongs(songs);
-      }
-    } catch(e) { 
-        console.error(e); 
-        toast.error("Search failed");
-    } finally { 
-        setLoading(false); 
+      const data = await searchCatalog(provider, term, controller.signal, { APIs, API_BASE });
+      if (searchRequest.current === controller) setResults({ ...data, state: 'ready' });
+    } catch {
+      if (searchRequest.current === controller) setResults({ state: 'error' });
+    } finally {
+      clearTimeout(timer);
     }
   };
 
@@ -270,24 +298,33 @@ function App() {
 
   // --- HYBRID PLAYER LOGIC ---
   const playSong = async (list, idx, opts = {}) => {
-    if(!list || !list[idx]) return;
+    if (!list?.[idx]) return;
+    if (unavailable(list[idx])) return toast.error('No preview available for this track.');
+    // Never queue an unplayable preview alongside selectable results.
+    if (list.some(unavailable)) {
+      idx = list.slice(0, idx).filter(song => !unavailable(song)).length;
+      list = list.filter(song => !unavailable(song));
+    }
     if (adOpen.current && !opts.afterAd) { pendingAd.current = { list, idx, opts }; return; } // an ad is on screen: remember the latest request
     if (!opts.afterAd && adDue()) { openAd({ list, idx, opts }); return; }
+    const request = ++playbackRequest.current;
+    setPlayError(false);
     setQueue(list); setQIndex(idx);
     const s = list[idx];
-    const resumeAt = pendingLoad.current && String(s.id) === String(currentSongRef.current?.id) ? pendingSeek.current : 0;
+    const resumeAt = pendingLoad.current && sameTrack(s, currentSongRef.current) ? pendingSeek.current : 0;
     pendingLoad.current = false; pendingSeek.current = 0;
+    if (!sameTrack(s, currentSongRef.current)) {
+      setProgress(0); setBufferProgress(0); setDuration(playableTime(s));
+    }
     setCurrentSong(s);
     addToHistory(s);
 
     if (s.source === 'youtube') {
-      audioRef.current.pause(); 
-      clearTimeout(watchdogRef.current);
-      watchdogRef.current = setTimeout(() => {
-        console.warn("YouTube Freeze detected. Re-initializing player...");
-        initYTPlayer(s.id);
-      }, 3000);
-
+      audioRef.current.pause();
+      if (!window.YT?.Player) {
+        setIsPlaying(false); setPlayError(true);
+        return;
+      }
       if (ytReady && ytPlayerRef.current && typeof ytPlayerRef.current.loadVideoById === 'function') {
         ytPlayerRef.current.loadVideoById(resumeAt > 1 ? { videoId: s.id, startSeconds: resumeAt } : s.id);
         ytPlayerRef.current.playVideo();
@@ -306,10 +343,13 @@ function App() {
         try {
             url = await APIs.soundcloud.getStreamUrl(s.id);
             toast.dismiss(toastId);
+            if (request !== playbackRequest.current) return;
             if (!url) throw new Error("No stream found");
         } catch (e) {
             toast.dismiss(toastId);
-            toast.error("Stream blocked by artist.");
+            if (request !== playbackRequest.current) return;
+            audioRef.current.pause(); setPlayError(true); setIsPlaying(false);
+            toast.error('SoundCloud could not play this track.');
             return;
         }
     } 
@@ -338,7 +378,10 @@ function App() {
         } else { el.play(); setIsPlaying(true); }
         if (fadeFrom) startFades(fadeFrom, el);
         if (resumeAt > 1) seekWhenReady(el, resumeAt);
-    } else { toast.error("Audio unavailable"); }
+    } else {
+      audioRef.current.pause(); setPlayError(true); setIsPlaying(false);
+      toast.error("Audio unavailable");
+    }
   };
 
   const handleQualityChange = (newQ) => {
@@ -348,7 +391,7 @@ function App() {
 
   const togglePlay = () => {
     if (adOpen.current) return; // keys and media buttons do nothing while an ad is showing
-    if (pendingLoad.current && currentSong) { playSong(queue, qIndex); return; } // restored from last visit: load it now
+    if ((pendingLoad.current || playError) && currentSong) { playSong(queue, qIndex); return; } // restored from last visit: load it now
     if (currentSong?.source === 'youtube') {
       if (isPlaying) ytPlayerRef.current?.pauseVideo();
       else ytPlayerRef.current?.playVideo();
@@ -378,36 +421,51 @@ function App() {
     toast(!isShuffle ? 'Shuffle On' : 'Shuffle Off');
   };
 
-  const removeFromQueue = (idx) => {
-    const newQueue = queue.filter((_, i) => i !== idx);
-    setQueue(newQueue);
-    if(idx < qIndex) setQIndex(qIndex - 1);
-    if(idx === qIndex) {
-        if(newQueue.length > 0) playSong(newQueue, idx < newQueue.length ? idx : 0);
-        else { 
-          audioRef.current.pause(); 
-          if(ytPlayerRef.current) ytPlayerRef.current.pauseVideo();
-          setCurrentSong(null); setIsPlaying(false); 
-        }
+  const moveInQueue = (from, to) => {
+    const next = reorder(queue, qIndex, from, to);
+    setQueue(next.queue);
+    setQIndex(next.index);
+  };
+
+  const removeFromQueue = idx => {
+    const next = queue.filter((_, i) => i !== idx);
+    if (idx !== qIndex) {
+      setQueue(next);
+      if (idx < qIndex) setQIndex(qIndex - 1);
+      return;
+    }
+    ++playbackRequest.current;
+    audioRef.current.pause();
+    altAudioRef.current.pause();
+    ytPlayerRef.current?.pauseVideo?.();
+    setProgress(0); setBufferProgress(0); setIsPlaying(false);
+    const at = Math.min(idx, next.length - 1);
+    setQueue(next); setQIndex(at);
+    pendingLoad.current = false; pendingSeek.current = 0;
+    if (!next.length) {
+      setCurrentSong(null); setTheaterMode(false); setPop(false); setDuration(0);
+      clearResume(user?.uid);
+    } else if (isPlaying) {
+      playSong(next, at);
+    } else {
+      pendingLoad.current = true;
+      setPlayError(false); setCurrentSong(next[at]); setDuration(playableTime(next[at]));
     }
   };
 
   const toggleLike = async (item) => {
     if(!user) return toast.error("Please Login");
-    const liked = isLiked(item.id);
+    const liked = isLiked(item);
     const userRef = doc(db, "users", user.uid);
     if(liked) {
-        const toRemove = likedSongs.find(s=>String(s.id)===String(item.id));
+        const toRemove = likedSongs.find(s => sameTrack(s, item));
         if(toRemove) {
-            setLikedSongs(likedSongs.filter(s=>String(s.id)!==String(item.id)));
+            setLikedSongs(likedSongs.filter(s => !sameTrack(s, item)));
             await updateDoc(userRef, { likedSongs: arrayRemove(toRemove) });
             toast("Removed from Library", { icon: '💔' });
         }
     } else {
-        const clean = { 
-            id: String(item.id), name: getName(item), primaryArtists: getDesc(item), 
-            image: item.image||[], downloadUrl: item.downloadUrl||[], duration: item.duration||0, source: item.source || 'saavn', artistId: artistIdOf(item)
-        };
+        const clean = trimSong(item);
         setLikedSongs([...likedSongs, clean]);
         await updateDoc(userRef, { likedSongs: arrayUnion(clean) });
         toast.success("Added to Library");
@@ -418,7 +476,7 @@ function App() {
     if(!newPlaylistName.trim()) return;
     try {
         const ref = collection(db, `users/${user.uid}/playlists`);
-        await addDoc(ref, { name: newPlaylistName, songs: [] });
+        await addDoc(ref, { name: newPlaylistName.trim(), songs: songToAdd ? [trimSong(songToAdd)] : [] });
         setNewPlaylistName(""); setShowPlaylistModal(false); toast.success("Playlist Created");
     } catch(e) { toast.error("Failed"); }
   };
@@ -427,10 +485,7 @@ function App() {
     if(!songToAdd) return;
     try {
         const ref = doc(db, `users/${user.uid}/playlists/${playlistId}`);
-        const clean = { 
-            id: String(songToAdd.id), name: getName(songToAdd), primaryArtists: getDesc(songToAdd), 
-            image: songToAdd.image||[], downloadUrl: songToAdd.downloadUrl||[], source: songToAdd.source || 'saavn'
-        };
+        const clean = trimSong(songToAdd);
         await updateDoc(ref, { songs: arrayUnion(clean) });
         toast.success("Added to Playlist"); setShowAddToPlaylistModal(false);
     } catch(e) { toast.error("Failed"); }
@@ -536,12 +591,12 @@ function App() {
 
   useEffect(() => {
     const handleKey = (e) => {
-        if(['INPUT','SELECT','TEXTAREA','BUTTON','A'].includes(e.target.tagName) || e.target.isContentEditable) return;
+        if (document.querySelector('.modal') || ['INPUT','SELECT','TEXTAREA','BUTTON','A'].includes(e.target.tagName) || e.target.isContentEditable) return;
         if(e.code==='Space') { e.preventDefault(); togglePlay(); }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [isPlaying, currentSong]);
+  }, [isPlaying, currentSong, queue, qIndex, playError]);
 
   useEffect(() => {
     if ('mediaSession' in navigator && currentSong) {
@@ -554,7 +609,7 @@ function App() {
       navigator.mediaSession.setActionHandler('previoustrack', () => playSong(queue, qIndex - 1));
       navigator.mediaSession.setActionHandler('nexttrack', () => playSong(queue, qIndex + 1));
     }
-  }, [currentSong, isPlaying, queue, qIndex]);
+  }, [currentSong, isPlaying, queue, qIndex, playError]);
 
   useEffect(() => { document.title = currentSong ? `${getName(currentSong)} • Void` : "Void Music"; }, [currentSong]);
 
@@ -589,9 +644,6 @@ function App() {
   }, [tab, selectedItem?.id]);
 
   useEffect(() => { localStorage.setItem('void_accent', accent); }, [accent]);
-
-  // Re-run the current search when the source changes
-  useEffect(() => { if (searched) doSearch(searched); }, [source]);
 
   // Sleep timer
   useEffect(() => {
@@ -635,7 +687,11 @@ function App() {
     if (!currentSong) return playSong([s], 0);
     setQueue([...queue, s]); toast.success('Added to queue');
   };
-  const playShuffled = (list) => { if (list.length) playSong([...list].sort(() => Math.random() - 0.5), 0); };
+  const playShuffled = list => {
+    const playable = list.filter(song => !unavailable(song));
+    if (playable.length) playSong(playable.sort(() => Math.random() - 0.5), 0);
+    else toast.error('No playable tracks in this list.');
+  };
   const deletePlaylist = async (pl) => {
     try {
       await deleteDoc(doc(db, `users/${user.uid}/playlists/${pl.id}`));
@@ -676,13 +732,24 @@ function App() {
   const wireAudio = (a) => {
     const live = () => a === audioRef.current;
     const onTime = () => {
-      if (!live()) return;
-      setProgress(a.currentTime); setDuration(a.duration || 0);
+      if (!live() || pendingLoad.current || !latest.current.song || latest.current.song.source === 'youtube') return;
+      setProgress(a.currentTime);
+      if (Number.isFinite(a.duration)) setDuration(a.duration);
       if (a.buffered.length > 0) setBufferProgress(a.buffered.end(a.buffered.length - 1));
       const c = crossRef.current;
       if (c.secs > 0 && !c.busy && !a.paused && Number.isFinite(a.duration) && a.duration > c.secs * 2 && a.duration - a.currentTime <= c.secs) { c.busy = true; c.trigger(); }
     };
     const evts = {
+      loadedmetadata: () => {
+        const track = latest.current.song;
+        const seconds = a.duration;
+        if (!live() || pendingLoad.current || !preview(track) || !Number.isFinite(seconds) || seconds <= 0) return;
+        if (!track.downloadUrl.some(item => item.url === a.currentSrc || item.url === a.src)) return;
+        const remember = song => sameTrack(song, track) ? { ...song, previewDuration: seconds } : song;
+        setDuration(seconds);
+        setCurrentSong(remember);
+        setQueue(items => items.map(remember));
+      },
       timeupdate: onTime,
       ended: () => { if (live()) onTrackEndRef.current(); },
       waiting: () => { if (live()) setBuffering(true); },
@@ -776,10 +843,11 @@ function App() {
   const persist = () => {
     const L = latest.current;
     if (!L.uid || !L.song) return;
-    const pos = L.song.source === 'youtube' ? ytPlayerRef.current?.getCurrentTime?.() || 0 : pendingLoad.current ? pendingSeek.current : audioRef.current.currentTime || 0;
+    const pos = pendingLoad.current ? pendingSeek.current
+      : L.song.source === 'youtube' ? ytPlayerRef.current?.getCurrentTime?.() || 0 : audioRef.current.currentTime || 0;
     saveResume(L.uid, { queue: L.queue, qIndex: L.qIndex, position: pos, repeatMode: L.repeatMode, isShuffle: L.isShuffle, volume: L.volume });
   };
-  useEffect(() => { persist(); }, [currentSong?.id, queue.length]);
+  useEffect(() => { persist(); }, [queue, qIndex, volume, repeatMode, isShuffle]);
   useEffect(() => {
     const tick = setInterval(() => { if (latest.current.isPlaying) persist(); }, 5000);
     const hide = () => { if (document.hidden) persist(); };
@@ -793,7 +861,7 @@ function App() {
     const r = loadResume(user.uid);
     if (!r) return;
     const song = r.queue[r.qIndex];
-    setQueue(r.queue); setQIndex(r.qIndex); setCurrentSong(song); setProgress(r.position); setDuration(+song.duration || 0);
+    setQueue(r.queue); setQIndex(r.qIndex); setCurrentSong(song); setProgress(r.position); setDuration(playableTime(song));
     setRepeatMode(r.repeatMode); setIsShuffle(r.isShuffle); setVolume(r.volume); audioRef.current.volume = r.volume;
     pendingLoad.current = true; pendingSeek.current = r.position;   // nothing is loaded until you press play
   }, [user?.uid]);
@@ -977,8 +1045,6 @@ function App() {
 
   // ───────── Auth, sign-out and player status ─────────
   const [confirmOut, setConfirmOut] = useState(false);
-  const [buffering, setBuffering] = useState(false);
-  const [playError, setPlayError] = useState(false);
   const signingOut = useRef(false);
   const plUnsub = useRef(null);
 
@@ -996,6 +1062,7 @@ function App() {
   // Stop everything first, then sign out; the auth listener sends us to the signed-out page
   const doSignOut = async () => {
     setConfirmOut(false);
+    ++playbackRequest.current;
     flushListen();
     try { altAudioRef.current.pause(); audioRef.current.pause(); ytPlayerRef.current?.pauseVideo?.(); } catch { /* player not ready */ }
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
@@ -1004,7 +1071,7 @@ function App() {
     try { await signOut(auth); } catch { signingOut.current = false; toast.error('Couldn’t sign out. Try again.'); }
   };
 
-  useEffect(() => { setPlayError(false); setBuffering(false); }, [currentSong?.id]);
+  useEffect(() => { setBuffering(false); }, [currentSong?.source, currentSong?.id]);
 
   // JioSaavn home feed: use the live feed, fall back to the old search-based rows if it can't be reached
   const fetchHome = async (ls = langs) => {
@@ -1035,11 +1102,15 @@ function App() {
     } catch { toast.error('Couldn’t load this one', { id: tid }); }
   };
 
+  const playerDialog = useRef(null);
+  const closePlayer = () => { setTheaterMode(false); setPop(false); };
+  useDialogFocus(playerDialog, theaterMode, closePlayer);
+
   // Keyboard: / search, arrows seek, n/p skip, m mute, Esc closes Now Playing
   keysRef.current = (e) => {
     if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === '/') { e.preventDefault(); searchRef.current?.focus(); }
-    else if (e.key === 'Escape') setTheaterMode(false);
+    if (document.querySelector('.modal')) return;
+    if (e.key === '/') { e.preventDefault(); if (!theaterMode) searchRef.current?.focus(); }
     else if (!currentSong) return;
     else if (e.key === 'ArrowRight') seekTo(Math.min(duration, progress + 10));
     else if (e.key === 'ArrowLeft') seekTo(Math.max(0, progress - 10));
@@ -1064,11 +1135,11 @@ function App() {
   const greet = hr < 5 ? 'Good night' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
   const launchHero = launch.find((x) => /trending/i.test(x.title))?.items.find((i) => i.type === 'song') || launch[0]?.items[0];
   const feat = launchHero || homeData.trending[0];
-  const heroTrending = !!launchHero && launch.some((x) => /trending/i.test(x.title) && x.items.includes(launchHero));
+  const heroTrending = !launchHero || launch.some((x) => /trending/i.test(x.title) && x.items.includes(launchHero));
   const isCustom = !!selectedItem && userPlaylists.some((p) => p.id === selectedItem.id);
-  const noResults = !loading && searched && !resSongs.length && !resAlbums.length && !resArtists.length && !resPlaylists.length;
+  const noResults = results.state === 'ready' && !results.missing?.length && !resSongs.length && !resAlbums.length && !resArtists.length && !resPlaylists.length;
   const navTab = ['details', 'mood', 'artist'].includes(tab) ? lastMain.current : tab;
-  const liveLiked = currentSong && isLiked(currentSong.id);
+  const liveLiked = currentSong && isLiked(currentSong);
   const busy = buffering && isPlaying && !playError;
 
   // ---------- render helpers ----------
@@ -1084,7 +1155,7 @@ function App() {
   );
 
   const shelf = (title, items, type) => items?.length > 0 && (
-    <section className="shelf" key={title}><h2>{title}</h2><div className="scroller">{items.map((it, i) => card(it, type, i < 3 && badgeFor(title)))}</div></section>
+    <section className="shelf" key={title}><h2>{title}</h2><div className="scroller">{items.map((it, i) => card(it, type, i === 0 && badgeFor(title)))}</div></section>
   );
 
   const launchCard = (it, i, badge) => (
@@ -1098,27 +1169,37 @@ function App() {
   const launchShelf = (sec) => (
     <section className="shelf" key={sec.id}>
       <h2>{decode(sec.title)}</h2>{sec.subtitle && <p className="sub shelf-sub">{decode(sec.subtitle)}</p>}
-      <div className="scroller">{sec.items.map((it, i) => launchCard(it, i, i < 3 && badgeFor(decode(sec.title))))}</div>
+      <div className="scroller">{sec.items.map((it, i) => launchCard(it, i, i === 0 && badgeFor(decode(sec.title))))}</div>
     </section>
   );
 
   const row = (s, i, list, o = {}) => {
-    const on = currentSong && String(currentSong.id) === String(s.id);
-    const liked = isLiked(s.id);
+    const on = sameTrack(currentSong, s);
+    const blocked = unavailable(s);
+    const seconds = playableTime(on ? currentSong : s);
+    const info = [getDesc(s), s.language, s.year].filter(Boolean).join(' · ') || sourceName(s);
+    const note = trackNote(s);
+    const liked = isLiked(s);
     return (
       <div key={`${s.id}-${i}`} className={`row${on ? ' on' : ''}`}>
-        <button className="row-main" onClick={() => playSong(list, i)}>
+        <button className="row-main" disabled={blocked} title={info}
+          aria-label={`${blocked ? 'Unavailable' : on && isPlaying ? 'Pause' : 'Play'} ${getName(s)}, ${info}${preview(s) ? ', preview' : ''}`}
+          onClick={() => on ? togglePlay() : playSong(list, i)}>
           <span className="pbtn" aria-hidden="true">{on && isPlaying ? <span className="eq"><i /><i /><i /></span> : <Ic.play s={14} />}</span>
           <img src={getImg(s.image)} alt="" loading="lazy" />
-          <span className="meta"><b>{getName(s)}</b><small>{getDesc(s)}</small></span>
+          <span className="meta">
+            <b>{getName(s)}</b>
+            <small>{info}</small>
+            {note && <span className="preview-tag">{note}{seconds ? ' · ' + formatTime(seconds) : ''}</span>}
+          </span>
         </button>
         <div className="row-acts">
           <button className={liked ? 'on' : ''} aria-label={liked ? 'Remove from liked songs' : 'Like'} onClick={() => toggleLike(s)}><Ic.heart s={18} fill={liked} /></button>
           <button aria-label="Add to playlist" onClick={() => { setSongToAdd(s); setShowAddToPlaylistModal(true); }}><Ic.plus s={18} /></button>
-          <button aria-label="Play next" onClick={() => playNext(s)}><Ic.queue s={18} /></button>
+          <button aria-label="Play next" disabled={blocked} onClick={() => playNext(s)}><Ic.queue s={18} /></button>
           {o.remove && <button aria-label="Remove from playlist" onClick={() => o.remove(s)}><Ic.trash s={17} /></button>}
         </div>
-        <span className="dur">{formatTime(s.duration)}</span>
+        {!note && <span className="dur">{seconds ? formatTime(seconds) : '—'}</span>}
       </div>
     );
   };
@@ -1126,9 +1207,9 @@ function App() {
   const ctl = (
     <div className="ctl">
       <button className={isShuffle ? 'on' : ''} aria-label="Shuffle" aria-pressed={isShuffle} onClick={toggleShuffle}><Ic.shuffle s={19} /></button>
-      <button aria-label="Previous" onClick={() => playSong(queue, qIndex - 1)}><Ic.prev s={20} /></button>
+      <button aria-label="Previous" disabled={qIndex <= 0} onClick={() => playSong(queue, qIndex - 1)}><Ic.prev s={20} /></button>
       <button className={`play${busy ? ' busy' : ''}`} aria-busy={busy} aria-label={isPlaying ? 'Pause' : 'Play'} onClick={togglePlay}>{isPlaying ? <Ic.pause s={22} /> : <Ic.play s={22} />}</button>
-      <button aria-label="Next" onClick={() => playSong(queue, qIndex + 1)}><Ic.next s={20} /></button>
+      <button aria-label="Next" disabled={qIndex + 1 >= queue.length} onClick={() => playSong(queue, qIndex + 1)}><Ic.next s={20} /></button>
       <button className={repeatMode !== 'none' ? 'on' : ''} aria-label={`Repeat: ${repeatMode}`} onClick={toggleRepeat}><Ic.repeat s={19} />{repeatMode === 'one' && <sup>1</sup>}</button>
     </div>
   );
@@ -1164,12 +1245,12 @@ function App() {
       <main className="main" id="main" tabIndex={-1} ref={containerRef}>
         <header className="top">
           <div className="m-logo">void</div>
-          <label className="search">
+          <form className="search" role="search" onSubmit={e => { e.preventDefault(); doSearch(); }}>
             <input ref={searchRef} aria-label="Search music" placeholder={`Search ${APIs[source].name}`} value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && doSearch()} />
-            {searchQuery && <button type="button" aria-label="Clear search" onClick={() => setSearchQuery('')}><Ic.x s={16} /></button>}
-            <Ic.search s={20} />
-          </label>
+              enterKeyHint="search" onChange={e => changeSearch(e.target.value)} />
+            {searchQuery && <button type="button" aria-label="Clear search" onClick={() => { changeSearch(''); searchRef.current?.focus(); }}><Ic.x s={17} /></button>}
+            <button type="submit" className="submit-search" aria-label="Submit search"><Ic.search s={20} /></button>
+          </form>
           <button className="mini-toggle" aria-pressed={mini} aria-label={mini ? 'Close mini player' : 'Open mini player'} onClick={() => setMini((m) => !m)}><Ic.disc s={20} /></button>
           <button className="avatar-btn" aria-label="Settings and account" onClick={() => setTab('profile')}>{(user.email || '?')[0]}</button>
           {!online && <p className="offline" role="status"><Ic.wifiOff s={16} />You’re offline. Search, streaming and sign-in need a connection.</p>}
@@ -1178,28 +1259,37 @@ function App() {
         <div className="page" key={`${tab}-${tab === 'details' ? selectedItem?.id : tab === 'library' ? libTab : ''}`}>
           {/* HOME */}
           {tab === 'home' && (<>
-            <h1 className="h1">{greet}</h1>
-            <div className="chips langs" role="group" aria-label="Music languages">
-              {LANGS.map((l) => <button key={l} aria-pressed={langs.includes(l)} className={`chip${langs.includes(l) ? ' on' : ''}`} onClick={() => toggleLang(l)}>{l[0].toUpperCase() + l.slice(1)}</button>)}
+            <div className="intro-line">
+              <h1 className="h1">{greet}</h1>
+              <button className="chip language-toggle" aria-expanded={showLanguages}
+                aria-label={`Music languages, ${langs.join(', ')}`} onClick={() => setShowLanguages(open => !open)}>
+                {langs.length > 2 ? `${langs.length} languages` : langs.map(l => l[0].toUpperCase() + l.slice(1)).join(' + ')}
+                <Ic.down s={16} />
+              </button>
             </div>
+            {showLanguages && <div className="chips langs" role="group" aria-label="Music languages">
+              {LANGS.map((l) => <button key={l} aria-pressed={langs.includes(l)} className={`chip${langs.includes(l) ? ' on' : ''}`} onClick={() => toggleLang(l)}>{l[0].toUpperCase() + l.slice(1)}</button>)}
+            </div>}
             {launchBusy && !launch.length && !launchErr && <p className="status sub" role="status"><span className="spin" aria-hidden="true" />Loading JioSaavn’s home feed…</p>}
             {launchErr && !launch.length && (
               <div className="notice" role="status">
-                <p><b>JioSaavn’s live home feed didn’t load.</b> {launchErr} Showing the built-in rows instead.</p>
+                <p><b>The live feed didn’t load.</b> You can still explore the picks below.</p>
                 <button className="btn" onClick={() => fetchHome()}>Try again</button>
               </div>
             )}
             {feat ? (
               <section className="feat">
-                {heroTrending && <span className="sticker s-lav">Trending</span>}
-                <img src={getImg(feat.image)} alt="" />
-                <div>
-                  <span className="kicker">{heroTrending ? 'Trending now' : 'Featured'}</span>
-                  <h2>{getName(feat)}</h2><p>{getDesc(feat)}</p>
-                  <div className="acts">
-                    <button className="btn pri" onClick={() => (launchHero ? openLaunchItem(launchHero) : playSong(homeData.trending, 0))}><Ic.play s={18} />{launchHero ? (launchHero.type === 'song' ? 'Play' : 'Open') : 'Play trending'}</button>
-                    {!launchHero && <button className="btn" onClick={() => addToQueue(feat)}><Ic.queue s={18} />Add to queue</button>}
-                  </div>
+                <div className="feature-copy">
+                  <span className="kicker"><Ic.disc s={18} />{heroTrending ? 'Trending now' : 'Featured'}</span>
+                  <h2>{getName(feat)}</h2>
+                  <p>{getDesc(feat)}</p>
+                </div>
+                <div className="sleeve" aria-hidden="true"><img src={getImg(feat.image)} alt="" /></div>
+                <div className="acts">
+                  <button className="btn pri" onClick={() => launchHero ? openLaunchItem(launchHero) : playSong(homeData.trending, 0)}>
+                    <Ic.play s={18} />{launchHero && ['album', 'playlist', 'artist'].includes(launchHero.type) ? 'Open ' + launchHero.type : 'Play now'}
+                  </button>
+                  {!launchHero && <button className="btn" onClick={() => addToQueue(feat)}><Ic.queue s={18} />Add to queue</button>}
                 </div>
               </section>
             ) : loading && <div className="feat sk" style={{ height: 260 }} />}
@@ -1207,7 +1297,7 @@ function App() {
             {history.length > 0 && (
               <section className="shelf"><h2>Jump back in</h2>
                 <div className="quick">{history.slice(0, 6).map((s, i) => (
-                  <button key={s.id} className="tile" onClick={() => playSong(history, i)} aria-label={`Play ${getName(s)}`}><img src={getImg(s.image)} alt="" /><span className="t"><b>{getName(s)}</b><small>{getDesc(s)}</small></span><span className="pbtn" aria-hidden="true"><Ic.play s={14} /></span></button>
+                  <button key={s.id} className="tile" onClick={() => playSong(history, i)} aria-label={`Play ${getName(s)}`}><img src={getImg(s.image)} alt="" /><span className="t"><b>{getName(s)}</b><small>{subtitle(s)}</small></span><span className="pbtn" aria-hidden="true"><Ic.play s={14} /></span></button>
                 ))}</div>
               </section>
             )}
@@ -1225,7 +1315,7 @@ function App() {
 
             {loading && !homeData.charts.length && <section className="shelf"><h2>Top charts</h2>{skeleton()}</section>}
             {SHELVES.map(([t, k, ty]) => shelf(t, homeData[k], ty))}
-            {!loading && !homeData.trending.length && !homeData.charts.length && <p className="empty">The music API didn’t return anything either. Check that it’s reachable, then try again.</p>}
+            {!loading && !homeData.trending.length && !homeData.charts.length && <p className="empty">We couldn’t load your picks. Try searching for a song or artist.</p>}
             </>)}
           </>)}
 
@@ -1234,23 +1324,36 @@ function App() {
             <h1 className="h1">Search</h1>
             <div className="chips" role="tablist" aria-label="Music source">
               {Object.entries(APIs).map(([k, a]) => (
-                <button key={k} role="tab" aria-selected={source === k} className={`chip${source === k ? ' on' : ''}`} onClick={() => setSource(k)}>{a.name}</button>
+                <button key={k} role="tab" aria-selected={source === k} className={`chip${source === k ? ' on' : ''}`} onClick={() => doSearch(searchQuery, k)}>{a.name}</button>
               ))}
             </div>
-            {!searched && !loading && (<>
+            {!searched && (<>
               {recent.length > 0 && (
                 <section className="shelf"><h2>Recent searches</h2>
-                  <div className="chips">{recent.map((r) => <button key={r} className="chip" onClick={() => { setSearchQuery(r); doSearch(r); }}>{r}</button>)}</div>
+                  <div className="chips">{recent.map((r) => <button key={r} className="chip" onClick={() => doSearch(r)}>{r}</button>)}</div>
                 </section>
               )}
               <section className="shelf"><h2>Browse by mood</h2>
                 <div className="moods">{MOODS.map((m) => <button key={m.id} className="mood" style={{ '--c': m.color }} onClick={() => handleCardClick(m, 'mood')}>{m.name}</button>)}</div>
               </section>
             </>)}
-            {loading && <section className="shelf">{skeleton()}</section>}
+            {searched && <p className="search-summary" role="status">
+              {results.state === 'loading' ? 'Searching' : results.state === 'error' ? 'Search failed on' : 'Results from'} {APIs[source].name} for “{searched}”
+            </p>}
+            {results.state === 'loading' && <div className="result-skeleton" aria-hidden="true">
+              {[0, 1, 2, 3].map(i => <div key={i} className="sk" />)}
+            </div>}
+            {(results.state === 'error' || !!results.missing?.length) && (
+              <div className="notice" role="alert">
+                <p>{results.missing?.length
+                  ? `Couldn’t load ${results.missing.join(', ')}. Other results are still available.`
+                  : `Couldn’t reach ${APIs[source].name}. Try again or choose another source.`}</p>
+                <button className="btn" onClick={() => doSearch(searched)}>Try again</button>
+              </div>
+            )}
             {resSongs.length > 0 && <section className="shelf"><h2>Songs</h2><div className="rows one">{resSongs.map((s, i) => row(s, i, resSongs))}</div></section>}
             {shelf('Albums', resAlbums, 'album')}{shelf('Artists', resArtists, 'artist')}{shelf('Playlists', resPlaylists, 'playlist')}
-            {noResults && <p className="empty">Nothing found for “{searched}” on {APIs[source].name}. Try another source or a different spelling.</p>}
+            {noResults && <p className="empty" role="status">Nothing found for “{searched}” on {APIs[source].name}. Try another source or a different spelling.</p>}
           </>)}
 
           {/* MOOD */}
@@ -1269,7 +1372,7 @@ function App() {
                 <h1 className="h1">{getName(selectedItem)}</h1>
                 <p className="sub">{selectedItem.shared ? `Shared with you, ${detailsSongs.length} songs` : selectedItem.songs ? `${detailsSongs.length} songs` : getDesc(selectedItem)}</p>
                 <div className="acts">
-                  <button className="btn pri" disabled={!detailsSongs.length} onClick={() => playSong(detailsSongs, 0)}><Ic.play s={18} />Play</button>
+                  <button className="btn pri" disabled={!detailsSongs.some(song => !unavailable(song))} onClick={() => playSong(detailsSongs.filter(song => !unavailable(song)), 0)}><Ic.play s={18} />Play</button>
                   <button className="btn" disabled={!detailsSongs.length} onClick={() => playShuffled(detailsSongs)}><Ic.shuffle s={18} />Shuffle</button>
                   {isCustom && <button className="btn" disabled={sharing || !detailsSongs.length} onClick={() => sharePlaylist(selectedItem)}><Ic.share s={18} />Share</button>}
                   {selectedItem.shared && <button className="btn" disabled={!detailsSongs.length} onClick={saveShared}><Ic.plus s={18} />Save to my library</button>}
@@ -1295,7 +1398,7 @@ function App() {
             </div>
             {libTab === 'playlists' ? (
               <div className="grid lib">
-                <button className="card new" onClick={() => setShowPlaylistModal(true)}><div className="cover"><Ic.plus s={30} /></div><h3>New playlist</h3></button>
+                <button className="card new" onClick={() => { setSongToAdd(null); setShowPlaylistModal(true); }}><div className="cover"><Ic.plus s={30} /></div><h3>New playlist</h3></button>
                 {userPlaylists.map((pl) => (
                   <article key={pl.id} className="card" tabIndex={0} onClick={() => handleCardClick(pl, 'playlist_custom')} onKeyDown={(e) => e.key === 'Enter' && handleCardClick(pl, 'playlist_custom')}>
                     <div className="cover collage">{(pl.songs || []).slice(0, 4).map((s, i) => <img key={i} src={getImg(s.image)} alt="" />)}</div>
@@ -1390,9 +1493,9 @@ function App() {
                 </div>
               </section>
               <section><h2>Playback</h2>
-                <div className="set-row"><span>Audio quality</span><div className="chips">{QUALITIES.map(([k, l]) => <button key={k} className={`chip${quality === k ? ' on' : ''}`} onClick={() => handleQualityChange(k)}>{l}</button>)}</div></div>
-                <div className="set-row"><span>Speed</span><div className="chips">{SPEEDS.map((s) => <button key={s} className={`chip${speed === s ? ' on' : ''}`} onClick={() => applySpeed(s)}>{s}×</button>)}</div></div>
-                <div className="set-row"><span>Sleep timer</span><div className="chips">{SLEEP.map((m) => <button key={m} className={`chip${sleepMin === m ? ' on' : ''}`} onClick={() => applySleep(m)}>{m ? `${m} min` : 'Off'}</button>)}</div></div>
+                <div className="set-row"><span>Audio quality</span><div className="chips">{QUALITIES.map(([k, l]) => <button key={k} aria-pressed={quality === k} className={`chip${quality === k ? ' on' : ''}`} onClick={() => handleQualityChange(k)}>{l}</button>)}</div></div>
+                <div className="set-row"><span>Speed</span><div className="chips">{SPEEDS.map((s) => <button key={s} aria-pressed={speed === s} className={`chip${speed === s ? ' on' : ''}`} onClick={() => applySpeed(s)}>{s}×</button>)}</div></div>
+                <div className="set-row"><span>Sleep timer</span><div className="chips">{SLEEP.map((m) => <button key={m} aria-pressed={sleepMin === m} className={`chip${sleepMin === m ? ' on' : ''}`} onClick={() => applySleep(m)}>{m ? `${m} min` : 'Off'}</button>)}</div></div>
               </section>
               <Sound crossfade={sound.crossfade} onCrossfade={(secs) => setSound((x) => ({ ...x, crossfade: secs }))}
                 eq={sound.eq} eqSupported={eqSupported} onEqToggle={setEqOn}
@@ -1425,7 +1528,7 @@ function App() {
           <i className="dock-line" style={{ width: `${pct}%` }} />
           <button className="dock-track" onClick={() => setTheaterMode(true)} aria-label="Open now playing">
             <img src={getImg(currentSong.image)} alt="" />
-            <span className="meta"><b>{getName(currentSong)}</b><small className={playError ? 'err' : ''}>{playError ? 'Couldn’t play this track' : getDesc(currentSong)}</small></span>
+            <span className="meta"><b>{getName(currentSong)}</b><small className={playError ? 'err' : ''}>{playError ? 'Couldn’t play this track' : subtitle(currentSong)}</small></span>
           </button>
           <div className="dock-center">{ctl}{scrub}</div>
           <div className="dock-right">
@@ -1439,29 +1542,38 @@ function App() {
           </div>
           <div className="dock-m ctl">
             <button className={`play${busy ? ' busy' : ''}`} aria-busy={busy} aria-label={isPlaying ? 'Pause' : 'Play'} onClick={togglePlay}>{isPlaying ? <Ic.pause s={22} /> : <Ic.play s={22} />}</button>
-            <button aria-label="Next" onClick={() => playSong(queue, qIndex + 1)}><Ic.next s={20} /></button>
+            <button aria-label="Next" disabled={qIndex + 1 >= queue.length} onClick={() => playSong(queue, qIndex + 1)}><Ic.next s={20} /></button>
           </div>
         </div>
       )}
 
       {mini && (
         <MiniPlayer song={currentSong} queue={queue} qIndex={qIndex} isPlaying={isPlaying} progress={progress} duration={duration} volume={muted ? 0 : volume}
-          isShuffle={isShuffle} repeatMode={repeatMode} pos={miniPos} setPos={setMiniPos} h={{ name: getName, desc: getDesc, img: getImg, time: formatTime }}
+          isShuffle={isShuffle} repeatMode={repeatMode} pos={miniPos} setPos={setMiniPos} h={{ name: getName, desc: subtitle, img: getImg, time: formatTime, playableTime }}
           onClose={() => setMini(false)} onToggle={togglePlay} onPrev={() => playSong(queue, qIndex - 1)} onNext={() => playSong(queue, qIndex + 1)}
           onSeek={seekTo} onVolume={changeVol} onMute={toggleMute} onShuffle={toggleShuffle} onRepeat={toggleRepeat} onPlayAt={(i) => playSong(queue, i)} />
       )}
 
       {/* Now playing */}
-      <section className={`np${theaterMode ? ' open' : ''}${pop ? ' pop' : ''}`} aria-hidden={!theaterMode} aria-label="Now playing">
-        <button className="np-close" aria-label="Close now playing" onClick={() => setTheaterMode(false)}><Ic.down s={26} /></button>
+      <section ref={playerDialog} role="dialog" tabIndex={-1} aria-modal={theaterMode || undefined} inert={theaterMode ? undefined : ''}
+        className={`np${theaterMode ? ' open' : ''}${pop ? ' pop' : ''}`} aria-hidden={!theaterMode} aria-label="Now playing">
+        <button className="np-close" aria-label="Close now playing" onClick={closePlayer}><Ic.down s={26} /></button>
         {currentSong && (<>
           <div className="np-stage">
             <div className="np-art">
               <img src={getImg(currentSong.image)} alt="" />
               <span className={`sticker ${isPlaying ? 's-yellow' : 's-peach'}`}>{isPlaying ? 'Now playing' : 'Paused'}</span>
             </div>
-            <div className="np-title"><h2>{getName(currentSong)}</h2><p><button className="artist-link" onClick={() => { setTheaterMode(false); openArtistOf(currentSong); }}>{getDesc(currentSong)}</button></p></div>
-            {playError && <p className="np-err" role="alert"><Ic.alert s={16} />This track couldn’t be played. <button onClick={() => playSong(queue, qIndex + 1)}>Skip to next</button></p>}
+            <div className="np-title">
+              <h2>{getName(currentSong)}</h2>
+              <p>{getDesc(currentSong) && <button className="artist-link" onClick={() => { closePlayer(); openArtistOf(currentSong); }}>{getDesc(currentSong)}</button>}</p>
+              <span className="source-tag">{[sourceName(currentSong), trackNote(currentSong)].filter(Boolean).join(' · ')}</span>
+            </div>
+            {playError && <p className="np-err" role="alert">
+              <Ic.alert s={16} />This track couldn’t be played.
+              <button onClick={() => playSong(queue, qIndex)}>Retry</button>
+              {qIndex + 1 < queue.length && <button onClick={() => playSong(queue, qIndex + 1)}>Skip to next</button>}
+            </p>}
             {scrub}
             <div className="big">{ctl}</div>
             <div className="np-tools">
@@ -1474,20 +1586,14 @@ function App() {
           </div>
           <aside className="np-panel">
             <div className="tabs" role="tablist">
-              <button role="tab" aria-selected={panel === 'queue'} className={panel === 'queue' ? 'on' : ''} onClick={() => setPanel('queue')}>Up next</button>
+              <button role="tab" aria-selected={panel === 'queue'} className={panel === 'queue' ? 'on' : ''} onClick={() => setPanel('queue')}>Up next ({queue.length})</button>
               <button role="tab" aria-selected={panel === 'lyrics'} className={panel === 'lyrics' ? 'on' : ''} onClick={() => openPanel('lyrics')}>Lyrics</button>
               <button className="panel-x" aria-label="Close panel" onClick={() => setPop(false)}><Ic.x s={20} /></button>
             </div>
             <div className="panel-body">
               {panel === 'lyrics' ? <Lyrics data={lyricsData} time={progress} canSeek onSeek={seekTo} onRetry={() => { lyricsFor.current = null; loadLyrics(currentSong); }} />
-                : <>{queue.length < 2 && <p className="empty">Nothing else is queued. Use the queue button on any song to add it.</p>}{queue.map((s, i) => (
-                  <div key={`${s.id}-${i}`} className={`row q${i === qIndex ? ' on' : ''}`}>
-                    <button className="row-main" onClick={() => playSong(queue, i)}>
-                      <img src={getImg(s.image)} alt="" /><span className="meta"><b>{getName(s)}</b><small>{getDesc(s)}</small></span>
-                    </button>
-                    <div className="row-acts"><button aria-label="Remove from queue" onClick={() => removeFromQueue(i)}><Ic.x s={16} /></button></div>
-                  </div>
-                ))}</>}
+                : <QueueList queue={queue} index={qIndex} playing={isPlaying} name={getName} image={getImg} describe={subtitle}
+                    select={i => i === qIndex ? togglePlay() : playSong(queue, i)} move={moveInQueue} remove={removeFromQueue} />}
             </div>
           </aside>
         </>)}
