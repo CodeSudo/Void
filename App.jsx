@@ -6,15 +6,17 @@ import { API_BASE, APIs, MOODS, fetchLaunch, fetchJson, resolveSong } from './sr
 import { Ic } from './src/ui/icons';
 import Wave from './src/player/Wave';
 import Modal, { useDialogFocus } from './src/ui/Modal';
-import { audioSource, credit, preview, unavailable, playableTime, sameTrack, reorder } from './src/domain/tracks';
-import { searchCatalog } from './src/catalog/catalog';
-import { readList, readSetting, recentKey, rememberSearch, withoutOccurrence, writeSetting } from './src/library/library';
 import useAccountLibrary from './src/account/useAccountLibrary';
 import Lyrics from './src/player/Lyrics';
 import Sound from './src/player/Sound';
-import { fetchSyncedLyrics } from './src/player/lrc';
-import { cancelFade, fadeVolume, createEq, EQ_PRESETS } from './src/player/audioFx';
-import { clearResume, saveResume, loadResume, parseShareHash, shareUrl, toShareDoc, trimSong, artistIdOf, firstArtistName, imageUrl, mergeStats, statsUpdate, topOf, fmtDuration } from './src/domain/userdata';
+import { usePlayer, QUALITIES } from './src/player/usePlayer';
+import { useSearch } from './src/catalog/useSearch';
+import { useLyrics } from './src/player/useLyrics';
+import { useShortcuts } from './src/player/useShortcuts';
+import { decode, getName, getDesc, getImg, formatTime } from './src/domain/display';
+import { sameTrack, unavailable, preview, playableTime } from './src/domain/tracks';
+import { readList, readSetting, writeSetting, withoutOccurrence } from './src/library/library';
+import { parseShareHash, shareUrl, toShareDoc, trimSong, artistIdOf, firstArtistName, imageUrl, topOf, fmtDuration } from './src/domain/userdata';
 import { useOnline } from './src/platform/pwa';
 import AdBreak from './src/player/AdBreak';
 import MiniPlayer from './src/player/MiniPlayer';
@@ -24,9 +26,6 @@ import { Appearance } from './src/ui/Appearance';
 import { DailyMixes, Recap } from './src/library/Personal';
 import { useGroups, GroupDialogs, playlistRef } from './src/library/Groups';
 import SpotifyImport from './src/library/SpotifyImport';
-import { useHandoff } from './src/player/useHandoff';
-import { addYearPlay, countListen } from './src/library/listening';
-import { loadAds, pickAd, createAdGate } from './src/player/ads';
 
 // ---------- Constants ----------
 const NAV = [['home', 'Home', 'home'], ['search', 'Search', 'search'], ['library', 'Library', 'music'], ['profile', 'Settings', 'user']];
@@ -34,7 +33,6 @@ const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 const LANGS = ['hindi', 'english', 'punjabi', 'tamil', 'telugu', 'marathi', 'gujarati', 'bengali', 'kannada', 'malayalam', 'bhojpuri', 'haryanvi'];
 const TYPE_LABEL = { song: 'Song', album: 'Album', playlist: 'Playlist', artist: 'Artist', radio_station: 'Radio', mix: 'Mix', channel: 'Channel', show: 'Podcast' };
 const SLEEP = [0, 15, 30, 60];
-const QUALITIES = [['96kbps', 'Low'], ['160kbps', 'Medium'], ['320kbps', 'High'], ['Premium', 'Premium']];
 const SHELVES = [
   ['Top charts', 'charts', 'playlist'], ['New albums', 'newAlbums', 'album'], ['Artists to know', 'topArtists', 'artist'],
   ['Editors’ picks', 'editorial', 'playlist'], ['Fresh hits', 'fresh', 'playlist'], ['Best of the 90s', 'nineties', 'playlist'],
@@ -42,29 +40,12 @@ const SHELVES = [
 ];
 const TOAST = { style: { background: 'var(--card)', color: 'var(--ink)', border: '2px solid var(--ink)', borderRadius: '14px', boxShadow: '3px 3px 0 var(--ink)', fontWeight: 700 } };
 const badgeFor = (title) => (/trending/i.test(title) ? { text: 'Trending', cls: 's-lav' } : /\bnew\b/i.test(title) ? { text: 'New', cls: 's-yellow' } : null);
-// Optional fallback for lyrics if the browser blocks LRCLIB: the lyrics function in the same project as the home feed
-const HOME_API = import.meta.env.VITE_HOME_API || '';
-const LYRICS_PROXY = /\/home\/?$/.test(HOME_API) ? HOME_API.replace(/\/home\/?$/, '/lyrics') : '';
 const fmtDate = (ms) => new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 const compact = (n) => new Intl.NumberFormat('en-IN', { notation: 'compact' }).format(n);
-const randomOther = (n, cur) => { if (n < 2) return 0; let r; do { r = Math.floor(Math.random() * n); } while (r === cur); return r; };
-const FALLBACK = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#1a1a28"/><circle cx="5" cy="5" r="2" fill="#2c2c44"/></svg>');
-
-// ---------- Helpers ----------
-const decode = (s) => { if (typeof s !== 'string' || !s.includes('&')) return s; const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
-const getImg = (i) => (Array.isArray(i) ? (i[i.length - 1]?.url || i[0]?.url) : i) || FALLBACK;
-const getName = (i) => decode(i?.name || i?.title || 'Unknown');
-const getDesc = (song) => decode(credit(song));
 const sourceName = song => APIs[song?.source || 'saavn']?.name || '';
 const trackNote = song => unavailable(song) ? 'Unavailable' : preview(song) ? 'Preview' : '';
 const subtitle = song => [trackNote(song), getDesc(song) || sourceName(song)].filter(Boolean).join(' · ');
 const subOf = (it, t) => (t === 'artist' ? 'Artist' : t === 'album' ? (it.year || 'Album') : (it.language || 'Playlist'));
-
-function useAudioElement() {
-  const ref = useRef(null);
-  if (!ref.current) ref.current = new Audio();
-  return ref;
-}
 
 export default function Player({ user, onSignOut, install, theme }) {
   const [tab, setTab] = useState('home');
@@ -78,20 +59,7 @@ export default function Player({ user, onSignOut, install, theme }) {
   // Visual States
   const [theaterMode, setTheaterMode] = useState(false); 
   
-  // Source State
-  const [source, setSource] = useState('saavn');
-  
-  // Data
-  const [searchQuery, setSearchQuery] = useState('');
-  
-  const [results, setResults] = useState({});
-  const { songs: resSongs = [], albums: resAlbums = [], artists: resArtists = [], playlists: resPlaylists = [] } = results;
-  const searchRequest = useRef(null);
   const [showLanguages, setShowLanguages] = useState(false);
-  useEffect(() => () => {
-    searchRequest.current?.abort();
-    searchRequest.current = null;
-  }, []);
   const [moodPlaylists, setMoodPlaylists] = useState([]);
 
   const [homeData, setHomeData] = useState({ 
@@ -110,101 +78,20 @@ export default function Player({ user, onSignOut, install, theme }) {
   const [songToAdd, setSongToAdd] = useState(null);
   const [newPlaylistName, setNewPlaylistName] = useState("");
   
-  // Standard HTML5 Player Refs
-  const audioRef = useAudioElement();
-  const preloaderRef = useAudioElement();
-  const active = useRef(true);
-  
-  // YouTube IFrame Player Refs
-  const ytPlayerRef = useRef(null);
-  const playbackRequest = useRef(0);
-  const ytProgressInterval = useRef(null);
-  const [ytReady, setYtReady] = useState(false);
-
-  // Player State
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [buffering, setBuffering] = useState(false);
-  const [playError, setPlayError] = useState(false);
-  const [currentSong, setCurrentSong] = useState(null);
-  const [queue, setQueue] = useState([]);
-  const [qIndex, setQIndex] = useState(-1);
-  const [progress, setProgress] = useState(0);
-  const [bufferProgress, setBufferProgress] = useState(0); 
-  const [duration, setDuration] = useState(0);
-  const [volume, setVolume] = useState(1);
-  const [quality, setQuality] = useState(() => {
-    const saved = readSetting('void_quality');
-    return QUALITIES.some(([key]) => key === saved) ? saved : '320kbps';
-  });
-  const [isShuffle, setIsShuffle] = useState(false);
-  const [repeatMode, setRepeatMode] = useState('none'); 
-
   const containerRef = useRef(null);
+  const active=useRef(true);
+  const player=usePlayer({user,active,addToHistory,stats,setStats,onEmpty:()=>{setTheaterMode(false);setPop(false);}});
+  const {queue,qIndex,currentSong,isPlaying,playError,buffering,progress,duration,bufferProgress,quality,isShuffle,repeatMode,volume,
+speed,muted,sleepMin,sound,setSound,eqSupported,setEqOn,applySleep,applySpeed,toggleMute,changeVol,seekTo,
+playSong,handleQualityChange,togglePlay,toggleRepeat,toggleShuffle,moveInQueue,removeFromQueue,playNext,addToQueue,playShuffled,handoff,
+ad,finishAd,prepareSignOut}=player;
+  const {source,searchQuery,results,resSongs,resAlbums,resArtists,resPlaylists,searched,recent,setRecent,searchRef,changeSearch,doSearch}=
+    useSearch(user.uid,()=>{setTab('search'); containerRef.current?.scrollTo({top:0});});
+  useShortcuts(player,()=>{if(!theaterMode) searchRef.current?.focus();});
 
-  const currentSongRef = useRef(null);
-  useEffect(() => { currentSongRef.current = currentSong; }, [currentSong]);
   // Helpers
   const isLiked = song => likedSongs.some(s => sameTrack(s, song));
   
-  const formatTime = (s) => {
-    if(isNaN(s)) return "0:00";
-    const min = Math.floor(s / 60);
-    const sec = Math.floor(s % 60);
-    return `${min}:${sec < 10 ? '0'+sec : sec}`;
-  };
-
-  // --- YOUTUBE IFRAME INITIALIZATION ---
-  const initYTPlayer = (videoId = '', start = 0) => {
-    setYtReady(false);
-    if (ytPlayerRef.current && typeof ytPlayerRef.current.destroy === 'function') {
-      try { ytPlayerRef.current.destroy(); } catch (e) {}
-    }
-
-    ytPlayerRef.current = new window.YT.Player('hidden-yt-player', {
-      height: '0', width: '0', videoId: videoId,
-      playerVars: { start: Math.floor(start), 'autoplay': 1, 'controls': 0, 'origin': window.location.origin },
-      events: {
-        'onReady': (event) => {
-          if (event.target !== ytPlayerRef.current) return;
-          setYtReady(true);
-          if (videoId && currentSongRef.current?.source === 'youtube' && currentSongRef.current.id === videoId) event.target.playVideo();
-        },
-        'onStateChange': (event) => {
-          if (event.target !== ytPlayerRef.current || currentSongRef.current?.source !== 'youtube') return;
-          if (event.data === window.YT.PlayerState.PLAYING) {
-            setPlayError(false);
-            setIsPlaying(true);
-          }
-          if (event.data === window.YT.PlayerState.PAUSED) { setIsPlaying(false); }
-          if (event.data === window.YT.PlayerState.ENDED) { onTrackEndRef.current(); }
-        },
-        'onError': (event) => {
-          if (event.target !== ytPlayerRef.current || currentSongRef.current?.source !== 'youtube') return;
-          setPlayError(true); setIsPlaying(false); setBuffering(false);
-        }
-      }
-    });
-  };
-
-  useEffect(() => {
-    const ready = () => { if (!ytPlayerRef.current) initYTPlayer(); };
-    if (!window.YT?.Player) {
-      window.onYouTubeIframeAPIReady = ready;
-      const src = 'https://www.youtube.com/iframe_api';
-      if (!document.querySelector(`script[src="${src}"]`)) {
-        const tag = document.createElement('script');
-        tag.src = src;
-        tag.onerror = () => tag.remove();
-        document.head.appendChild(tag);
-      }
-    } else ready();
-    return () => {
-      if (window.onYouTubeIframeAPIReady === ready) delete window.onYouTubeIframeAPIReady;
-      ytPlayerRef.current?.destroy?.();
-      ytPlayerRef.current = null;
-    };
-  }, []);
-
   const fetchHomeFallback = async () => {
     setLoading(true);
     try {
@@ -230,211 +117,6 @@ export default function Player({ user, onSignOut, install, theme }) {
       });
     } catch(e) { console.error("Home Error", e); } 
     finally { setLoading(false); }
-  };
-
-  const changeSearch = value => {
-    setSearchQuery(value);
-    if (!value.trim()) {
-      searchRequest.current?.abort();
-      searchRequest.current = null;
-      setSearched('');
-      setResults({});
-    }
-  };
-
-  const doSearch = async (value = searchQuery, provider = source) => {
-    const term = value.trim();
-    searchRequest.current?.abort();
-    setSource(provider);
-    setTab('search');
-    changeSearch(term);
-    containerRef.current?.scrollTo({ top: 0 });
-    if (!term) { searchRef.current?.focus(); return; }
-
-    setSearched(term);
-    saveRecent(term);
-    const controller = new AbortController();
-    searchRequest.current = controller;
-    setResults({ state: 'loading' });
-    const timer = setTimeout(() => controller.abort(), 15000);
-    try {
-      const data = await searchCatalog(provider, term, controller.signal, { APIs, API_BASE });
-      if (searchRequest.current === controller) setResults({ ...data, state: 'ready' });
-    } catch {
-      if (searchRequest.current === controller) setResults({ state: 'error' });
-    } finally {
-      clearTimeout(timer);
-    }
-  };
-
-  // --- HYBRID PLAYER LOGIC ---
-  const playAudio = async (element, song) => {
-    const request = playbackRequest.current;
-    const current = () => active.current && request === playbackRequest.current && audioRef.current === element;
-    setPlayError(false);
-    setBuffering(true);
-    try {
-      await element.play();
-      if (!current()) return;
-      setBuffering(false);
-      setIsPlaying(!element.paused);
-      if (song && !element.paused) addToHistory(song);
-    } catch (error) {
-      if (!current()) return;
-      setIsPlaying(false);
-      setBuffering(false);
-      if (error?.name !== 'AbortError') setPlayError(true);
-    }
-  };
-
-  const playSong = async (list, idx, opts = {}) => {
-    if (!active.current || !list?.[idx]) return;
-    if (unavailable(list[idx])) return toast.error('No preview available for this track.');
-    // Never queue an unplayable preview alongside selectable results.
-    if (list.some(unavailable)) {
-      idx = list.slice(0, idx).filter(song => !unavailable(song)).length;
-      list = list.filter(song => !unavailable(song));
-    }
-    if (adOpen.current && !opts.afterAd) { pendingAd.current = { list, idx, opts }; return; } // an ad is on screen: remember the latest request
-    if (!opts.afterAd && adDue()) { openAd({ list, idx, opts }); return; }
-    const request = ++playbackRequest.current;
-    setPlayError(false);
-    setQueue(list); setQIndex(idx);
-    const s = list[idx];
-    const resumeAt = opts.resumeAt ?? (pendingLoad.current && sameTrack(s, currentSongRef.current) ? pendingSeek.current : 0);
-    pendingLoad.current = false; pendingSeek.current = 0;
-    if (opts.resumeAt != null || !sameTrack(s, currentSongRef.current)) {
-      setProgress(resumeAt); setBufferProgress(0); setDuration(playableTime(s));
-    }
-    setCurrentSong(s);
-
-    if (s.source === 'youtube') {
-      audioRef.current.pause();
-      if (!window.YT?.Player) {
-        setIsPlaying(false); setPlayError(true);
-        return;
-      }
-      addToHistory(s);
-      if (ytReady && ytPlayerRef.current && typeof ytPlayerRef.current.loadVideoById === 'function') {
-        ytPlayerRef.current.loadVideoById(resumeAt > 0 ? { videoId: s.id, startSeconds: resumeAt } : s.id);
-        ytPlayerRef.current.playVideo();
-      } else { initYTPlayer(s.id, resumeAt); }
-      return; 
-    }
-    
-    if (ytPlayerRef.current && typeof ytPlayerRef.current.pauseVideo === 'function') {
-      ytPlayerRef.current.pauseVideo();
-    }
-    
-    let url = "";
-
-    if (s.source === 'soundcloud') {
-        const toastId = toast.loading("Loading SoundCloud Stream...");
-        try {
-            url = await APIs.soundcloud.getStreamUrl(s.id);
-            toast.dismiss(toastId);
-            if (request !== playbackRequest.current) return;
-            if (!url) throw new Error("No stream found");
-        } catch (e) {
-            toast.dismiss(toastId);
-            if (request !== playbackRequest.current) return;
-            audioRef.current.pause(); setPlayError(true); setIsPlaying(false);
-            toast.error('SoundCloud could not play this track.');
-            return;
-        }
-    } 
-    else url = audioSource(s, quality)?.url;
-
-    if(url) {
-        // crossfade: the playing element keeps fading out while the other one takes over
-        const fadeFrom = opts.fade && !audioRef.current.paused && audioRef.current.getAttribute('src') ? swapForCrossfade() : null;
-        ensureElement(s);
-        const el = audioRef.current;
-        if (fadeFrom || el.src !== url || el.error) {
-          el.src = url;
-          el.volume = fadeFrom ? 0 : volumeRef.current;
-        }
-        if (opts.resumeAt != null || resumeAt > 0) seekWhenReady(el, resumeAt);
-        playAudio(el, s);
-        if (fadeFrom) startFades(fadeFrom, el);
-    } else {
-      audioRef.current.pause(); setPlayError(true); setIsPlaying(false);
-      toast.error("Audio unavailable");
-    }
-  };
-
-  const handleQualityChange = next => {
-    setQuality(next);
-    writeSetting('void_quality', next);
-    if (!currentSong || pendingLoad.current || (currentSong.source && currentSong.source !== 'saavn')) return;
-    const source = audioSource(currentSong, next);
-    if (!source) return;
-    if (next !== 'Premium' && source.quality !== next) {
-      toast('That quality isn’t available for this song. Using the best available version.');
-    }
-    const element = audioRef.current;
-    if (element.src === source.url || element.getAttribute('src') === source.url) return;
-    const resume = !element.paused;
-    const at = element.currentTime;
-    ++playbackRequest.current;
-    element.src = source.url;
-    setBufferProgress(0);
-    if (at > 0) seekWhenReady(element, at);
-    if (resume) playAudio(element);
-  };
-
-  const togglePlay = () => {
-    if (!currentSong || adOpen.current) return; // keys and media buttons do nothing while an ad is showing
-    if ((pendingLoad.current || playError) && currentSong) { playSong(queue, qIndex); return; } // restored from last visit: load it now
-    if (currentSong?.source === 'youtube') {
-      if (isPlaying) ytPlayerRef.current?.pauseVideo();
-      else ytPlayerRef.current?.playVideo();
-    } else {
-      if (audioRef.current.paused) playAudio(audioRef.current);
-      else { audioRef.current.pause(); setIsPlaying(false); }
-    }
-  };
-
-  const toggleRepeat = () => {
-    setRepeatMode(prev => prev === 'none' ? 'all' : prev === 'all' ? 'one' : 'none');
-    toast(repeatMode === 'none' ? 'Repeat All' : repeatMode === 'all' ? 'Repeat One' : 'Repeat Off');
-  };
-
-  const toggleShuffle = () => {
-    setIsShuffle(!isShuffle);
-    toast(!isShuffle ? 'Shuffle On' : 'Shuffle Off');
-  };
-
-  const moveInQueue = (from, to) => {
-    const next = reorder(queue, qIndex, from, to);
-    setQueue(next.queue);
-    setQIndex(next.index);
-  };
-
-  const removeFromQueue = idx => {
-    const next = queue.filter((_, i) => i !== idx);
-    if (idx !== qIndex) {
-      setQueue(next);
-      if (idx < qIndex) setQIndex(qIndex - 1);
-      return;
-    }
-    ++playbackRequest.current;
-    audioRef.current.pause();
-    altAudioRef.current.pause();
-    ytPlayerRef.current?.pauseVideo?.();
-    setProgress(0); setBufferProgress(0); setIsPlaying(false);
-    const at = Math.min(idx, next.length - 1);
-    setQueue(next); setQIndex(at);
-    pendingLoad.current = false; pendingSeek.current = 0;
-    if (!next.length) {
-      setCurrentSong(null); setTheaterMode(false); setPop(false); setDuration(0);
-      clearResume(user?.uid);
-    } else if (isPlaying) {
-      playSong(next, at);
-    } else {
-      pendingLoad.current = true;
-      setPlayError(false); setCurrentSong(next[at]); setDuration(playableTime(next[at]));
-    }
   };
 
   const pendingLikes = useRef(new Set());
@@ -526,89 +208,15 @@ export default function Player({ user, onSignOut, install, theme }) {
     }
   };
 
-  const onTrackEndRef = useRef(() => {});
-  useEffect(() => {
-    onTrackEndRef.current = () => {
-      flushListen(true);
-      if(repeatMode === 'one') { 
-        if(currentSong?.source === 'youtube') ytPlayerRef.current?.seekTo(0);
-        else { audioRef.current.currentTime = 0; playAudio(audioRef.current); }
-      }
-      else if (isShuffle && queue.length > 1) { playSong(queue, randomOther(queue.length, qIndex)); }
-      else if(qIndex < queue.length - 1) { playSong(queue, qIndex + 1); }
-      else if(repeatMode === 'all') { playSong(queue, 0); }
-      else { setIsPlaying(false); }
-    };
-  }, [queue, qIndex, repeatMode, isShuffle, currentSong, quality, ytReady]);
-
-  useEffect(() => {
-    if (qIndex >= 0 && qIndex < queue.length - 1) {
-      const nextSong = queue[qIndex + 1];
-      if (nextSong.source !== 'youtube' && nextSong.source !== 'soundcloud') {
-        const nextUrl = audioSource(nextSong, quality)?.url;
-        if (nextUrl) { preloaderRef.current.src = nextUrl; preloaderRef.current.preload = 'auto'; }
-      }
-    }
-  }, [qIndex, queue, quality]);
-
-
-  useEffect(() => {
-    if (isPlaying && currentSong?.source === 'youtube') {
-      ytProgressInterval.current = setInterval(() => {
-        if (ytPlayerRef.current && typeof ytPlayerRef.current.getCurrentTime === 'function') {
-          const dur = ytPlayerRef.current.getDuration() || 0;
-          setProgress(ytPlayerRef.current.getCurrentTime()); setDuration(dur);
-          setBufferProgress((ytPlayerRef.current.getVideoLoadedFraction() || 0) * dur); 
-        }
-      }, 1000);
-    } else { clearInterval(ytProgressInterval.current); }
-    return () => clearInterval(ytProgressInterval.current);
-  }, [isPlaying, currentSong]);
-
-  useEffect(() => {
-    const handleKey = (e) => {
-        if (document.querySelector('.modal') || ['INPUT','SELECT','TEXTAREA','BUTTON','A'].includes(e.target.tagName) || e.target.isContentEditable) return;
-        if(e.code==='Space') { e.preventDefault(); togglePlay(); }
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [isPlaying, currentSong, queue, qIndex, playError]);
-
-  useEffect(() => {
-    if ('mediaSession' in navigator && currentSong) {
-      navigator.mediaSession.metadata = new MediaMetadata({
-        title: getName(currentSong), artist: getDesc(currentSong),
-        artwork: [{ src: getImg(currentSong.image), sizes: '512x512', type: 'image/jpeg' }]
-      });
-      navigator.mediaSession.setActionHandler('play', togglePlay);
-      navigator.mediaSession.setActionHandler('pause', togglePlay);
-      navigator.mediaSession.setActionHandler('previoustrack', () => playSong(queue, qIndex - 1));
-      navigator.mediaSession.setActionHandler('nexttrack', () => playSong(queue, qIndex + 1));
-      return () => {
-        navigator.mediaSession.metadata = null;
-        for (const action of ['play', 'pause', 'previoustrack', 'nexttrack']) navigator.mediaSession.setActionHandler(action, null);
-      };
-    }
-  }, [currentSong, isPlaying, queue, qIndex, playError]);
-
-  useEffect(() => { document.title = currentSong ? `${getName(currentSong)} • Void` : "Void Music"; }, [currentSong]);
-
-
   // ───────── Void: new state, effects and actions ─────────
   const [libTab, setLibTab] = useState('playlists');
   const [libraryQuery, setLibraryQuery] = useState('');
   const [panel, setPanel] = useState('queue');
   const [pop, setPop] = useState(false);
-  const [speed, setSpeed] = useState(1);
-  const [muted, setMuted] = useState(false);
-  const [sleepMin, setSleepMin] = useState(0);
-  const [searched, setSearched] = useState('');
-  const [recent, setRecent] = useState(() =>
-    readList(recentKey(user.uid), term => typeof term === 'string' && !!term.trim()).slice(0, 8));
-  const lyricsFor = useRef(null);
-  const searchRef = useRef(null);
+  const openPanel = p => {setTheaterMode(true);setPanel(p);setPop(true);};
+  const {lyricsData,retryLyrics}=useLyrics(currentSong, panel==='lyrics'&&theaterMode);
+
   const lastMain = useRef('home');
-  const keysRef = useRef(() => {});
   const [launch, setLaunch] = useState([]);
   const [launchErr, setLaunchErr] = useState('');
   const [launchBusy, setLaunchBusy] = useState(false);
@@ -617,69 +225,12 @@ export default function Player({ user, onSignOut, install, theme }) {
     return saved.length ? saved : ['hindi', 'english'];
   });
 
-  const saveRecent = term => setRecent(prev => rememberSearch(prev, term));
-  useEffect(() => {
-    writeSetting(recentKey(user.uid), recent.length ? JSON.stringify(recent) : null);
-  }, [recent, user.uid]);
-
   useEffect(() => {
     if (['home', 'search', 'library', 'profile'].includes(tab)) lastMain.current = tab;
     containerRef.current?.scrollTo({ top: 0 });
   }, [tab, selectedItem?.id]);
 
 
-  // Sleep timer
-  useEffect(() => {
-    if (!sleepMin) return;
-    const t = setTimeout(() => {
-      audioRef.current.pause(); ytPlayerRef.current?.pauseVideo?.();
-      setIsPlaying(false); setSleepMin(0); toast('Sleep timer ended. Playback paused.');
-    }, sleepMin * 60000);
-    return () => clearTimeout(t);
-  }, [sleepMin]);
-
-  const applySleep = (m) => { setSleepMin(m); toast(m ? `Playback pauses in ${m} min` : 'Sleep timer off'); };
-  const applySpeed = (s) => {
-    setSpeed(s); audioRef.current.playbackRate = s; audioRef.current.defaultPlaybackRate = s;
-    ytPlayerRef.current?.setPlaybackRate?.(s);
-  };
-  const toggleMute = () => {
-    const m = !muted; setMuted(m); audioRef.current.muted = m;
-    const y = ytPlayerRef.current; if (y?.mute) (m ? y.mute() : y.unMute());
-  };
-  const changeVol = (v) => {
-    setVolume(v); audioRef.current.volume = v; ytPlayerRef.current?.setVolume?.(v * 100);
-    if (muted && v > 0) toggleMute();
-  };
-  const seekTo = (t) => {
-    if (pendingLoad.current) { pendingSeek.current = t; setProgress(t); handoff.schedule(); return; }
-    if (currentSong?.source === 'youtube') ytPlayerRef.current?.seekTo(t, true); else audioRef.current.currentTime = t;
-    setProgress(t);
-    handoff.schedule();
-  };
-
-  // Lyrics + queue panel (Now Playing)
-  const openPanel = (p) => { setTheaterMode(true); setPanel(p); setPop(true); if (p === 'lyrics') loadLyrics(currentSong); };
-  useEffect(() => { if (panel === 'lyrics' && theaterMode) openPanel('lyrics'); }, [currentSong?.id]);
-
-  // Queue + playlist actions
-  const playNext = (s) => {
-    if (!currentSong) return playSong([s], 0);
-    const q = [...queue]; q.splice(qIndex + 1, 0, s); setQueue(q); toast.success('Plays next');
-  };
-  const addToQueue = (s) => {
-    if (!currentSong) return playSong([s], 0);
-    setQueue([...queue, s]); toast.success('Added to queue');
-  };
-  const playShuffled = list => {
-    const playable = list.filter(song => !unavailable(song));
-    for (let i = playable.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [playable[i], playable[j]] = [playable[j], playable[i]];
-    }
-    if (playable.length) playSong(playable, 0);
-    else toast.error('No playable tracks in this list.');
-  };
   const deletePlaylist = async pl => {
     if (savingPlaylist) return;
     setSavingPlaylist(true);
@@ -707,228 +258,6 @@ export default function Player({ user, onSignOut, install, theme }) {
       else toast('The playlist changed. Check the song and try again.');
     } catch { toast.error('Couldn’t remove the song'); }
     finally { setSavingPlaylist(false); }
-  };
-
-  // ───────── Playback engine: resume, crossfade, equalizer ─────────
-  const latest = useRef({});
-  latest.current = { uid: user?.uid, queue, qIndex, repeatMode, isShuffle, volume, song: currentSong, isPlaying };
-  const volumeRef = useRef(1); volumeRef.current = volume;
-  const altAudioRef = useAudioElement();
-  const detachMap = useRef(new WeakMap());
-  const eqRef = useRef({ on: false, ok: undefined, engine: null });
-  const pendingLoad = useRef(false);
-  const pendingSeek = useRef(0);
-  const loadingSeek = useRef(null);
-  const restoredFor = useRef(null);
-  const crossRef = useRef({ secs: 0, busy: false, trigger: () => {} });
-  const [eqSupported, setEqSupported] = useState(undefined);
-  const [sound, setSound] = useState(() => {
-    const flat = { crossfade: 0, eq: { on: false, gains: EQ_PRESETS.Flat } };
-    try {
-      const v = JSON.parse(readSetting('void_sound') || '{}');
-      return { crossfade: [0, 3, 6, 9, 12].includes(v.crossfade) ? v.crossfade : 0, eq: { on: false, gains: Array.isArray(v.gains) && v.gains.length === 5 ? v.gains.map((g) => Math.max(-12, Math.min(12, +g || 0))) : EQ_PRESETS.Flat } };
-    } catch { return flat; }
-  });
-  useEffect(() => { writeSetting('void_sound', JSON.stringify({ crossfade: sound.crossfade, gains: sound.eq.gains })); }, [sound.crossfade, sound.eq.gains]);
-
-  const seekWhenReady = (element, seconds) => {
-    const request = playbackRequest.current;
-    loadingSeek.current = { request, seconds };
-    const seek = () => {
-      if (request !== playbackRequest.current || element !== audioRef.current) return;
-      loadingSeek.current = null;
-      try { element.currentTime = seconds; } catch { /* stream cannot seek */ }
-    };
-    if (element.readyState >= 1) seek();
-    else element.addEventListener('loadedmetadata', seek, { once: true });
-  };
-
-  // Both audio elements get the same listeners; only the one in audioRef.current is "live"
-  const wireAudio = (a) => {
-    const live = () => a === audioRef.current;
-    const onTime = () => {
-      if (!live() || pendingLoad.current || !latest.current.song || latest.current.song.source === 'youtube') return;
-      setProgress(a.currentTime);
-      if (Number.isFinite(a.duration)) setDuration(a.duration);
-      if (a.buffered.length > 0) setBufferProgress(a.buffered.end(a.buffered.length - 1));
-      const c = crossRef.current;
-      if (c.secs > 0 && !c.busy && !a.paused && Number.isFinite(a.duration) && a.duration > c.secs * 2 && a.duration - a.currentTime <= c.secs) { c.busy = true; c.trigger(); }
-    };
-    const evts = {
-      loadedmetadata: () => {
-        const track = latest.current.song;
-        const seconds = a.duration;
-        if (!live() || pendingLoad.current || !preview(track) || !Number.isFinite(seconds) || seconds <= 0) return;
-        if (!track.downloadUrl.some(item => item.url === a.currentSrc || item.url === a.src)) return;
-        const remember = song => sameTrack(song, track) ? { ...song, previewDuration: seconds } : song;
-        setDuration(seconds);
-        setCurrentSong(remember);
-        setQueue(items => items.map(remember));
-      },
-      timeupdate: onTime,
-      ended: () => { if (live()) onTrackEndRef.current(); },
-      waiting: () => { if (live()) setBuffering(true); },
-      playing: () => { if (live()) setBuffering(false); },
-      canplay: () => { if (live()) setBuffering(false); },
-      error: () => {
-        if (!live() || !a.getAttribute('src')) return;
-        setBuffering(false);
-        if (a.__bound) { eqBlocked(); return; }       // the equalizer needs CORS; fall back to plain playback
-        setPlayError(true); setIsPlaying(false);
-      },
-    };
-    Object.entries(evts).forEach(([e, f]) => a.addEventListener(e, f));
-    return () => Object.entries(evts).forEach(([e, f]) => a.removeEventListener(e, f));
-  };
-  useEffect(() => {
-    [audioRef.current, altAudioRef.current].forEach((el) => detachMap.current.set(el, wireAudio(el)));
-    return () => [audioRef.current, altAudioRef.current].forEach((el) => detachMap.current.get(el)?.());
-  }, []);
-
-  const makeElement = (bound, from) => {
-    const el = new Audio();
-    el.preload = 'auto';
-    if (bound) el.crossOrigin = 'anonymous'; // must be set before loading, or the browser silences a bound element
-    if (from) { el.muted = from.muted; el.defaultPlaybackRate = from.defaultPlaybackRate; el.playbackRate = from.playbackRate; }
-    el.volume = volumeRef.current;
-    detachMap.current.set(el, wireAudio(el));
-    if (bound) { eqRef.current.engine.bind(el); el.__bound = true; }
-    return el;
-  };
-  const retire = (el) => {
-    cancelFade(el);
-    detachMap.current.get(el)?.(); detachMap.current.delete(el);
-    try { el.pause(); el.removeAttribute('src'); el.load(); } catch { /* already gone */ }
-  };
-  const wantsEq = (song) => eqRef.current.on && eqRef.current.ok !== false && (!song.source || song.source === 'saavn');
-  // The active element must be the right kind for this song: bound to the equalizer, or plain
-  const ensureElement = (song) => {
-    const cur = audioRef.current, want = wantsEq(song);
-    if (!!cur.__bound === want) return;
-    audioRef.current = makeElement(want, cur);
-    retire(cur);
-  };
-  const reloadCurrent = (song, forcePlay) => {
-    const el = audioRef.current, src = el.getAttribute('src');
-    if (!src || !!el.__bound === wantsEq(song)) return;
-    const t = el.currentTime, was = forcePlay ?? !el.paused;
-    ensureElement(song);
-    const next = audioRef.current;
-    next.src = src;
-    if (t > 1) seekWhenReady(next, t);
-    if (was) playAudio(next);
-  };
-  const setEqOn = (on) => {
-    const E = eqRef.current;
-    if (on) { E.engine = E.engine || createEq(); E.engine.resume(); E.engine.setGains(sound.eq.gains); setEqSupported(undefined); }
-    E.on = on;
-    setSound((x) => ({ ...x, eq: { ...x.eq, on } }));
-    const song = currentSongRef.current;
-    if (song && song.source !== 'youtube') reloadCurrent(song);
-  };
-  const eqBlocked = () => {
-    const E = eqRef.current; E.ok = false; E.on = false;
-    setSound((x) => ({ ...x, eq: { ...x.eq, on: false } })); setEqSupported(false);
-    toast.error('The equalizer can’t be used with this audio, so it’s been turned off.');
-    const song = currentSongRef.current;
-    if (song) reloadCurrent(song, latest.current.isPlaying);
-  };
-  useEffect(() => { const E = eqRef.current; if (E.engine) E.engine.setGains(sound.eq.on ? sound.eq.gains : EQ_PRESETS.Flat); }, [sound.eq.gains, sound.eq.on]);
-
-  const swapForCrossfade = () => {
-    const out = audioRef.current, inc = altAudioRef.current;
-    inc.pause(); inc.muted = out.muted; inc.defaultPlaybackRate = out.defaultPlaybackRate; inc.playbackRate = out.playbackRate;
-    audioRef.current = inc; altAudioRef.current = out;
-    return out;
-  };
-  const startFades = (out, inc) => {
-    const ms = crossRef.current.secs * 1000;
-    fadeVolume(inc, volumeRef.current, ms, null, { shape: 'in' });
-    fadeVolume(out, 0, ms, () => { out.pause(); out.volume = volumeRef.current; }, { shape: 'out' });
-  };
-  crossRef.current.secs = sound.crossfade;
-  crossRef.current.trigger = () => {
-    const { queue: q, qIndex: i, repeatMode: rm, isShuffle: sh } = latest.current;
-    const n = rm === 'one' ? null : sh ? randomOther(q.length, i) : i < q.length - 1 ? i + 1 : rm === 'all' ? 0 : null;
-    const next = n == null ? null : q[n];
-    if (next && next.source !== 'youtube' && next.source !== 'soundcloud' && Array.isArray(next.downloadUrl) && next.downloadUrl.length) playSong(q, n, { fade: true });
-  };
-  useEffect(() => { crossRef.current.busy = false; }, [currentSong?.id]);
-
-  // Where you left off: saved on the device, restored paused after sign-in
-  const playbackSnapshot = () => {
-    const state = latest.current;
-    const position = pendingLoad.current ? pendingSeek.current
-      : loadingSeek.current?.request === playbackRequest.current ? loadingSeek.current.seconds
-      : state.song?.source === 'youtube' ? ytPlayerRef.current?.getCurrentTime?.() || 0 : audioRef.current.currentTime || 0;
-    return { ...state, position };
-  };
-  const persist = () => {
-    const state = playbackSnapshot();
-    if (state.uid && state.song) saveResume(state.uid, state);
-  };
-  const handoff = useHandoff({
-    uid: user.uid, queue, qIndex, isPlaying, repeatMode, isShuffle, snapshot: playbackSnapshot,
-    pause: () => {
-      ++playbackRequest.current;
-      audioRef.current.pause();
-      altAudioRef.current.pause();
-      ytPlayerRef.current?.pauseVideo?.();
-      setIsPlaying(false);
-      toast('Playback moved to another device.');
-    },
-    resume: remote => {
-      setRepeatMode(remote.repeatMode);
-      setIsShuffle(remote.isShuffle);
-      playSong(remote.queue, remote.qIndex, { resumeAt: remote.position });
-    },
-  });
-  useEffect(() => { persist(); }, [queue, qIndex, volume, repeatMode, isShuffle]);
-  useEffect(() => {
-    const tick = setInterval(() => { if (latest.current.isPlaying) persist(); }, 5000);
-    const hide = () => { if (document.hidden) persist(); };
-    document.addEventListener('visibilitychange', hide); window.addEventListener('pagehide', persist);
-    return () => { clearInterval(tick); document.removeEventListener('visibilitychange', hide); window.removeEventListener('pagehide', persist); };
-  }, []);
-  useEffect(() => {
-    if (!user || restoredFor.current === user.uid) return;
-    restoredFor.current = user.uid;
-    if (currentSongRef.current) return;
-    const r = loadResume(user.uid);
-    if (!r) return;
-    const song = r.queue[r.qIndex];
-    setQueue(r.queue); setQIndex(r.qIndex); setCurrentSong(song); setProgress(r.position); setDuration(playableTime(song));
-    setRepeatMode(r.repeatMode); setIsShuffle(r.isShuffle); setVolume(r.volume); audioRef.current.volume = r.volume;
-    pendingLoad.current = true; pendingSeek.current = r.position;   // nothing is loaded until you press play
-  }, [user?.uid]);
-
-  // ───────── Synced lyrics ─────────
-  const [lyricsData, setLyricsData] = useState({ status: 'loading' });
-  const lyricsCache = useRef(new Map());
-  const loadLyrics = async (song) => {
-    if (!song || lyricsFor.current === song.id) return;
-    lyricsFor.current = song.id;
-    const id = song.id, stale = () => lyricsFor.current !== id;
-    if (lyricsCache.current.has(id)) { setLyricsData(lyricsCache.current.get(id)); return; }
-    setLyricsData({ status: 'loading' });
-    let found = null, failed = false;
-    try { found = await fetchSyncedLyrics({ name: getName(song), artist: getDesc(song), duration: song.duration }, { proxy: LYRICS_PROXY }); } catch { failed = true; }
-    if (stale()) return;
-    let out;
-    if (found?.synced) out = { status: 'synced', lines: found.synced };
-    else {
-      let plain = found?.plain || '';
-      if (!plain && (!song.source || song.source === 'saavn')) {
-        try {
-          const r = await fetch(`${API_BASE}/lyrics?id=${song.id}`).then((x) => x.json());
-          plain = r?.data?.lyrics?.replace(/<br\s*\/?>/g, '\n') || ''; failed = false;
-        } catch { /* keep the earlier outcome */ }
-      }
-      if (stale()) return;
-      out = plain ? { status: 'plain', plain } : failed ? { status: 'error' } : { status: 'none' };
-    }
-    if (out.status !== 'error') lyricsCache.current.set(id, out);
-    setLyricsData(out);
   };
 
   // ───────── Artists, follows and listening stats ─────────
@@ -964,52 +293,6 @@ export default function Player({ user, onSignOut, install, theme }) {
       }
     } catch { setFollowed(before); toast.error('Couldn’t update your follows. Try again.'); }
   };
-
-  // Count playback while the player is running and ready. Flush partial minutes on pauses without counting another play.
-  const listen = useRef({});
-  const yearWrites = useRef(Promise.resolve());
-  const statsRef = useRef(stats);
-  statsRef.current = stats;
-  const recordListen = event => {
-    if (!event) return;
-    const { song, seconds, date, countPlay } = event;
-    const ref = doc(db, 'users', user.uid, 'years', String(date.getFullYear()));
-    // Serialize this device's checkpoints. Transactions also preserve other devices' plays.
-    yearWrites.current = yearWrites.current.then(() => runTransaction(db, async tx => {
-      const previous = await tx.get(ref);
-      tx.set(ref, addYearPlay(previous.data(), song, seconds, date, countPlay));
-    })).catch(() => {
-      if (active.current) toast.error('Couldn’t sync your recap.', { id: 'recap-sync' });
-    });
-    const updates = countPlay
-      ? statsUpdate(statsRef.current, song, seconds, { increment, deleteField }, date.getTime())
-      : { 'stats.seconds': increment(seconds) };
-    updateDoc(doc(db, 'users', user.uid), updates).catch(() => {});
-    if (countPlay) adGate.current?.bump();
-    if (active.current) setStats(prev => countPlay || !prev
-      ? mergeStats(prev, song, seconds, date.getTime()) : { ...prev, seconds: prev.seconds + seconds });
-  };
-  const flushListen = (end = false) => {
-    const state = listen.current;
-    if (state.song) recordListen(countListen(state, state.song, 0, state.started, true));
-    if (end) listen.current = {};
-  };
-  useEffect(() => () => flushListen(true), [currentSong?.source, currentSong?.id]);
-  useEffect(() => {
-    if (!isPlaying || buffering || playError) { flushListen(); return; }
-    const timer = setInterval(() => {
-      const date = new Date();
-      const started = listen.current.started;
-      if (started && started.getFullYear() !== date.getFullYear()) flushListen(true);
-      recordListen(countListen(listen.current, latest.current.song, 1, date));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [isPlaying, buffering, playError, currentSong?.id, currentSong?.source]);
-  useEffect(() => {
-    const save = () => flushListen();
-    window.addEventListener('pagehide', save);
-    return () => window.removeEventListener('pagehide', save);
-  }, []);
 
   // ───────── Sharing playlists ─────────
   const pendingShare = useRef(parseShareHash(window.location.hash));
@@ -1070,47 +353,14 @@ export default function Player({ user, onSignOut, install, theme }) {
 
   const online = useOnline();
 
-  // ───────── Ads (appear once public/ads.json lists at least one) ─────────
-  const adGate = useRef(null);
-  const adCfg = useRef({ every: 5, ads: [] });
-  const adOpen = useRef(false);
-  const pendingAd = useRef(null);
-  const [ad, setAd] = useState(null);
-  useEffect(() => { loadAds(`${import.meta.env.BASE_URL}ads.json`).then((c) => { adCfg.current = c; adGate.current?.setEvery(c.every); }); }, []);
-  useEffect(() => { adGate.current = user ? createAdGate(`void_ad_${user.uid}`, { every: adCfg.current.every }) : null; }, [user?.uid]);
-  const adDue = () => !!adGate.current && !adOpen.current && adGate.current.due() && adCfg.current.ads.length > 0;
-  const openAd = (pending) => {
-    try { audioRef.current.pause(); ytPlayerRef.current?.pauseVideo?.(); } catch { /* player not ready */ }
-    setIsPlaying(false);
-    adOpen.current = true; pendingAd.current = pending; adGate.current.reset();
-    const next = pickAd(adCfg.current.ads, sessionStorage.getItem('void_last_ad'));
-    sessionStorage.setItem('void_last_ad', next.id);
-    setAd(next);
-  };
-  const finishAd = () => {
-    const p = pendingAd.current;
-    adOpen.current = false; pendingAd.current = null; setAd(null);
-    if (p) playSong(p.list, p.idx, { ...p.opts, afterAd: true });
-  };
-
   // ───────── Auth, sign-out and player status ─────────
   const [confirmOut, setConfirmOut] = useState(false);
   const doSignOut = async () => {
     setConfirmOut(false);
-    ++playbackRequest.current;
-    persist();
-    const sync = handoff.publish(false, true);
-    flushListen(true);
-    altAudioRef.current.pause();
-    audioRef.current.pause();
-    ytPlayerRef.current?.pauseVideo?.();
-    setIsPlaying(false);
-    // Do not block sign-out when offline.
-    await Promise.race([Promise.all([sync, yearWrites.current]), new Promise(resolve => setTimeout(resolve, 1200))]);
+    await prepareSignOut();
     await onSignOut();
   };
 
-  useEffect(() => { setBuffering(false); }, [currentSong?.source, currentSong?.id]);
 
   // JioSaavn home feed: use the live feed, fall back to the old search-based rows if it can't be reached
   const fetchHome = async (ls = langs) => {
@@ -1125,20 +375,7 @@ export default function Player({ user, onSignOut, install, theme }) {
     } catch (e) { setLaunch([]); setLaunchErr(String(e?.message || e)); }
     finally { setLaunchBusy(false); }
   };
-  useEffect(() => {
-    active.current = true;
-    fetchHome();
-    return () => {
-      active.current = false;
-      ++playbackRequest.current;
-      persist();
-      for (const element of [audioRef.current, altAudioRef.current, preloaderRef.current]) retire(element);
-      eqRef.current.engine?.close();
-      toast.remove();
-      document.title = 'Void Music';
-    };
-  }, []);
-
+  useEffect(()=>{fetchHome();},[]);
   const toggleLang = (l) => {
     const next = langs.includes(l) ? langs.filter((x) => x !== l) : [...langs, l];
     if (!next.length) return;
@@ -1158,23 +395,6 @@ export default function Player({ user, onSignOut, install, theme }) {
   const playerDialog = useRef(null);
   const closePlayer = () => { setTheaterMode(false); setPop(false); };
   useDialogFocus(playerDialog, theaterMode, closePlayer);
-
-  // Keyboard: / search, arrows seek, n/p skip, m mute, Esc closes Now Playing
-  keysRef.current = (e) => {
-    if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (document.querySelector('.modal')) return;
-    if (e.key === '/') { e.preventDefault(); if (!theaterMode) searchRef.current?.focus(); }
-    else if (!currentSong) return;
-    else if (e.key === 'ArrowRight') seekTo(Math.min(duration, progress + 10));
-    else if (e.key === 'ArrowLeft') seekTo(Math.max(0, progress - 10));
-    else if (e.key === 'n') playSong(queue, qIndex + 1);
-    else if (e.key === 'p') playSong(queue, qIndex - 1);
-    else if (e.key === 'm') toggleMute();
-  };
-  useEffect(() => {
-    const h = (e) => keysRef.current(e);
-    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
-  }, []);
 
   // ---------- derived values ----------
   const pct = duration ? (progress / duration) * 100 : 0;
@@ -1659,7 +879,7 @@ export default function Player({ user, onSignOut, install, theme }) {
               </div>
             )}
             <div className="panel-body">
-              {panel === 'lyrics' ? <Lyrics data={lyricsData} time={progress} canSeek onSeek={seekTo} onRetry={() => { lyricsFor.current = null; loadLyrics(currentSong); }} />
+              {panel === 'lyrics' ? <Lyrics data={lyricsData} time={progress} canSeek onSeek={seekTo} onRetry={retryLyrics} />
                 : <QueueList queue={queue} index={qIndex} playing={isPlaying} name={getName} image={getImg} describe={subtitle}
                     select={i => i === qIndex ? togglePlay() : playSong(queue, i)} move={moveInQueue} remove={removeFromQueue} />}
             </div>
