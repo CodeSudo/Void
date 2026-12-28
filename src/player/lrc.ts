@@ -8,7 +8,9 @@ interface LyricsResponse {
   duration?: number;
 }
 export type LyricsState =
-  | { status: 'loading' | 'none' | 'error' }
+  | { status: 'loading' }
+  | { status: 'none' }
+  | { status: 'error' }
   | { status: 'synced'; lines: Line[] }
   | { status: 'plain'; plain: string };
 

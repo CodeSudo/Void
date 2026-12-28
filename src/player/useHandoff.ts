@@ -1,43 +1,72 @@
+import type { PlaybackSnapshot } from '../domain/music';
+import type { RemoteSession } from '../library/listening';
 import { useEffect, useRef, useState } from 'react';
 import { doc, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore';
-import { db } from './src/platform/database.ts';
-import { readSession, sessionData } from './src/library/listening.ts';
-import { readSetting, writeSetting } from './src/library/library.ts';
+import { db } from '../platform/database';
+import { readSession, sessionData } from '../library/listening';
+import { readSetting, writeSetting } from '../library/library';
+
+interface HandoffOptions extends Omit<PlaybackSnapshot, 'volume' | 'position'> {
+  uid: string;
+  snapshot(): PlaybackSnapshot;
+  pause(): void;
+  resume(session: RemoteSession): void;
+}
 
 const newId = () => crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
-const deviceName = () => /iPhone|Android|Mobile/i.test(navigator.userAgent) ? 'Phone' : 'Browser';
+const deviceName = () => (/iPhone|Android|Mobile/i.test(navigator.userAgent) ? 'Phone' : 'Browser');
 
 // A new playback start takes ownership. A late heartbeat can never reclaim it.
-export function useHandoff({ uid, queue, qIndex, isPlaying, repeatMode, isShuffle, snapshot, pause, resume }) {
+export function useHandoff({
+  uid,
+  queue,
+  qIndex,
+  isPlaying,
+  repeatMode,
+  isShuffle,
+  snapshot,
+  pause,
+  resume,
+}: HandoffOptions) {
   const [writer] = useState(newId);
   const [enabled, setEnabled] = useState(() => readSetting('void_sync_' + uid) !== 'off');
-  const [remote, setRemote] = useState(null);
+  const [remote, setRemote] = useState<RemoteSession | null>(null);
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
   const owner = useRef(false);
   const generation = useRef(0);
   const taking = useRef(false);
-  const deferred = useRef(null);
+  const deferred = useRef<ReturnType<typeof setTimeout>>();
   const started = useRef(false);
-  const latest = useRef({});
+  const latest = useRef({ snapshot, pause, resume });
   latest.current = { snapshot, pause, resume };
   const ref = () => doc(db, 'users', uid, 'sessions', 'current');
 
   useEffect(() => {
-    if (!enabled) { owner.current = false; setRemote(null); return; }
+    if (!enabled) {
+      owner.current = false;
+      setRemote(null);
+      return;
+    }
     let active = true;
-    const unsub = onSnapshot(ref(), snap => {
-      if (!active || snap.metadata?.hasPendingWrites) return;
-      setError(false);
-      const data = snap.exists() ? snap.data() : null;
-      const other = readSession(data, writer);
-      if (data?.writer === writer) owner.current = true;
-      if (other && owner.current && !taking.current) {
-        owner.current = false;
-        if (latest.current.snapshot().isPlaying && other.playing) latest.current.pause();
-      }
-      setRemote(other);
-    }, () => { if (active) setError(true); });
+    const unsub = onSnapshot(
+      ref(),
+      (snap) => {
+        if (!active || snap.metadata?.hasPendingWrites) return;
+        setError(false);
+        const data = snap.exists() ? snap.data() : null;
+        const other = readSession(data, writer);
+        if (data?.writer === writer) owner.current = true;
+        if (other && owner.current && !taking.current) {
+          owner.current = false;
+          if (latest.current.snapshot().isPlaying && other.playing) latest.current.pause();
+        }
+        setRemote(other);
+      },
+      () => {
+        if (active) setError(true);
+      },
+    );
     return () => {
       active = false;
       generation.current++;
@@ -59,7 +88,7 @@ export function useHandoff({ uid, queue, qIndex, isPlaying, repeatMode, isShuffl
     if (acquire) setRemote(null);
     try {
       // A transaction requires connectivity. An offline start must not be replayed over a newer device.
-      const saved = await runTransaction(db, async tx => {
+      const saved = await runTransaction(db, async (tx) => {
         const target = ref();
         const current = await tx.get(target);
         if (version !== generation.current) return false;
@@ -88,7 +117,10 @@ export function useHandoff({ uid, queue, qIndex, isPlaying, repeatMode, isShuffl
     const claim = enabled && isPlaying && !started.current;
     started.current = enabled && isPlaying;
     if (!enabled) return;
-    if (claim) { send.current(true); return; }
+    if (claim) {
+      send.current(true);
+      return;
+    }
     if (owner.current || taking.current) schedule();
     return () => clearTimeout(deferred.current);
   }, [queue, qIndex, isPlaying, repeatMode, isShuffle, enabled, retry]);
@@ -96,18 +128,30 @@ export function useHandoff({ uid, queue, qIndex, isPlaying, repeatMode, isShuffl
   useEffect(() => {
     if (!enabled || !isPlaying) return;
     const timer = setInterval(() => send.current(), 20000);
-    const hidden = () => { if (document.hidden) send.current(); };
+    const hidden = () => {
+      if (document.hidden) send.current();
+    };
     document.addEventListener('visibilitychange', hidden);
-    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', hidden); };
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', hidden);
+    };
   }, [enabled, isPlaying]);
 
   return {
-    enabled, error, remote, schedule, publish,
+    enabled,
+    error,
+    remote,
+    schedule,
+    publish,
     toggle() {
       writeSetting('void_sync_' + uid, enabled ? 'off' : 'on');
       setEnabled(!enabled);
     },
-    retry() { started.current = false; setRetry(n => n + 1); },
+    retry() {
+      started.current = false;
+      setRetry((n) => n + 1);
+    },
     take() {
       if (!remote) return;
       latest.current.resume(remote);

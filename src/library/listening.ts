@@ -17,6 +17,20 @@ export interface Year extends Stats {
   year: number;
   months: number[];
 }
+export function isYear(value: unknown): value is Year {
+  return (
+    isRecord(value) &&
+    typeof value.year === 'number' &&
+    typeof value.plays === 'number' &&
+    typeof value.seconds === 'number' &&
+    typeof value.since === 'number' &&
+    isRecord(value.songs) &&
+    isRecord(value.artists) &&
+    Array.isArray(value.months) &&
+    value.months.length === 12 &&
+    value.months.every(Number.isFinite)
+  );
+}
 export interface ListenCounter {
   song?: Track;
   started?: Date;

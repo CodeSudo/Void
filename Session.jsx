@@ -2,9 +2,9 @@ import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { auth } from './src/platform/firebase';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail, onAuthStateChanged } from 'firebase/auth';
-import { AuthScreen, SignedOutScreen } from './Auth';
+import { AuthScreen, SignedOutScreen } from './src/account/Auth';
 import { registerSW, useInstall } from './src/platform/pwa';
-import { useAppearance } from './Appearance';
+import { useAppearance } from './src/ui/Appearance';
 import { parseShareHash } from './src/domain/userdata';
 
 // Load the player and Firestore only after the account is known.
