@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { APIs } from './api';
-import { credit } from './tracks';
+import { APIs } from './src/catalog/api';
+import { credit } from './src/domain/tracks';
 import Modal from './Modal';
-import { parseSpotify, matchNames } from './spotifyPlaylist.js';
+import { parseSpotify, matchNames } from './src/library/spotifyPlaylist';
 
 export default function SpotifyImport({ close, save }) {
   const [lists, setLists] = useState([]);

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { collection, onSnapshot } from 'firebase/firestore';
-import { db } from './database';
-import { topOf, fmtDuration } from './userdata';
-import { dailyMixes, calendarDay, recapTitle } from './listening';
+import { db } from './src/platform/database';
+import { topOf, fmtDuration } from './src/domain/userdata';
+import { dailyMixes, calendarDay, recapTitle } from './src/library/listening';
 import { Ic } from './icons';
 
 export function DailyMixes({ uid, liked, history, playlists, trending, followed, open, image, play }) {

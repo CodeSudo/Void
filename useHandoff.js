@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { doc, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore';
-import { db } from './database';
-import { readSession, sessionData } from './listening';
-import { readSetting, writeSetting } from './library';
+import { db } from './src/platform/database.ts';
+import { readSession, sessionData } from './src/library/listening.ts';
+import { readSetting, writeSetting } from './src/library/library.ts';
 
 const newId = () => crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
 const deviceName = () => /iPhone|Android|Mobile/i.test(navigator.userAgent) ? 'Phone' : 'Browser';

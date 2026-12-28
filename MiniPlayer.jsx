@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import { Ic } from './icons';
-import { arcPath, knobAngle, windowOf, dragDelta, clamp } from './mini';
+import { arcPath, knobAngle, windowOf, dragDelta, clamp } from './src/player/mini';
 
 // A hardware-style disc player: chrome disc that spins while music plays, a screen with the queue, and a volume knob.
 // `h` holds the app's formatters: { name, desc, img, time }.

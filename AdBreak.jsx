@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Modal from './Modal';
-import { safeLink } from './ads';
+import { safeLink } from './src/player/ads';
 
 // The ad popup. It cannot be dismissed until `skipAfter` seconds have passed, then it can be skipped, and it ends by itself
 // after `duration` seconds. onDone continues with the song you asked for.

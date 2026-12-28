@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { collection, doc, getDoc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
 import toast from 'react-hot-toast';
-import { db } from './database';
-import { trimSong } from './userdata';
-import { historyKey, mergeHistory, readList, validSong, writeSetting } from './library';
+import { db } from './src/platform/database.ts';
+import { trimSong } from './src/domain/userdata.ts';
+import { historyKey, mergeHistory, readList, validSong, writeSetting } from './src/library/library.ts';
 
 // This hook lives inside the player keyed by uid, including its pending writes and listeners.
 export default function useAccountLibrary(user) {

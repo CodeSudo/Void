@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { waveBars, playedBars } from './waveform';
+import { waveBars, playedBars } from './src/player/waveform';
 
 // Waveform seek bar. The bars are drawn for looks; an invisible range input on top does the real work, so it can be
 // dragged, tapped, and used with the keyboard and screen readers like any slider.

@@ -1,4 +1,4 @@
-import { EQ_BANDS, EQ_PRESETS } from './audioFx';
+import { EQ_BANDS, EQ_PRESETS } from './src/player/audioFx';
 
 const CROSS = [0, 3, 6, 9, 12];
 const hz = (f) => (f >= 1000 ? `${f / 1000} kHz` : `${f} Hz`);

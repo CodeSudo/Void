@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { addDoc, arrayRemove, arrayUnion, collection, doc, getDoc, onSnapshot, query, updateDoc, where } from 'firebase/firestore';
 import toast from 'react-hot-toast';
-import { db } from './database';
+import { db } from './src/platform/database';
 import Modal from './Modal';
-import { trimSong } from './userdata';
-import { validSong } from './library';
+import { trimSong } from './src/domain/userdata';
+import { validSong } from './src/library/library';
 
 export const groupFromHash = hash => /^#\/join\/([\w-]{8,64})$/.exec(hash)?.[1];
 export const playlistRef = (uid, list) => list.groupId

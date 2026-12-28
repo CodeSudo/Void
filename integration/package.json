@@ -2,7 +2,7 @@
   "name": "void-firestore-tests",
   "private": true,
   "scripts": {
-    "test": "cd .. && firebase emulators:exec --only firestore --project demo-void-qa \"node integration/firestore.mjs\""
+    "test": "cd .. && firebase emulators:exec --only firestore --project demo-void-qa \"node --import tsx integration/firestore.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.2",

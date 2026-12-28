@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { credit, sameTrack, playableTime, unavailable, reorder } from '../tracks.js';
-import { loadResume, saveResume, clearResume } from '../userdata.js';
-import { searchCatalog } from '../catalog.js';
+import { credit, sameTrack, playableTime, unavailable, reorder } from '../src/domain/tracks.ts';
+import { loadResume, saveResume, clearResume } from '../src/domain/userdata.ts';
+import { searchCatalog } from '../src/catalog/catalog.ts';
 
 test('uses artist credits from multiple providers without turning years into artist links', () => {
   assert.equal(credit({ artists: { primary: [{ name: 'A' }, { name: 'B' }] }, year: 2020 }), 'A, B');

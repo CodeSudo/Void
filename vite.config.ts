@@ -22,12 +22,15 @@ export default defineConfig({
       '/saavn-launch': {
         target: 'https://www.jiosaavn.com',
         changeOrigin: true,
-        rewrite: (p) => '/api.php?__call=webapi.getLaunchData&api_version=4&_format=json&_marker=0&ctx=web6dot0&' + (p.split('?')[1] || ''),
-        configure: (proxy) => proxy.on('proxyReq', (pReq) => {
-          const langs = new URLSearchParams(pReq.path.split('?')[1]).get('languages') || 'hindi,english';
-          pReq.setHeader('Cookie', `L=${encodeURIComponent(langs)}`);
-          pReq.setHeader('User-Agent', 'Mozilla/5.0');
-        }),
+        rewrite: (p) =>
+          '/api.php?__call=webapi.getLaunchData&api_version=4&_format=json&_marker=0&ctx=web6dot0&' +
+          (p.split('?')[1] || ''),
+        configure: (proxy) =>
+          proxy.on('proxyReq', (pReq) => {
+            const langs = new URLSearchParams(pReq.path.split('?')[1]).get('languages') || 'hindi,english';
+            pReq.setHeader('Cookie', `L=${encodeURIComponent(langs)}`);
+            pReq.setHeader('User-Agent', 'Mozilla/5.0');
+          }),
       },
     },
   },

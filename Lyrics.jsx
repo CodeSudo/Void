@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { activeIndex } from './lrc';
+import { activeIndex } from './src/player/lrc';
 
 // data: { status: 'loading' | 'synced' | 'plain' | 'none' | 'error', lines?, plain? }
 // Timed lyrics highlight the current line and scroll with the song; touching the list pauses the scrolling for a moment.

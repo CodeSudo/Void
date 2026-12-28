@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { readSetting, writeSetting } from './library';
-import { accents, palette } from './themeColors.js';
+import { readSetting, writeSetting } from './src/library/library';
+import { accents, palette } from './src/ui/themeColors';
 
 export function useAppearance() {
   const [mode, setMode] = useState(() => {

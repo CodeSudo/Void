@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { Ic } from './icons';
-import { filterLibrary } from './library';
-import { unavailable } from './tracks';
+import { filterLibrary } from './src/library/library';
+import { unavailable } from './src/domain/tracks';
 
 const labels = {
   playlists: 'Find a playlist, song or artist',
