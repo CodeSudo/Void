@@ -1,12 +1,11 @@
 import type { User } from 'firebase/auth';
-import { type Playlist } from '../domain/music';
+import { trackList, type Playlist } from '../domain/music';
 import { useState, useRef, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { db } from '../platform/database';
 import { doc, setDoc, getDoc, updateDoc, deleteDoc, collection, addDoc, deleteField } from 'firebase/firestore';
 import { parseShareHash, shareUrl, toShareDoc, trimSong } from '../domain/userdata';
 import type { Selection } from '../catalog/useSelection';
-import { trackList } from '../domain/music';
 
 interface Share {
   id: string;

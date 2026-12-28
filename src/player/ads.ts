@@ -68,8 +68,9 @@ export async function loadAds(url: string, fetchFn = fetch) {
 }
 
 // Weighted pick that avoids repeating the last ad when there is a choice
-export function pickAd(ads: Ad[], lastId: string | null, rand = Math.random) {
-  const pool = ads.length > 1 ? ads.filter((a) => a.id !== lastId) : ads;
+export function pickAd(ads: Ad[], lastId: string | null, rand = Math.random): Ad | undefined {
+  const alternatives = ads.filter((ad) => ad.id !== lastId);
+  const pool = alternatives.length ? alternatives : ads;
   let r = rand() * pool.reduce((t, a) => t + a.weight, 0);
   for (const a of pool) {
     r -= a.weight;

@@ -1,7 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// If you already have a vite.config.js, just copy the `server.proxy` block into it.
 export default defineConfig({
   plugins: [react()],
   // Keep the database SDK cacheable across changes to the signed-in player.

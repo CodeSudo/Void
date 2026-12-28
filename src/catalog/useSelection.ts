@@ -1,5 +1,12 @@
 import type { User } from 'firebase/auth';
-import { type Artwork, type CatalogItem, type TrackId, type Track, type Playlist } from '../domain/music';
+import {
+  trackList,
+  type Artwork,
+  type CatalogItem,
+  type TrackId,
+  type Track,
+  type Playlist,
+} from '../domain/music';
 import { useState, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { db } from '../platform/database';
@@ -10,7 +17,6 @@ import { artistIdOf, firstArtistName, imageUrl } from '../domain/userdata';
 import type { Player } from '../player/usePlayer';
 import type { Account } from '../account/useAccountLibrary';
 import type { Tab } from '../app/types';
-import { trackList } from '../domain/music';
 
 interface ArtistRef {
   id: TrackId;
@@ -100,7 +106,7 @@ export function useSelection(
         id = r?.data?.results?.[0]?.id;
       }
       if (!id) throw new Error('not found');
-      const r = await fetchJson(`${API_BASE}/artists?id=${id}`, 12000);
+      const r = await fetchJson(`${API_BASE}/artists?id=${encodeURIComponent(id)}`, 12000);
       if (!r?.success || !r.data) throw new Error('no data');
       if (token !== artistRequest.current) return;
       const d = r.data;
@@ -127,7 +133,6 @@ export function useSelection(
     if (id || name) openArtist({ id, name, image: null });
   };
   const toggleFollow = async (a: ArtistRef) => {
-    if (!user) return;
     const ref = doc(db, 'users', user.uid),
       before = followed;
     try {

@@ -25,7 +25,7 @@ export function useMediaSession(track: Track | null, transport: Transport) {
       get playing() {
         return latest.current.playing;
       },
-      toggle: () => latest.current.toggle(),
+      requestPlayback: (playing) => latest.current.requestPlayback(playing),
       next: () => latest.current.next(),
       previous: () => latest.current.previous(),
     });

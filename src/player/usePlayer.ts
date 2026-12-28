@@ -12,7 +12,9 @@ import { createEq, fadeVolume, cancelFade, EQ_PRESETS } from './audioFx';
 import { useHandoff } from './useHandoff';
 import { useListeningStats } from './useListeningStats';
 import { useMediaSession } from './useMediaSession';
-import { loadAds, pickAd, createAdGate, type Ad } from './ads';
+import { useAdBreak } from './useAdBreak';
+import { usePlaybackControls } from './usePlaybackControls';
+import { useYouTubePlayer } from './useYouTubePlayer';
 import { emptyQueue, queueReducer } from './queue';
 
 type PlayOptions = { resumeAt?: number; afterAd?: boolean; fade?: boolean };
@@ -52,12 +54,9 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
   // Standard HTML5 Player Refs
   const audioRef = useAudioElement();
   const preloaderRef = useAudioElement();
+  const altAudioRef = useAudioElement();
 
-  // YouTube IFrame Player Refs
-  const ytPlayerRef = useRef<YT.Player | null>(null);
   const playbackRequest = useRef(0);
-  const ytProgressInterval = useRef<ReturnType<typeof setInterval>>();
-  const [ytReady, setYtReady] = useState(false);
 
   // Player State
   const [isPlaying, setIsPlaying] = useState(false);
@@ -67,7 +66,7 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
   const currentSong = queue[qIndex] ?? null;
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [volume, setVolume] = useState(1);
+
   const [quality, setQuality] = useState(() => {
     const saved = readSetting('void_quality');
     return saved && QUALITIES.some(([key]) => key === saved) ? saved : '320kbps';
@@ -80,75 +79,31 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
     currentSongRef.current = currentSong;
   }, [currentSong]);
 
-  // --- YOUTUBE IFRAME INITIALIZATION ---
-  const initYTPlayer = (videoId = '', start = 0) => {
-    setYtReady(false);
-    if (ytPlayerRef.current && typeof ytPlayerRef.current.destroy === 'function') {
-      try {
-        ytPlayerRef.current.destroy();
-      } catch (e) {}
-    }
+  const onTrackEndRef = useRef(() => {});
 
-    ytPlayerRef.current = new window.YT.Player('hidden-yt-player', {
-      height: '0',
-      width: '0',
-      videoId: videoId,
-      playerVars: { start: Math.floor(start), autoplay: 1, controls: 0, origin: window.location.origin },
-      events: {
-        onReady: (event) => {
-          if (event.target !== ytPlayerRef.current) return;
-          setYtReady(true);
-          if (
-            videoId &&
-            currentSongRef.current?.source === 'youtube' &&
-            String(currentSongRef.current.id) === videoId
-          )
-            event.target.playVideo();
-        },
-        onStateChange: (event) => {
-          if (event.target !== ytPlayerRef.current || currentSongRef.current?.source !== 'youtube') return;
-          if (event.data === window.YT.PlayerState.PLAYING) {
-            setPlayError(false);
-            setIsPlaying(true);
-          }
-          if (event.data === window.YT.PlayerState.PAUSED) {
-            setIsPlaying(false);
-          }
-          if (event.data === window.YT.PlayerState.ENDED) {
-            onTrackEndRef.current();
-          }
-        },
-        onError: (event) => {
-          if (event.target !== ytPlayerRef.current || currentSongRef.current?.source !== 'youtube') return;
-          setPlayError(true);
-          setIsPlaying(false);
-          setBuffering(false);
-        },
-      },
-    });
-  };
-
-  useEffect(() => {
-    const ready = () => {
-      if (!ytPlayerRef.current) initYTPlayer();
-    };
-    if (!window.YT?.Player) {
-      window.onYouTubeIframeAPIReady = ready;
-      const src = 'https://www.youtube.com/iframe_api';
-      if (!document.querySelector(`script[src="${src}"]`)) {
-        const tag = document.createElement('script');
-        tag.src = src;
-        tag.onerror = () => tag.remove();
-        document.head.appendChild(tag);
-      }
-    } else ready();
-    return () => {
-      if (window.onYouTubeIframeAPIReady === ready) delete window.onYouTubeIframeAPIReady;
-      ytPlayerRef.current?.destroy?.();
-      ytPlayerRef.current = null;
-    };
-  }, []);
-
+  const { ytPlayerRef, ytReady, startVideo } = useYouTubePlayer({
+    currentSong,
+    currentSongRef,
+    isPlaying,
+    onTrackEndRef,
+    setIsPlaying,
+    setPlayError,
+    setBuffering,
+    setProgress,
+    setDuration,
+  });
+  const { volume, speed, muted, sleepMin, applySleep, applySpeed, toggleMute, changeVol } = usePlaybackControls(
+    audioRef,
+    ytPlayerRef,
+    setIsPlaying,
+  );
+  const ads = useAdBreak<PlayRequest>(user.uid, () => {
+    ++playbackRequest.current;
+    audioRef.current.pause();
+    altAudioRef.current.pause();
+    ytPlayerRef.current?.pauseVideo?.();
+    setIsPlaying(false);
+  });
   // --- HYBRID PLAYER LOGIC ---
   const playAudio = async (element: HTMLAudioElement, song?: Track) => {
     const request = playbackRequest.current;
@@ -177,14 +132,8 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
       idx = list.slice(0, idx).filter((song) => !unavailable(song)).length;
       list = list.filter((song) => !unavailable(song));
     }
-    if (adOpen.current && !opts.afterAd) {
-      pendingAd.current = { list, idx, opts };
-      return;
-    } // an ad is on screen: remember the latest request
-    if (!opts.afterAd && adDue()) {
-      openAd({ list, idx, opts });
-      return;
-    }
+
+    if (!opts.afterAd && ads.defer({ list, idx, opts })) return;
     const request = ++playbackRequest.current;
     setPlayError(false);
     dispatch({ type: 'select', queue: list, index: idx });
@@ -206,12 +155,8 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
         return;
       }
       addToHistory(s);
-      if (ytReady && ytPlayerRef.current && typeof ytPlayerRef.current.loadVideoById === 'function') {
-        ytPlayerRef.current.loadVideoById({ videoId: String(s.id), startSeconds: resumeAt });
-        ytPlayerRef.current.playVideo();
-      } else {
-        initYTPlayer(String(s.id), resumeAt);
-      }
+
+      startVideo(String(s.id), resumeAt);
       return;
     }
 
@@ -279,23 +224,23 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
     if (resume) playAudio(element);
   };
 
-  const togglePlay = () => {
-    if (!currentSong || adOpen.current) return; // keys and media buttons do nothing while an ad is showing
-    if ((pendingLoad.current || playError) && currentSong) {
+  // Send explicit commands to the engine. A second OS event can arrive before React has rendered the first.
+  const requestPlayback = (playing: boolean) => {
+    if (!currentSong || ads.isOpen()) return;
+    if (!playing) {
+      if (currentSong.source === 'youtube') ytPlayerRef.current?.pauseVideo?.();
+      else audioRef.current.pause();
+      setIsPlaying(false);
+      return;
+    }
+    if (pendingLoad.current || playError) {
       playSong(queue, qIndex);
       return;
-    } // restored from last visit: load it now
-    if (currentSong?.source === 'youtube') {
-      if (isPlaying) ytPlayerRef.current?.pauseVideo();
-      else ytPlayerRef.current?.playVideo();
-    } else {
-      if (audioRef.current.paused) playAudio(audioRef.current);
-      else {
-        audioRef.current.pause();
-        setIsPlaying(false);
-      }
     }
+    if (currentSong.source === 'youtube') ytPlayerRef.current?.playVideo?.();
+    else if (audioRef.current.paused) playAudio(audioRef.current);
   };
+  const togglePlay = () => requestPlayback(!isPlaying || pendingLoad.current || playError);
 
   const toggleRepeat = () => {
     setRepeatMode((prev) => (prev === 'none' ? 'all' : prev === 'all' ? 'one' : 'none'));
@@ -337,7 +282,6 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
     }
   };
 
-  const onTrackEndRef = useRef(() => {});
   useEffect(() => {
     onTrackEndRef.current = () => {
       flushListen(true);
@@ -372,24 +316,9 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
     }
   }, [qIndex, queue, quality]);
 
-  useEffect(() => {
-    if (isPlaying && currentSong?.source === 'youtube') {
-      ytProgressInterval.current = setInterval(() => {
-        if (ytPlayerRef.current && typeof ytPlayerRef.current.getCurrentTime === 'function') {
-          const dur = ytPlayerRef.current.getDuration() || 0;
-          setProgress(ytPlayerRef.current.getCurrentTime());
-          setDuration(dur);
-        }
-      }, 1000);
-    } else {
-      clearInterval(ytProgressInterval.current);
-    }
-    return () => clearInterval(ytProgressInterval.current);
-  }, [isPlaying, currentSong]);
-
   useMediaSession(currentSong, {
     playing: isPlaying,
-    toggle: togglePlay,
+    requestPlayback,
     previous: () => playSong(queue, qIndex - 1),
     next: () => playSong(queue, qIndex + 1),
   });
@@ -397,46 +326,6 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
     document.title = currentSong ? `${getName(currentSong)} • Void` : 'Void Music';
   }, [currentSong]);
 
-  const [speed, setSpeed] = useState(1);
-  const [muted, setMuted] = useState(false);
-  const [sleepMin, setSleepMin] = useState(0);
-
-  // Sleep timer
-  useEffect(() => {
-    if (!sleepMin) return;
-    const t = setTimeout(() => {
-      audioRef.current.pause();
-      ytPlayerRef.current?.pauseVideo?.();
-      setIsPlaying(false);
-      setSleepMin(0);
-      toast('Sleep timer ended. Playback paused.');
-    }, sleepMin * 60000);
-    return () => clearTimeout(t);
-  }, [sleepMin]);
-
-  const applySleep = (m: number) => {
-    setSleepMin(m);
-    toast(m ? `Playback pauses in ${m} min` : 'Sleep timer off');
-  };
-  const applySpeed = (s: number) => {
-    setSpeed(s);
-    audioRef.current.playbackRate = s;
-    audioRef.current.defaultPlaybackRate = s;
-    ytPlayerRef.current?.setPlaybackRate?.(s);
-  };
-  const toggleMute = () => {
-    const m = !muted;
-    setMuted(m);
-    audioRef.current.muted = m;
-    const y = ytPlayerRef.current;
-    if (y?.mute) m ? y.mute() : y.unMute();
-  };
-  const changeVol = (v: number) => {
-    setVolume(v);
-    audioRef.current.volume = v;
-    ytPlayerRef.current?.setVolume?.(v * 100);
-    if (muted && v > 0) toggleMute();
-  };
   const seekTo = (t: number) => {
     if (pendingLoad.current) {
       pendingSeek.current = t;
@@ -485,7 +374,7 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
   latest.current = { uid: user?.uid, queue, qIndex, repeatMode, isShuffle, volume, song: currentSong, isPlaying };
   const volumeRef = useRef(1);
   volumeRef.current = volume;
-  const altAudioRef = useAudioElement();
+
   const detachMap = useRef(new WeakMap<HTMLAudioElement, () => void>());
   const eqRef = useRef<{ on: boolean; ok?: boolean; engine: Engine | null }>({
     on: false,
@@ -790,51 +679,15 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
     setDuration(playableTime(song));
     setRepeatMode(r.repeatMode);
     setIsShuffle(r.isShuffle);
-    setVolume(r.volume);
-    audioRef.current.volume = r.volume;
+    changeVol(r.volume);
     pendingLoad.current = true;
     pendingSeek.current = r.position; // nothing is loaded until you press play
   }, [user?.uid]);
 
-  // ───────── Ads (appear once public/ads.json lists at least one) ─────────
-  const adGate = useRef<ReturnType<typeof createAdGate> | null>(null);
-  const adCfg = useRef<{ every: number; ads: Ad[] }>({ every: 5, ads: [] });
-  const adOpen = useRef(false);
-  const pendingAd = useRef<PlayRequest | null>(null);
-  const [ad, setAd] = useState<Ad | null>(null);
-  useEffect(() => {
-    loadAds(`${import.meta.env.BASE_URL}ads.json`).then((c) => {
-      adCfg.current = c;
-      adGate.current?.setEvery(c.every);
-    });
-  }, []);
-  useEffect(() => {
-    adGate.current = user ? createAdGate(`void_ad_${user.uid}`, { every: adCfg.current.every }) : null;
-  }, [user?.uid]);
-  const adDue = () => !!adGate.current && !adOpen.current && adGate.current.due() && adCfg.current.ads.length > 0;
-  const openAd = (pending: PlayRequest) => {
-    try {
-      audioRef.current.pause();
-      ytPlayerRef.current?.pauseVideo?.();
-    } catch {
-      /* player not ready */
-    }
-    setIsPlaying(false);
-    adOpen.current = true;
-    pendingAd.current = pending;
-    adGate.current?.reset();
-    const next = pickAd(adCfg.current.ads, sessionStorage.getItem('void_last_ad'));
-    sessionStorage.setItem('void_last_ad', next.id);
-    setAd(next);
-  };
   const finishAd = () => {
-    const p = pendingAd.current;
-    adOpen.current = false;
-    pendingAd.current = null;
-    setAd(null);
-    if (p) playSong(p.list, p.idx, { ...p.opts, afterAd: true });
+    const pending = ads.finish();
+    if (pending) playSong(pending.list, pending.idx, { ...pending.opts, afterAd: true });
   };
-
   const { flushListen, yearWrites } = useListeningStats({
     uid: user.uid,
     currentSong,
@@ -844,7 +697,7 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
     stats,
     setStats,
     active,
-    onPlay: () => adGate.current?.bump(),
+    onPlay: ads.countPlay,
   });
   const prepareSignOut = async () => {
     ++playbackRequest.current;
@@ -916,7 +769,7 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
     addToQueue,
     playShuffled,
     handoff,
-    ad,
+    ad: ads.ad,
     finishAd,
     prepareSignOut,
   };
