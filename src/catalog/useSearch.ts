@@ -94,3 +94,5 @@ export function useSearch(uid: string, onSearch: () => void) {
     doSearch,
   };
 }
+
+export type Search = ReturnType<typeof useSearch>;

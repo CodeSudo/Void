@@ -99,3 +99,5 @@ export default function useAccountLibrary(user: Pick<User, 'uid' | 'email'>) {
     setStats,
   };
 }
+
+export type Account = ReturnType<typeof useAccountLibrary>;

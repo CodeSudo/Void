@@ -2,6 +2,10 @@
 import 'react';
 
 declare module 'react' {
+  // React 18 forwards inert as a presence attribute.
+  interface HTMLAttributes<T> {
+    inert?: '';
+  }
   interface CSSProperties {
     [name: `--${string}`]: string | number | undefined;
   }

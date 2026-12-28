@@ -1,0 +1,78 @@
+import { type Track } from '../domain/music';
+import { Ic } from '../ui/icons';
+import { getName, getDesc, getImg, formatTime } from '../domain/display';
+import { sameTrack, unavailable, preview, playableTime } from '../domain/tracks';
+import type { Player } from '../player/usePlayer';
+import type { CollectionActions } from './useCollectionActions';
+import { sourceName, trackNote } from '../catalog/labels';
+
+export function createTrackRow(player: Player, collection: CollectionActions) {
+  const { currentSong, isPlaying, playSong, playNext, togglePlay } = player;
+  const { isLiked, toggleLike, setSongToAdd, savingPlaylist } = collection;
+  const row = (s: Track, i: number, list: Track[], o: { remove?: (song: Track, index: number) => void } = {}) => {
+    const on = sameTrack(currentSong, s);
+    const blocked = unavailable(s);
+    const seconds = playableTime(on ? currentSong : s);
+    const info = [getDesc(s), s.language, s.year].filter(Boolean).join(' · ') || sourceName(s);
+    const note = trackNote(s);
+    const liked = isLiked(s);
+    return (
+      <div key={`${s.id}-${i}`} className={`row${on ? ' on' : ''}`}>
+        <button
+          className="row-main"
+          disabled={blocked}
+          title={info}
+          aria-label={`${blocked ? 'Unavailable' : on && isPlaying ? 'Pause' : 'Play'} ${getName(s)}, ${info}${preview(s) ? ', preview' : ''}`}
+          onClick={() => (on ? togglePlay() : playSong(list, i))}
+        >
+          <span className="pbtn" aria-hidden="true">
+            {on && isPlaying ? (
+              <span className="eq">
+                <i />
+                <i />
+                <i />
+              </span>
+            ) : (
+              <Ic.play s={14} />
+            )}
+          </span>
+          <img src={getImg(s.image)} alt="" loading="lazy" />
+          <span className="meta">
+            <b>{getName(s)}</b>
+            <small>{info}</small>
+            {note && (
+              <span className="preview-tag">
+                {note}
+                {seconds ? ' · ' + formatTime(seconds) : ''}
+              </span>
+            )}
+          </span>
+        </button>
+        <div className="row-acts">
+          <button
+            className={liked ? 'on' : ''}
+            aria-label={liked ? 'Remove from liked songs' : 'Like'}
+            onClick={() => toggleLike(s)}
+          >
+            <Ic.heart s={18} fill={liked} />
+          </button>
+          <button aria-label="Add to playlist" onClick={() => setSongToAdd(s)}>
+            <Ic.plus s={18} />
+          </button>
+          <button aria-label="Play next" disabled={blocked} onClick={() => playNext(s)}>
+            <Ic.queue s={18} />
+          </button>
+          {o.remove && (
+            <button aria-label="Remove from playlist" disabled={savingPlaylist} onClick={() => o.remove?.(s, i)}>
+              <Ic.trash s={17} />
+            </button>
+          )}
+        </div>
+        {!note && <span className="dur">{seconds ? formatTime(seconds) : '—'}</span>}
+      </div>
+    );
+  };
+
+  return row;
+}
+export type TrackRow = ReturnType<typeof createTrackRow>;

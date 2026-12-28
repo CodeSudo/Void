@@ -66,7 +66,6 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
   const [{ queue, qIndex }, dispatch] = useReducer(queueReducer, emptyQueue);
   const currentSong = queue[qIndex] ?? null;
   const [progress, setProgress] = useState(0);
-  const [bufferProgress, setBufferProgress] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(1);
   const [quality, setQuality] = useState(() => {
@@ -196,7 +195,6 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
     pendingSeek.current = 0;
     if (opts.resumeAt != null || !sameTrack(s, currentSongRef.current)) {
       setProgress(resumeAt);
-      setBufferProgress(0);
       setDuration(playableTime(s));
     }
 
@@ -277,7 +275,6 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
     const at = element.currentTime;
     ++playbackRequest.current;
     element.src = source.url;
-    setBufferProgress(0);
     if (at > 0) seekWhenReady(element, at);
     if (resume) playAudio(element);
   };
@@ -322,7 +319,6 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
     altAudioRef.current.pause();
     ytPlayerRef.current?.pauseVideo?.();
     setProgress(0);
-    setBufferProgress(0);
     setIsPlaying(false);
     const at = Math.min(idx, next.length - 1);
 
@@ -383,7 +379,6 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
           const dur = ytPlayerRef.current.getDuration() || 0;
           setProgress(ytPlayerRef.current.getCurrentTime());
           setDuration(dur);
-          setBufferProgress((ytPlayerRef.current.getVideoLoadedFraction() || 0) * dur);
         }
       }, 1000);
     } else {
@@ -549,7 +544,6 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
         return;
       setProgress(a.currentTime);
       if (Number.isFinite(a.duration)) setDuration(a.duration);
-      if (a.buffered.length > 0) setBufferProgress(a.buffered.end(a.buffered.length - 1));
       const c = crossRef.current;
       if (
         c.secs > 0 &&
@@ -895,7 +889,6 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
     buffering,
     progress,
     duration,
-    bufferProgress,
     quality,
     isShuffle,
     repeatMode,
