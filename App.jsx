@@ -1,25 +1,25 @@
-import React, { useState, useRef, useEffect } from 'react';
-import './App.css';
+import { useState, useRef, useEffect } from 'react';
 import toast, { Toaster } from 'react-hot-toast';
-import { auth, db } from './firebase';
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail, onAuthStateChanged } from 'firebase/auth';
-import { doc, setDoc, getDoc, updateDoc, deleteDoc, arrayUnion, arrayRemove, collection, addDoc, onSnapshot, query, deleteField, increment } from 'firebase/firestore';
+import { db } from './database';
+import { doc, setDoc, getDoc, runTransaction, updateDoc, deleteDoc, arrayUnion, arrayRemove, collection, addDoc, deleteField, increment } from 'firebase/firestore';
 import { API_BASE, APIs, MOODS, fetchLaunch, fetchJson, resolveSong } from './api';
 import { Ic } from './icons';
 import Wave from './Wave';
 import Modal, { useDialogFocus } from './Modal';
-import { credit, preview, unavailable, playableTime, sameTrack, reorder } from './tracks';
+import { audioSource, credit, preview, unavailable, playableTime, sameTrack, reorder } from './tracks';
 import { searchCatalog } from './catalog';
-import { AuthScreen, SignedOutScreen } from './Auth';
+import { readList, readSetting, recentKey, rememberSearch, withoutOccurrence, writeSetting } from './library';
+import useAccountLibrary from './useAccountLibrary';
 import Lyrics from './Lyrics';
 import Sound from './Sound';
 import { fetchSyncedLyrics } from './lrc';
-import { fadeVolume, createEq, EQ_PRESETS } from './audioFx';
+import { cancelFade, fadeVolume, createEq, EQ_PRESETS } from './audioFx';
 import { clearResume, saveResume, loadResume, parseShareHash, shareUrl, toShareDoc, trimSong, artistIdOf, firstArtistName, imageUrl, mergeStats, statsUpdate, topOf, fmtDuration } from './userdata';
-import { registerSW, useOnline, useInstall } from './pwa';
+import { useOnline } from './pwa';
 import AdBreak from './AdBreak';
 import MiniPlayer from './MiniPlayer';
 import QueueList from './QueueList';
+import LibraryItems from './LibraryItems';
 import { loadAds, pickAd, createAdGate } from './ads';
 
 // ---------- Constants ----------
@@ -38,14 +38,6 @@ const SHELVES = [
 ];
 const TOAST = { style: { background: '#FCFAF2', color: '#1B2133', border: '2px solid #1B2133', borderRadius: '14px', boxShadow: '3px 3px 0 #1B2133', fontWeight: 700 } };
 const badgeFor = (title) => (/trending/i.test(title) ? { text: 'Trending', cls: 's-lav' } : /\bnew\b/i.test(title) ? { text: 'New', cls: 's-yellow' } : null);
-const AUTH_ERRORS = {
-  'auth/invalid-credential': 'That email and password don’t match.', 'auth/invalid-login-credentials': 'That email and password don’t match.',
-  'auth/user-not-found': 'That email and password don’t match.', 'auth/wrong-password': 'That email and password don’t match.',
-  'auth/email-already-in-use': 'An account with this email already exists. Try logging in instead.',
-  'auth/weak-password': 'Choose a password with at least 6 characters.', 'auth/invalid-email': 'That doesn’t look like a valid email address.',
-  'auth/too-many-requests': 'Too many attempts. Wait a few minutes and try again.', 'auth/user-disabled': 'This account has been disabled.',
-  'auth/network-request-failed': 'Couldn’t reach the server. Check your connection and try again.',
-};
 // Optional fallback for lyrics if the browser blocks LRCLIB: the lyrics function in the same project as the home feed
 const HOME_API = import.meta.env.VITE_HOME_API || '';
 const LYRICS_PROXY = /\/home\/?$/.test(HOME_API) ? HOME_API.replace(/\/home\/?$/, '/lyrics') : '';
@@ -64,12 +56,18 @@ const trackNote = song => unavailable(song) ? 'Unavailable' : preview(song) ? 'P
 const subtitle = song => [trackNote(song), getDesc(song) || sourceName(song)].filter(Boolean).join(' · ');
 const subOf = (it, t) => (t === 'artist' ? 'Artist' : t === 'album' ? (it.year || 'Album') : (it.language || 'Playlist'));
 
-function App() {
-  const [view, setView] = useState('loading');
+function useAudioElement() {
+  const ref = useRef(null);
+  if (!ref.current) ref.current = new Audio();
+  return ref;
+}
+
+export default function Player({ user, onSignOut, install }) {
   const [tab, setTab] = useState('home');
   const [loading, setLoading] = useState(false);
-  const [user, setUser] = useState(null);
-  
+  const { likedSongs, setLikedSongs, userPlaylists, history, addToHistory,
+    followed, setFollowed, stats, setStats } = useAccountLibrary(user);
+
   // Visual States
   const [theaterMode, setTheaterMode] = useState(false); 
   
@@ -77,9 +75,6 @@ function App() {
   const [source, setSource] = useState('saavn');
   
   // Data
-  const [likedSongs, setLikedSongs] = useState([]);
-  const [userPlaylists, setUserPlaylists] = useState([]);
-  const [history, setHistory] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   
   const [results, setResults] = useState({});
@@ -98,22 +93,20 @@ function App() {
   
   // Details & Modals
   const [selectedItem, setSelectedItem] = useState(null);
-  const [detailsSongs, setDetailsSongs] = useState([]);
-  const [showLyrics, setShowLyrics] = useState(false);
-  const [lyricsText, setLyricsText] = useState("");
-  const [showQueue, setShowQueue] = useState(false);
-  const [showPlaylistModal, setShowPlaylistModal] = useState(false);
+  const [catalogSongs, setCatalogSongs] = useState([]);
+  const custom = selectedItem?.custom ? userPlaylists.find(p => p.id === selectedItem.id) : null;
+  const detailsSongs = selectedItem?.custom ? custom?.songs || [] : catalogSongs;
+  const [playlistDraft, setPlaylistDraft] = useState(null);
+  const [savingPlaylist, setSavingPlaylist] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [showAddToPlaylistModal, setShowAddToPlaylistModal] = useState(false);
   const [songToAdd, setSongToAdd] = useState(null);
   const [newPlaylistName, setNewPlaylistName] = useState("");
   
-  // Auth
-  const [authMode, setAuthMode] = useState('login');
-  const [authInput, setAuthInput] = useState({ email: '', password: '' });
-
   // Standard HTML5 Player Refs
-  const audioRef = useRef(new Audio());
-  const preloaderRef = useRef(new Audio()); 
+  const audioRef = useAudioElement();
+  const preloaderRef = useAudioElement();
+  const active = useRef(true);
   
   // YouTube IFrame Player Refs
   const ytPlayerRef = useRef(null);
@@ -132,7 +125,10 @@ function App() {
   const [bufferProgress, setBufferProgress] = useState(0); 
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(1);
-  const [quality, setQuality] = useState('320kbps');
+  const [quality, setQuality] = useState(() => {
+    const saved = readSetting('void_quality');
+    return QUALITIES.some(([key]) => key === saved) ? saved : '320kbps';
+  });
   const [isShuffle, setIsShuffle] = useState(false);
   const [repeatMode, setRepeatMode] = useState('none'); 
 
@@ -149,18 +145,6 @@ function App() {
     const sec = Math.floor(s % 60);
     return `${min}:${sec < 10 ? '0'+sec : sec}`;
   };
-
-  const addToHistory = (song) => {
-    const prev = JSON.parse(localStorage.getItem('musiq_history') || '[]');
-    const newHist = [song, ...prev.filter(s => !sameTrack(s, song))].slice(0, 15);
-    localStorage.setItem('musiq_history', JSON.stringify(newHist));
-    setHistory(newHist);
-    if(user) {
-        updateDoc(doc(db, "users", user.uid), { history: newHist }).catch(()=>{});
-    }
-  };
-
-  useEffect(() => { setHistory(JSON.parse(localStorage.getItem('musiq_history') || '[]')); }, []);
 
   // --- YOUTUBE IFRAME INITIALIZATION ---
   const initYTPlayer = (videoId = '') => {
@@ -196,7 +180,6 @@ function App() {
   };
 
   useEffect(() => {
-    if (view !== 'app') return;
     const ready = () => { if (!ytPlayerRef.current) initYTPlayer(); };
     if (!window.YT?.Player) {
       window.onYouTubeIframeAPIReady = ready;
@@ -213,7 +196,7 @@ function App() {
       ytPlayerRef.current?.destroy?.();
       ytPlayerRef.current = null;
     };
-  }, [view]);
+  }, []);
 
   const fetchHomeFallback = async () => {
     setLoading(true);
@@ -277,28 +260,28 @@ function App() {
     }
   };
 
-  const fetchLyrics = async () => {
-    if(!currentSong) return;
-    if(currentSong.source && currentSong.source !== 'saavn') {
-        toast('Lyrics are only available for JioSaavn tracks');
-        return;
-    }
-    if(showLyrics) { setShowLyrics(false); return; }
-    const toastId = toast.loading("Fetching lyrics...");
+  // --- HYBRID PLAYER LOGIC ---
+  const playAudio = async (element, song) => {
+    const request = playbackRequest.current;
+    const current = () => active.current && request === playbackRequest.current && audioRef.current === element;
+    setPlayError(false);
+    setBuffering(true);
     try {
-        const res = await fetch(`${API_BASE}/lyrics?id=${currentSong.id}`);
-        const data = await res.json();
-        if(data.success && data.data?.lyrics) {
-            setLyricsText(data.data.lyrics.replace(/<br>/g, "\n"));
-            setShowLyrics(true);
-            toast.success("Lyrics loaded", { id: toastId });
-        } else { toast.error("Lyrics not available", { id: toastId }); }
-    } catch(e) { toast.error("Error loading lyrics", { id: toastId }); }
+      await element.play();
+      if (!current()) return;
+      setBuffering(false);
+      setIsPlaying(!element.paused);
+      if (song && !element.paused) addToHistory(song);
+    } catch (error) {
+      if (!current()) return;
+      setIsPlaying(false);
+      setBuffering(false);
+      if (error?.name !== 'AbortError') setPlayError(true);
+    }
   };
 
-  // --- HYBRID PLAYER LOGIC ---
   const playSong = async (list, idx, opts = {}) => {
-    if (!list?.[idx]) return;
+    if (!active.current || !list?.[idx]) return;
     if (unavailable(list[idx])) return toast.error('No preview available for this track.');
     // Never queue an unplayable preview alongside selectable results.
     if (list.some(unavailable)) {
@@ -317,7 +300,6 @@ function App() {
       setProgress(0); setBufferProgress(0); setDuration(playableTime(s));
     }
     setCurrentSong(s);
-    addToHistory(s);
 
     if (s.source === 'youtube') {
       audioRef.current.pause();
@@ -325,6 +307,7 @@ function App() {
         setIsPlaying(false); setPlayError(true);
         return;
       }
+      addToHistory(s);
       if (ytReady && ytPlayerRef.current && typeof ytPlayerRef.current.loadVideoById === 'function') {
         ytPlayerRef.current.loadVideoById(resumeAt > 1 ? { videoId: s.id, startSeconds: resumeAt } : s.id);
         ytPlayerRef.current.playVideo();
@@ -353,62 +336,56 @@ function App() {
             return;
         }
     } 
-    else if (s.downloadUrl && Array.isArray(s.downloadUrl)) {
-        let urlObj;
-        if (quality === 'Premium') {
-            urlObj = s.downloadUrl.find(u => u.quality === 'lossless') || 
-                     s.downloadUrl.find(u => u.quality === '320kbps') || 
-                     s.downloadUrl[s.downloadUrl.length - 1];
-        } else {
-            urlObj = s.downloadUrl.find(u => u.quality === quality);
-        }
-        url = urlObj ? urlObj.url : (s.downloadUrl[s.downloadUrl.length-1]?.url || s.downloadUrl[0]?.url);
-    }
+    else url = audioSource(s, quality)?.url;
 
     if(url) {
         // crossfade: the playing element keeps fading out while the other one takes over
         const fadeFrom = opts.fade && !audioRef.current.paused && audioRef.current.getAttribute('src') ? swapForCrossfade() : null;
         ensureElement(s);
         const el = audioRef.current;
-        if(fadeFrom || el.src !== url) {
-            el.src = url;
-            el.volume = fadeFrom ? 0 : volumeRef.current;
-            el.play().catch(()=>{});
-            setIsPlaying(true);
-        } else { el.play(); setIsPlaying(true); }
-        if (fadeFrom) startFades(fadeFrom, el);
+        if (fadeFrom || el.src !== url || el.error) {
+          el.src = url;
+          el.volume = fadeFrom ? 0 : volumeRef.current;
+        }
         if (resumeAt > 1) seekWhenReady(el, resumeAt);
+        playAudio(el, s);
+        if (fadeFrom) startFades(fadeFrom, el);
     } else {
       audioRef.current.pause(); setPlayError(true); setIsPlaying(false);
       toast.error("Audio unavailable");
     }
   };
 
-  const handleQualityChange = (newQ) => {
-    setQuality(newQ);
-    if(currentSong && isPlaying) { playSong(queue, qIndex); toast.success(`Quality set to ${newQ}`); }
+  const handleQualityChange = next => {
+    setQuality(next);
+    writeSetting('void_quality', next);
+    if (!currentSong || pendingLoad.current || (currentSong.source && currentSong.source !== 'saavn')) return;
+    const source = audioSource(currentSong, next);
+    if (!source) return;
+    if (next !== 'Premium' && source.quality !== next) {
+      toast('That quality isn’t available for this song. Using the best available version.');
+    }
+    const element = audioRef.current;
+    if (element.src === source.url || element.getAttribute('src') === source.url) return;
+    const resume = !element.paused;
+    const at = element.currentTime;
+    ++playbackRequest.current;
+    element.src = source.url;
+    setBufferProgress(0);
+    if (at > 0) seekWhenReady(element, at);
+    if (resume) playAudio(element);
   };
 
   const togglePlay = () => {
-    if (adOpen.current) return; // keys and media buttons do nothing while an ad is showing
+    if (!currentSong || adOpen.current) return; // keys and media buttons do nothing while an ad is showing
     if ((pendingLoad.current || playError) && currentSong) { playSong(queue, qIndex); return; } // restored from last visit: load it now
     if (currentSong?.source === 'youtube') {
       if (isPlaying) ytPlayerRef.current?.pauseVideo();
       else ytPlayerRef.current?.playVideo();
     } else {
-      if (audioRef.current.paused) { audioRef.current.play(); setIsPlaying(true); }
+      if (audioRef.current.paused) playAudio(audioRef.current);
       else { audioRef.current.pause(); setIsPlaying(false); }
     }
-  };
-
-  const handleSeek = (e) => {
-    const w = e.currentTarget.clientWidth;
-    const x = e.nativeEvent.offsetX;
-    const seekTo = (x / w) * duration;
-    
-    if (currentSong?.source === 'youtube') { ytPlayerRef.current?.seekTo(seekTo, true); } 
-    else { audioRef.current.currentTime = seekTo; }
-    setProgress(seekTo);
   };
 
   const toggleRepeat = () => {
@@ -453,49 +430,74 @@ function App() {
     }
   };
 
+  const pendingLikes = useRef(new Set());
   const toggleLike = async (item) => {
-    if(!user) return toast.error("Please Login");
-    const liked = isLiked(item);
-    const userRef = doc(db, "users", user.uid);
-    if(liked) {
-        const toRemove = likedSongs.find(s => sameTrack(s, item));
-        if(toRemove) {
-            setLikedSongs(likedSongs.filter(s => !sameTrack(s, item)));
-            await updateDoc(userRef, { likedSongs: arrayRemove(toRemove) });
-            toast("Removed from Library", { icon: '💔' });
-        }
-    } else {
-        const clean = trimSong(item);
-        setLikedSongs([...likedSongs, clean]);
-        await updateDoc(userRef, { likedSongs: arrayUnion(clean) });
-        toast.success("Added to Library");
+    const key = (item.source || 'saavn') + ':' + item.id;
+    if (pendingLikes.current.has(key)) return;
+    pendingLikes.current.add(key);
+    const previous = likedSongs.find(song => sameTrack(song, item));
+    const saved = previous || trimSong(item);
+    const remove = songs => songs.filter(song => !sameTrack(song, saved));
+    const add = songs => songs.some(song => sameTrack(song, saved)) ? songs : [...songs, saved];
+    setLikedSongs(previous ? remove : add);
+    try {
+      await updateDoc(doc(db, 'users', user.uid), {
+        likedSongs: previous ? arrayRemove(saved) : arrayUnion(saved),
+      });
+      if (active.current) toast.success(previous ? 'Removed from liked songs' : 'Added to liked songs');
+    } catch {
+      if (active.current) {
+        setLikedSongs(previous ? add : remove);
+        toast.error('Couldn’t update liked songs. Please try again.');
+      }
+    } finally {
+      pendingLikes.current.delete(key);
     }
   };
 
+  const openNewPlaylist = (songs, fromQueue = false) => {
+    setNewPlaylistName('');
+    setPlaylistDraft({ songs: songs.map(trimSong), fromQueue });
+  };
+
   const createPlaylist = async () => {
-    if(!newPlaylistName.trim()) return;
+    const name = newPlaylistName.trim();
+    if (!playlistDraft || !name || savingPlaylist) return;
+    setSavingPlaylist(true);
     try {
-        const ref = collection(db, `users/${user.uid}/playlists`);
-        await addDoc(ref, { name: newPlaylistName.trim(), songs: songToAdd ? [trimSong(songToAdd)] : [] });
-        setNewPlaylistName(""); setShowPlaylistModal(false); toast.success("Playlist Created");
-    } catch(e) { toast.error("Failed"); }
+      await addDoc(collection(db, 'users', user.uid, 'playlists'), { name, songs: playlistDraft.songs });
+      if (!active.current) return;
+      setPlaylistDraft(null);
+      setLibraryQuery('');
+      toast.success(playlistDraft.fromQueue ? 'Queue saved to your library' : 'Playlist created');
+    } catch {
+      toast.error('Couldn’t create the playlist. Please try again.');
+    } finally { setSavingPlaylist(false); }
   };
 
   const addToPlaylist = async (playlistId) => {
-    if(!songToAdd) return;
+    if (!songToAdd || savingPlaylist) return;
+    if (userPlaylists.find(p => p.id === playlistId)?.songs?.some(song => sameTrack(song, songToAdd))) {
+      toast('Already in this playlist');
+      return;
+    }
+    setSavingPlaylist(true);
     try {
         const ref = doc(db, `users/${user.uid}/playlists/${playlistId}`);
         const clean = trimSong(songToAdd);
         await updateDoc(ref, { songs: arrayUnion(clean) });
         toast.success("Added to Playlist"); setShowAddToPlaylistModal(false);
-    } catch(e) { toast.error("Failed"); }
+    } catch { toast.error('Couldn’t add the song. Please try again.'); }
+    finally { setSavingPlaylist(false); }
   };
 
   const handleCardClick = async (item, type) => {
     const itemType = type || item.type;
     if (itemType === 'artist') return openArtist({ id: item.id, name: getName(item), image: item.image });
     if (itemType === 'song') { playSong([item], 0); }
-    else if (itemType === 'playlist_custom') { setSelectedItem(item); setTab('details'); setDetailsSongs(item.songs || []); }
+    else if (itemType === 'playlist_custom') {
+      setSelectedItem({ ...item, custom: true }); setTab('details');
+    }
     else if (itemType === 'mood') {
         setLoading(true); setTab('mood'); setSelectedItem(item);
         try {
@@ -504,47 +506,13 @@ function App() {
         } catch(e) { console.error(e); } finally { setLoading(false); }
     }
     else {
-      setSelectedItem(item); setTab('details'); setLoading(true); setDetailsSongs([]);
+      setSelectedItem(item); setTab('details'); setLoading(true); setCatalogSongs([]);
       try {
         let endpoint = itemType === 'album' ? `${API_BASE}/albums?id=${item.id}` : itemType === 'artist' ? `${API_BASE}/artists?id=${item.id}` : `${API_BASE}/playlists?id=${item.id}`;
         const res = await fetch(endpoint).then(r=>r.json());
-        if(res.success) setDetailsSongs(res.data.songs || res.data.topSongs || []);
+        if(res.success) setCatalogSongs(res.data.songs || res.data.topSongs || []);
       } catch(e) { console.error(e); } finally { setLoading(false); }
     }
-  };
-
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (u) => {
-        if(u) {
-            setUser(u); setView('app'); fetchHome();
-            try {
-                const userSnap = await getDoc(doc(db, "users", u.uid));
-                if(userSnap.exists()) {
-                    const data = userSnap.data(); setFollowed(data.followedArtists || []); setStats(data.stats || null);
-                    setLikedSongs(data.likedSongs || []);
-                    setHistory(data.history || []);
-                }
-                else await setDoc(doc(db, "users", u.uid), { email: u.email, likedSongs: [], history: [] });
-                const q = query(collection(db, `users/${u.uid}/playlists`));
-                plUnsub.current?.(); plUnsub.current = onSnapshot(q, (snapshot) => setUserPlaylists(snapshot.docs.map(d => ({id: d.id, ...d.data()}))));
-            } catch {}
-        } else { 
-            setUser(null); setFollowed([]); setStats(null); plUnsub.current?.(); setLikedSongs([]); setUserPlaylists([]); setView(signingOut.current ? 'signedout' : 'auth'); signingOut.current = false; 
-            setHistory(JSON.parse(localStorage.getItem('musiq_history') || '[]'));
-        }
-    });
-    return () => unsub();
-  }, []);
-
-  const handleAuth = async () => {
-    const toastId = toast.loading("Authenticating...");
-    try {
-        if(authMode==='signup') {
-            const c = await createUserWithEmailAndPassword(auth, authInput.email, authInput.password);
-            await setDoc(doc(db, "users", c.user.uid), { email: authInput.email, likedSongs: [] });
-        } else { await signInWithEmailAndPassword(auth, authInput.email, authInput.password); }
-        toast.success("Welcome!", { id: toastId });
-    } catch(e) { toast.error(e.message, { id: toastId }); }
   };
 
   const onTrackEndRef = useRef(() => {});
@@ -552,24 +520,20 @@ function App() {
     onTrackEndRef.current = () => {
       if(repeatMode === 'one') { 
         if(currentSong?.source === 'youtube') ytPlayerRef.current?.seekTo(0);
-        else { audioRef.current.currentTime = 0; audioRef.current.play(); }
+        else { audioRef.current.currentTime = 0; playAudio(audioRef.current); }
       }
-      else if(isShuffle) { playSong(queue, Math.floor(Math.random() * queue.length)); }
+      else if (isShuffle && queue.length > 1) { playSong(queue, randomOther(queue.length, qIndex)); }
       else if(qIndex < queue.length - 1) { playSong(queue, qIndex + 1); }
       else if(repeatMode === 'all') { playSong(queue, 0); }
       else { setIsPlaying(false); }
     };
-  }, [queue, qIndex, repeatMode, isShuffle, currentSong]);
+  }, [queue, qIndex, repeatMode, isShuffle, currentSong, quality, ytReady]);
 
   useEffect(() => {
     if (qIndex >= 0 && qIndex < queue.length - 1) {
       const nextSong = queue[qIndex + 1];
       if (nextSong.source !== 'youtube' && nextSong.source !== 'soundcloud') {
-        let nextUrl = "";
-        if (nextSong.downloadUrl && Array.isArray(nextSong.downloadUrl)) {
-            const urlObj = nextSong.downloadUrl.find(u => u.quality === quality);
-            nextUrl = urlObj ? urlObj.url : (nextSong.downloadUrl[nextSong.downloadUrl.length-1]?.url || nextSong.downloadUrl[0]?.url);
-        }
+        const nextUrl = audioSource(nextSong, quality)?.url;
         if (nextUrl) { preloaderRef.current.src = nextUrl; preloaderRef.current.preload = 'auto'; }
       }
     }
@@ -608,6 +572,10 @@ function App() {
       navigator.mediaSession.setActionHandler('pause', togglePlay);
       navigator.mediaSession.setActionHandler('previoustrack', () => playSong(queue, qIndex - 1));
       navigator.mediaSession.setActionHandler('nexttrack', () => playSong(queue, qIndex + 1));
+      return () => {
+        navigator.mediaSession.metadata = null;
+        for (const action of ['play', 'pause', 'previoustrack', 'nexttrack']) navigator.mediaSession.setActionHandler(action, null);
+      };
     }
   }, [currentSong, isPlaying, queue, qIndex, playError]);
 
@@ -616,14 +584,16 @@ function App() {
 
   // ───────── Void: new state, effects and actions ─────────
   const [libTab, setLibTab] = useState('playlists');
+  const [libraryQuery, setLibraryQuery] = useState('');
   const [panel, setPanel] = useState('queue');
   const [pop, setPop] = useState(false);
-  const [accent, setAccent] = useState(() => { const v = localStorage.getItem('void_accent'); return ACC[v] ? v : 'blue'; });
+  const [accent, setAccent] = useState(() => { const v = readSetting('void_accent'); return ACC[v] ? v : 'blue'; });
   const [speed, setSpeed] = useState(1);
   const [muted, setMuted] = useState(false);
   const [sleepMin, setSleepMin] = useState(0);
   const [searched, setSearched] = useState('');
-  const [recent, setRecent] = useState(() => JSON.parse(localStorage.getItem('void_recent') || '[]'));
+  const [recent, setRecent] = useState(() =>
+    readList(recentKey(user.uid), term => typeof term === 'string' && !!term.trim()).slice(0, 8));
   const lyricsFor = useRef(null);
   const searchRef = useRef(null);
   const lastMain = useRef('home');
@@ -631,19 +601,22 @@ function App() {
   const [launch, setLaunch] = useState([]);
   const [launchErr, setLaunchErr] = useState('');
   const [launchBusy, setLaunchBusy] = useState(false);
-  const [langs, setLangs] = useState(() => JSON.parse(localStorage.getItem('void_langs') || '["hindi","english"]'));
+  const [langs, setLangs] = useState(() => {
+    const saved = readList('void_langs', item => LANGS.includes(item));
+    return saved.length ? saved : ['hindi', 'english'];
+  });
 
-  const saveRecent = (q) => {
-    const r = [q, ...recent.filter((x) => x !== q)].slice(0, 8);
-    setRecent(r); localStorage.setItem('void_recent', JSON.stringify(r));
-  };
+  const saveRecent = term => setRecent(prev => rememberSearch(prev, term));
+  useEffect(() => {
+    writeSetting(recentKey(user.uid), recent.length ? JSON.stringify(recent) : null);
+  }, [recent, user.uid]);
 
   useEffect(() => {
     if (['home', 'search', 'library', 'profile'].includes(tab)) lastMain.current = tab;
     containerRef.current?.scrollTo({ top: 0 });
   }, [tab, selectedItem?.id]);
 
-  useEffect(() => { localStorage.setItem('void_accent', accent); }, [accent]);
+  useEffect(() => { writeSetting('void_accent', accent); }, [accent]);
 
   // Sleep timer
   useEffect(() => {
@@ -689,27 +662,47 @@ function App() {
   };
   const playShuffled = list => {
     const playable = list.filter(song => !unavailable(song));
-    if (playable.length) playSong(playable.sort(() => Math.random() - 0.5), 0);
+    for (let i = playable.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [playable[i], playable[j]] = [playable[j], playable[i]];
+    }
+    if (playable.length) playSong(playable, 0);
     else toast.error('No playable tracks in this list.');
   };
-  const deletePlaylist = async (pl) => {
+  const deletePlaylist = async pl => {
+    if (savingPlaylist) return;
+    setSavingPlaylist(true);
     try {
       await deleteDoc(doc(db, `users/${user.uid}/playlists/${pl.id}`));
+      setDeleteTarget(null); setLibraryQuery('');
       toast.success('Playlist deleted'); setSelectedItem(null); setLibTab('playlists'); setTab('library');
     } catch { toast.error('Couldn’t delete the playlist'); }
+    finally { setSavingPlaylist(false); }
   };
-  const removeFromPlaylist = async (pl, song) => {
+  const removeFromPlaylist = async (song, index) => {
+    if (!custom || savingPlaylist) return;
+    const ref = doc(db, 'users', user.uid, 'playlists', custom.id);
+    setSavingPlaylist(true);
     try {
-      await updateDoc(doc(db, `users/${user.uid}/playlists/${pl.id}`), { songs: arrayRemove(song) });
-      setDetailsSongs((d) => d.filter((x) => x !== song)); toast('Removed from playlist');
+      // arrayRemove would remove every identical entry from a saved queue.
+      const removed = await runTransaction(db, async transaction => {
+        const snapshot = await transaction.get(ref);
+        const songs = withoutOccurrence(snapshot.data()?.songs, index, song);
+        if (!songs) return false;
+        transaction.update(ref, { songs });
+        return true;
+      });
+      if (removed) toast.success('Removed from playlist');
+      else toast('The playlist changed. Check the song and try again.');
     } catch { toast.error('Couldn’t remove the song'); }
+    finally { setSavingPlaylist(false); }
   };
 
   // ───────── Playback engine: resume, crossfade, equalizer ─────────
   const latest = useRef({});
   latest.current = { uid: user?.uid, queue, qIndex, repeatMode, isShuffle, volume, song: currentSong, isPlaying };
   const volumeRef = useRef(1); volumeRef.current = volume;
-  const altAudioRef = useRef(null); if (!altAudioRef.current) altAudioRef.current = new Audio();
+  const altAudioRef = useAudioElement();
   const detachMap = useRef(new WeakMap());
   const eqRef = useRef({ on: false, ok: undefined, engine: null });
   const pendingLoad = useRef(false);
@@ -720,13 +713,21 @@ function App() {
   const [sound, setSound] = useState(() => {
     const flat = { crossfade: 0, eq: { on: false, gains: EQ_PRESETS.Flat } };
     try {
-      const v = JSON.parse(localStorage.getItem('void_sound') || '{}');
+      const v = JSON.parse(readSetting('void_sound') || '{}');
       return { crossfade: [0, 3, 6, 9, 12].includes(v.crossfade) ? v.crossfade : 0, eq: { on: false, gains: Array.isArray(v.gains) && v.gains.length === 5 ? v.gains.map((g) => Math.max(-12, Math.min(12, +g || 0))) : EQ_PRESETS.Flat } };
     } catch { return flat; }
   });
-  useEffect(() => { localStorage.setItem('void_sound', JSON.stringify({ crossfade: sound.crossfade, gains: sound.eq.gains })); }, [sound.crossfade, sound.eq.gains]);
+  useEffect(() => { writeSetting('void_sound', JSON.stringify({ crossfade: sound.crossfade, gains: sound.eq.gains })); }, [sound.crossfade, sound.eq.gains]);
 
-  const seekWhenReady = (el, t) => el.addEventListener('loadedmetadata', () => { try { el.currentTime = t; } catch { /* not seekable yet */ } }, { once: true });
+  const seekWhenReady = (element, seconds) => {
+    const request = playbackRequest.current;
+    const seek = () => {
+      if (request !== playbackRequest.current || element !== audioRef.current) return;
+      try { element.currentTime = seconds; } catch { /* stream cannot seek */ }
+    };
+    if (element.readyState >= 1) seek();
+    else element.addEventListener('loadedmetadata', seek, { once: true });
+  };
 
   // Both audio elements get the same listeners; only the one in audioRef.current is "live"
   const wireAudio = (a) => {
@@ -781,6 +782,7 @@ function App() {
     return el;
   };
   const retire = (el) => {
+    cancelFade(el);
     detachMap.current.get(el)?.(); detachMap.current.delete(el);
     try { el.pause(); el.removeAttribute('src'); el.load(); } catch { /* already gone */ }
   };
@@ -800,7 +802,7 @@ function App() {
     const next = audioRef.current;
     next.src = src;
     if (t > 1) seekWhenReady(next, t);
-    if (was) next.play().catch(() => {});
+    if (was) playAudio(next);
   };
   const setEqOn = (on) => {
     const E = eqRef.current;
@@ -897,8 +899,6 @@ function App() {
 
   // ───────── Artists, follows and listening stats ─────────
   const [artist, setArtist] = useState(null);
-  const [followed, setFollowed] = useState([]);
-  const [stats, setStats] = useState(null);
   const isFollowing = (id) => followed.some((a) => String(a.id) === String(id));
   const openArtist = async (ref) => {
     setTab('artist');
@@ -989,7 +989,7 @@ function App() {
       if (!snap.exists()) return toast.error('That shared playlist isn’t available any more.');
       const d = snap.data();
       setSelectedItem({ id: `share-${id}`, name: d.name, image: d.songs?.[0]?.image, songs: d.songs || [], shared: true });
-      setDetailsSongs(d.songs || []); setTab('details');
+      setCatalogSongs(d.songs || []); setTab('details');
     } catch { toast.error('Couldn’t open the shared playlist. Check your connection.'); }
   };
   const saveShared = async () => {
@@ -1004,21 +1004,13 @@ function App() {
   }, [user?.uid]);
 
   // ───────── Mini player ─────────
-  const [mini, setMini] = useState(() => localStorage.getItem('void_mini') === '1');
-  const [miniPos, setMiniPos] = useState(() => { try { const p = JSON.parse(localStorage.getItem('void_mini_pos')); return { x: +p.x || 0, y: +p.y || 0 }; } catch { return { x: 0, y: 0 }; } });
-  useEffect(() => { localStorage.setItem('void_mini', mini ? '1' : '0'); }, [mini]);
-  useEffect(() => { localStorage.setItem('void_mini_pos', JSON.stringify(miniPos)); }, [miniPos]);
+  const [mini, setMini] = useState(() => readSetting('void_mini') === '1');
+  const [miniPos, setMiniPos] = useState(() => { try { const p = JSON.parse(readSetting('void_mini_pos')); return { x: +p.x || 0, y: +p.y || 0 }; } catch { return { x: 0, y: 0 }; } });
+  useEffect(() => { writeSetting('void_mini', mini ? '1' : '0'); }, [mini]);
+  useEffect(() => { writeSetting('void_mini_pos', JSON.stringify(miniPos)); }, [miniPos]);
   useEffect(() => { const reset = () => setMiniPos({ x: 0, y: 0 }); window.addEventListener('resize', reset); return () => window.removeEventListener('resize', reset); }, []);
 
-  // ───────── Password reset, offline + install ─────────
-  const submitReset = async (email) => {
-    try { await sendPasswordResetEmail(auth, email); return null; }
-    catch (e) { if (e.code === 'auth/user-not-found') return null; return AUTH_ERRORS[e.code] || 'We couldn’t send the email. Please try again.'; } // never reveal which emails have accounts
-  };
-
   const online = useOnline();
-  const install = useInstall();
-  useEffect(() => { registerSW(); }, []);
 
   // ───────── Ads (appear once public/ads.json lists at least one) ─────────
   const adGate = useRef(null);
@@ -1045,30 +1037,16 @@ function App() {
 
   // ───────── Auth, sign-out and player status ─────────
   const [confirmOut, setConfirmOut] = useState(false);
-  const signingOut = useRef(false);
-  const plUnsub = useRef(null);
-
-  // Resolves to an error message, or null on success (onAuthStateChanged then switches the view)
-  const submitAuth = async (mode, email, password) => {
-    try {
-      if (mode === 'signup') {
-        const c = await createUserWithEmailAndPassword(auth, email, password);
-        await setDoc(doc(db, 'users', c.user.uid), { email, likedSongs: [] });
-      } else await signInWithEmailAndPassword(auth, email, password);
-      return null;
-    } catch (e) { return AUTH_ERRORS[e.code] || 'Something went wrong. Please try again.'; }
-  };
-
-  // Stop everything first, then sign out; the auth listener sends us to the signed-out page
   const doSignOut = async () => {
     setConfirmOut(false);
     ++playbackRequest.current;
+    persist();
     flushListen();
-    try { altAudioRef.current.pause(); audioRef.current.pause(); ytPlayerRef.current?.pauseVideo?.(); } catch { /* player not ready */ }
-    if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
-    setIsPlaying(false); setCurrentSong(null); setQueue([]); setTheaterMode(false); setSleepMin(0); setProgress(0); setDuration(0);
-    signingOut.current = true;
-    try { await signOut(auth); } catch { signingOut.current = false; toast.error('Couldn’t sign out. Try again.'); }
+    altAudioRef.current.pause();
+    audioRef.current.pause();
+    ytPlayerRef.current?.pauseVideo?.();
+    setIsPlaying(false);
+    await onSignOut();
   };
 
   useEffect(() => { setBuffering(false); }, [currentSong?.source, currentSong?.id]);
@@ -1086,10 +1064,24 @@ function App() {
     } catch (e) { setLaunch([]); setLaunchErr(String(e?.message || e)); }
     finally { setLaunchBusy(false); }
   };
+  useEffect(() => {
+    active.current = true;
+    fetchHome();
+    return () => {
+      active.current = false;
+      ++playbackRequest.current;
+      persist();
+      for (const element of [audioRef.current, altAudioRef.current, preloaderRef.current]) retire(element);
+      eqRef.current.engine?.close();
+      toast.remove();
+      document.title = 'Void Music';
+    };
+  }, []);
+
   const toggleLang = (l) => {
     const next = langs.includes(l) ? langs.filter((x) => x !== l) : [...langs, l];
     if (!next.length) return;
-    setLangs(next); localStorage.setItem('void_langs', JSON.stringify(next)); fetchHome(next);
+    setLangs(next); writeSetting('void_langs', JSON.stringify(next)); fetchHome(next);
   };
   const openLaunchItem = async (it) => {
     if (['album', 'playlist', 'artist'].includes(it.type)) return handleCardClick(it, it.type);
@@ -1123,11 +1115,6 @@ function App() {
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   }, []);
 
-  if (view === 'loading') return <div className="splash"><span>void</span></div>;
-
-  if (view === 'auth') return <AuthScreen mode={authMode} setMode={setAuthMode} onSubmit={submitAuth} onReset={submitReset} color={ACC.rose} notice={pendingShare.current ? 'Log in to open the playlist someone shared with you.' : ''} />;
-  if (view === 'signedout') return <SignedOutScreen color={ACC.rose} onLogin={() => { setAuthMode('login'); setView('auth'); }} onSignup={() => { setAuthMode('signup'); setView('auth'); }} />;
-
   // ---------- derived values ----------
   const pct = duration ? (progress / duration) * 100 : 0;
   const bpct = Math.max(pct, duration ? (bufferProgress / duration) * 100 : 0);
@@ -1136,7 +1123,7 @@ function App() {
   const launchHero = launch.find((x) => /trending/i.test(x.title))?.items.find((i) => i.type === 'song') || launch[0]?.items[0];
   const feat = launchHero || homeData.trending[0];
   const heroTrending = !launchHero || launch.some((x) => /trending/i.test(x.title) && x.items.includes(launchHero));
-  const isCustom = !!selectedItem && userPlaylists.some((p) => p.id === selectedItem.id);
+  const isCustom = !!custom;
   const noResults = results.state === 'ready' && !results.missing?.length && !resSongs.length && !resAlbums.length && !resArtists.length && !resPlaylists.length;
   const navTab = ['details', 'mood', 'artist'].includes(tab) ? lastMain.current : tab;
   const liveLiked = currentSong && isLiked(currentSong);
@@ -1197,7 +1184,7 @@ function App() {
           <button className={liked ? 'on' : ''} aria-label={liked ? 'Remove from liked songs' : 'Like'} onClick={() => toggleLike(s)}><Ic.heart s={18} fill={liked} /></button>
           <button aria-label="Add to playlist" onClick={() => { setSongToAdd(s); setShowAddToPlaylistModal(true); }}><Ic.plus s={18} /></button>
           <button aria-label="Play next" disabled={blocked} onClick={() => playNext(s)}><Ic.queue s={18} /></button>
-          {o.remove && <button aria-label="Remove from playlist" onClick={() => o.remove(s)}><Ic.trash s={17} /></button>}
+          {o.remove && <button aria-label="Remove from playlist" disabled={savingPlaylist} onClick={() => o.remove(s, i)}><Ic.trash s={17} /></button>}
         </div>
         {!note && <span className="dur">{seconds ? formatTime(seconds) : '—'}</span>}
       </div>
@@ -1256,7 +1243,7 @@ function App() {
           {!online && <p className="offline" role="status"><Ic.wifiOff s={16} />You’re offline. Search, streaming and sign-in need a connection.</p>}
         </header>
 
-        <div className="page" key={`${tab}-${tab === 'details' ? selectedItem?.id : tab === 'library' ? libTab : ''}`}>
+        <div className="page" key={`${tab}-${tab === 'details' ? selectedItem?.id : ''}`}>
           {/* HOME */}
           {tab === 'home' && (<>
             <div className="intro-line">
@@ -1329,7 +1316,11 @@ function App() {
             </div>
             {!searched && (<>
               {recent.length > 0 && (
-                <section className="shelf"><h2>Recent searches</h2>
+                <section className="shelf">
+                  <div className="recent-head">
+                    <h2>Recent searches</h2>
+                    <button className="link-btn" onClick={() => setRecent([])} aria-label="Clear recent searches">Clear all</button>
+                  </div>
                   <div className="chips">{recent.map((r) => <button key={r} className="chip" onClick={() => doSearch(r)}>{r}</button>)}</div>
                 </section>
               )}
@@ -1368,7 +1359,7 @@ function App() {
             <button className="back" onClick={() => setTab(lastMain.current)}><Ic.back s={18} />Back</button>
             <div className="detail">
               <aside>
-                <img src={getImg(selectedItem.image || selectedItem.songs?.[0]?.image)} alt="" />
+                <img src={getImg(selectedItem.image || detailsSongs[0]?.image)} alt="" />
                 <h1 className="h1">{getName(selectedItem)}</h1>
                 <p className="sub">{selectedItem.shared ? `Shared with you, ${detailsSongs.length} songs` : selectedItem.songs ? `${detailsSongs.length} songs` : getDesc(selectedItem)}</p>
                 <div className="acts">
@@ -1376,12 +1367,12 @@ function App() {
                   <button className="btn" disabled={!detailsSongs.length} onClick={() => playShuffled(detailsSongs)}><Ic.shuffle s={18} />Shuffle</button>
                   {isCustom && <button className="btn" disabled={sharing || !detailsSongs.length} onClick={() => sharePlaylist(selectedItem)}><Ic.share s={18} />Share</button>}
                   {selectedItem.shared && <button className="btn" disabled={!detailsSongs.length} onClick={saveShared}><Ic.plus s={18} />Save to my library</button>}
-                  {isCustom && <button className="btn danger" onClick={() => deletePlaylist(selectedItem)}><Ic.trash s={18} />Delete</button>}
+                  {isCustom && <button className="btn danger" disabled={savingPlaylist} onClick={() => setDeleteTarget(custom)}><Ic.trash s={18} />Delete</button>}
                 </div>
               </aside>
               <div>
-                {loading ? skeleton(4)
-                  : detailsSongs.length ? <div className="rows one">{detailsSongs.map((s, i) => row(s, i, detailsSongs, isCustom ? { remove: (x) => removeFromPlaylist(selectedItem, x) } : {}))}</div>
+                {loading && !isCustom ? skeleton(4)
+                  : detailsSongs.length ? <div className="rows one">{detailsSongs.map((s, i) => row(s, i, detailsSongs, isCustom ? { remove: removeFromPlaylist } : {}))}</div>
                   : <p className="empty">No songs here yet. Use the plus button on any song to add it to this playlist.</p>}
               </div>
             </div>
@@ -1390,37 +1381,15 @@ function App() {
           {/* LIBRARY */}
           {tab === 'library' && (<>
             <h1 className="h1">Your library</h1>
-            <div className="seg" role="tablist">
-              <button role="tab" aria-selected={libTab === 'playlists'} className={libTab === 'playlists' ? 'on' : ''} onClick={() => setLibTab('playlists')}>Playlists</button>
-              <button role="tab" aria-selected={libTab === 'liked'} className={libTab === 'liked' ? 'on' : ''} onClick={() => setLibTab('liked')}>Liked songs</button>
-              <button role="tab" aria-selected={libTab === 'artists'} className={libTab === 'artists' ? 'on' : ''} onClick={() => setLibTab('artists')}>Artists</button>
-              <button role="tab" aria-selected={libTab === 'stats'} className={libTab === 'stats' ? 'on' : ''} onClick={() => setLibTab('stats')}>Stats</button>
+            <div className="seg library-tabs" role="group" aria-label="Library sections">
+              {[['playlists', 'Playlists'], ['liked', 'Liked songs'], ['recent', 'Recent'], ['artists', 'Artists'], ['stats', 'Stats']].map(([key, label]) => (
+                <button key={key} aria-pressed={libTab === key} onClick={() => { setLibTab(key); setLibraryQuery(''); }}>{label}</button>
+              ))}
             </div>
-            {libTab === 'playlists' ? (
-              <div className="grid lib">
-                <button className="card new" onClick={() => { setSongToAdd(null); setShowPlaylistModal(true); }}><div className="cover"><Ic.plus s={30} /></div><h3>New playlist</h3></button>
-                {userPlaylists.map((pl) => (
-                  <article key={pl.id} className="card" tabIndex={0} onClick={() => handleCardClick(pl, 'playlist_custom')} onKeyDown={(e) => e.key === 'Enter' && handleCardClick(pl, 'playlist_custom')}>
-                    <div className="cover collage">{(pl.songs || []).slice(0, 4).map((s, i) => <img key={i} src={getImg(s.image)} alt="" />)}</div>
-                    <h3>{pl.name}</h3><p>{(pl.songs || []).length} songs</p>
-                  </article>
-                ))}
-              </div>
-            ) : libTab === 'liked' ? (<>
-              <div className="acts" style={{ margin: '20px 0' }}>
-                <button className="btn pri" disabled={!likedSongs.length} onClick={() => playSong(likedSongs, 0)}><Ic.play s={18} />Play all</button>
-                <button className="btn" disabled={!likedSongs.length} onClick={() => playShuffled(likedSongs)}><Ic.shuffle s={18} />Shuffle</button>
-              </div>
-              {likedSongs.length ? <div className="rows one">{likedSongs.map((s, i) => row(s, i, likedSongs))}</div>
-                : <p className="empty">Songs you like show up here. Tap the heart on any song to save it.</p>}
-            </>) : libTab === 'artists' ? (
-              followed.length ? (
-                <div className="grid lib">{followed.map((a) => (
-                  <article key={a.id} className="card artist" tabIndex={0} onClick={() => openArtist({ id: a.id, name: a.name, image: a.image })} onKeyDown={(e) => e.key === 'Enter' && openArtist({ id: a.id, name: a.name, image: a.image })}>
-                    <div className="cover round"><img src={getImg(a.image)} alt="" loading="lazy" /></div><h3>{decode(a.name)}</h3><p>Artist</p>
-                  </article>
-                ))}</div>
-              ) : <p className="empty">Artists you follow show up here. Open an artist and tap Follow.</p>
+            {libTab !== 'stats' ? (
+              <LibraryItems tab={libTab} items={{ playlists: userPlaylists, liked: likedSongs, recent: history, artists: followed }[libTab]}
+                query={libraryQuery} onQuery={setLibraryQuery} row={row} image={getImg} name={getName}
+                open={handleCardClick} create={() => openNewPlaylist([])} play={playSong} shuffle={playShuffled} />
             ) : stats?.plays ? (
               <div className="stats">
                 <dl className="stat-tiles">
@@ -1590,6 +1559,14 @@ function App() {
               <button role="tab" aria-selected={panel === 'lyrics'} className={panel === 'lyrics' ? 'on' : ''} onClick={() => openPanel('lyrics')}>Lyrics</button>
               <button className="panel-x" aria-label="Close panel" onClick={() => setPop(false)}><Ic.x s={20} /></button>
             </div>
+            {panel === 'queue' && queue.length > 0 && (
+              <div className="queue-save">
+                <span>{qIndex + 1} of {queue.length}</span>
+                <button className="chip" onClick={() => openNewPlaylist(queue, true)}>
+                  <Ic.plus s={16} />Save as playlist
+                </button>
+              </div>
+            )}
             <div className="panel-body">
               {panel === 'lyrics' ? <Lyrics data={lyricsData} time={progress} canSeek onSeek={seekTo} onRetry={() => { lyricsFor.current = null; loadLyrics(currentSong); }} />
                 : <QueueList queue={queue} index={qIndex} playing={isPlaying} name={getName} image={getImg} describe={subtitle}
@@ -1607,11 +1584,31 @@ function App() {
       </nav>
 
       {/* Dialogs */}
-      {showPlaylistModal && (
-        <Modal as="form" titleId="modal-new-h" onClose={() => setShowPlaylistModal(false)} onSubmit={(e) => { e.preventDefault(); createPlaylist(); }}>
-          <h2 id="modal-new-h">New playlist</h2>
-          <input data-autofocus aria-label="Playlist name" placeholder="Give it a name" value={newPlaylistName} onChange={(e) => setNewPlaylistName(e.target.value)} />
-          <div className="acts"><button type="button" className="btn" onClick={() => setShowPlaylistModal(false)}>Cancel</button><button type="submit" className="btn pri" disabled={!newPlaylistName.trim()}>Create playlist</button></div>
+      {playlistDraft && (
+        <Modal as="form" titleId="modal-new-h" onClose={() => !savingPlaylist && setPlaylistDraft(null)}
+          onSubmit={e => { e.preventDefault(); createPlaylist(); }}>
+          <h2 id="modal-new-h">{playlistDraft.fromQueue ? 'Save queue as playlist' : 'New playlist'}</h2>
+          {playlistDraft.fromQueue && <div className="playlist-preview">
+            <div className="cover collage">{playlistDraft.songs.slice(0, 4).map((s, i) => <img key={i} src={getImg(s.image)} alt="" />)}</div>
+            <p>{playlistDraft.songs.length} {playlistDraft.songs.length === 1 ? 'song' : 'songs'} in queue order, including the current track.</p>
+          </div>}
+          <input data-autofocus aria-label="Playlist name" placeholder="Give it a name" value={newPlaylistName}
+            readOnly={savingPlaylist} onChange={e => setNewPlaylistName(e.target.value)} />
+          <div className="acts">
+            <button type="button" className="btn" disabled={savingPlaylist} onClick={() => setPlaylistDraft(null)}>Cancel</button>
+            <button type="submit" className="btn pri" disabled={savingPlaylist || !newPlaylistName.trim()}>{savingPlaylist ? 'Saving…' : 'Create playlist'}</button>
+          </div>
+        </Modal>
+      )}
+      {deleteTarget && (
+        <Modal titleId="delete-title" onClose={() => !savingPlaylist && setDeleteTarget(null)}>
+          <h2 id="delete-title">Delete playlist?</h2>
+          <p className="sub">“{deleteTarget.name}” will be removed from your library. This can’t be undone.</p>
+          {deleteTarget.shareId && <p className="sub">The shared link will still work. To disable it first, cancel and choose Share, then Stop sharing.</p>}
+          <div className="acts">
+            <button className="btn" data-autofocus disabled={savingPlaylist} onClick={() => setDeleteTarget(null)}>Cancel</button>
+            <button className="btn danger" disabled={savingPlaylist} onClick={() => deletePlaylist(deleteTarget)}>Delete playlist</button>
+          </div>
         </Modal>
       )}
       {showAddToPlaylistModal && (
@@ -1619,12 +1616,15 @@ function App() {
           <h2 id="modal-add-h">Add to playlist</h2>
           {userPlaylists.length ? (
             <div className="pick">{userPlaylists.map((pl) => (
-              <button key={pl.id} onClick={() => addToPlaylist(pl.id)}><span className="pick-ic"><Ic.library s={18} /></span>{pl.name}</button>
+              <button key={pl.id} disabled={savingPlaylist || pl.songs?.some(song => sameTrack(song, songToAdd))} onClick={() => addToPlaylist(pl.id)}>
+                <span className="pick-ic"><Ic.library s={18} /></span>{pl.name}
+                {pl.songs?.some(song => sameTrack(song, songToAdd)) && <small>Already added</small>}
+              </button>
             ))}</div>
           ) : <p className="empty">You don’t have any playlists yet.</p>}
           <div className="acts">
             <button className="btn" onClick={() => setShowAddToPlaylistModal(false)}>Cancel</button>
-            <button className="btn pri" onClick={() => { setShowAddToPlaylistModal(false); setShowPlaylistModal(true); }}><Ic.plus s={18} />New playlist</button>
+            <button className="btn pri" disabled={savingPlaylist} onClick={() => { setShowAddToPlaylistModal(false); openNewPlaylist([songToAdd]); }}><Ic.plus s={18} />New playlist</button>
           </div>
         </Modal>
       )}
@@ -1654,21 +1654,3 @@ function App() {
     </div>
   );
 }
-
-class ErrorBoundary extends React.Component {
-  state = { err: null };
-  static getDerivedStateFromError(err) { return { err }; }
-  componentDidCatch(err, info) { console.error('Void crashed:', err, info?.componentStack); }
-  render() {
-    if (!this.state.err) return this.props.children;
-    return (
-      <div className="crash">
-        <h1>Something broke</h1>
-        <p>{String(this.state.err?.message || this.state.err)}</p>
-        <button className="btn pri" onClick={() => window.location.reload()}>Reload</button>
-      </div>
-    );
-  }
-}
-
-export default function Root() { return <ErrorBoundary><App /></ErrorBoundary>; }

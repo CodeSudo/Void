@@ -48,5 +48,6 @@ export function createEq(Ctx = globalThis.AudioContext || globalThis.webkitAudio
     isBound: (el) => bound.has(el),
     setGains(gains) { ensure(); gains.forEach((v, i) => { const p = filters[i].gain; if (p.setTargetAtTime) p.setTargetAtTime(v, ctx.currentTime, 0.03); else p.value = v; }); },
     resume: () => ctx?.resume?.(),
+    close: () => ctx?.close?.(),
   };
 }

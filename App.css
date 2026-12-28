@@ -169,7 +169,45 @@ img { display: block; }
 .card.artist { text-align: center; }
 .card .cover.round { border-radius: 50%; border: 4px solid var(--blue); }
 .card.new .cover { display: grid; place-items: center; border-style: dashed; background: var(--card); }
-.collage { display: grid; grid-template-columns: 1fr 1fr; }
+.collage { display: grid; grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
+.collage img { width: 100%; height: 100%; object-fit: cover; min-width: 0; min-height: 0; }
+.collage img:only-child { grid-area: 1 / 1 / -1 / -1; }
+.collage img:first-child:nth-last-child(2), .collage img:first-child:nth-last-child(2) + img,
+.collage img:first-child:nth-last-child(3) { grid-row: span 2; }
+
+/* Library */
+.library-tabs { max-width: 100%; flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; }
+.library-tabs button { min-height: 40px; }
+.library-tabs button:focus-visible { outline-offset: -2px; outline-color: var(--blue); }
+.library-tools, .recent-head, .queue-save, .playlist-preview { display: flex; gap: 12px; align-items: center; }
+.library-tools { flex-wrap: wrap; margin: 22px 0 26px; }
+.library-tools .acts { margin: 0 0 0 auto; }
+.library-tools .btn { padding-inline: 16px; }
+.library-filter {
+  flex: 1 1 250px; min-width: 0; max-width: 420px; display: flex; align-items: center; gap: 10px;
+  padding: 0 5px 0 14px; border: var(--bw) solid var(--ink); border-radius: 14px; background: var(--card);
+}
+.library-filter:focus-within { box-shadow: 3px 3px 0 var(--ink); }
+.library-filter input { flex: 1; min-width: 0; height: 42px; font-size: 16px; font-weight: 600; background: none; outline: 0; border: 0; }
+.library-filter button { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; }
+.library-filter button:hover { background: var(--peach); }
+.library-count, .queue-save > span { color: var(--mute); font-weight: 700; font-size: .88rem; }
+.recent-head { flex-wrap: wrap; justify-content: space-between; margin-bottom: 12px; }
+.recent-head h2 { margin-bottom: 0; }
+.recent-head button { min-height: 40px; }
+.grid.lib { align-items: start; }
+.lib .card { padding: 0; }
+.lib .cover.round, .lib b, .lib small { display: block; }
+.lib .card b, .lib .card small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lib .card b { margin-top: 12px; font-size: .95rem; font-weight: 800; }
+.lib .card small { color: var(--mute); font-size: .84rem; font-weight: 600; }
+.queue-save { justify-content: space-between; padding: 10px 14px 0; }
+.queue-save .chip { background: var(--mint); padding-inline: 12px; font-size: .88rem; }
+.playlist-preview { margin-bottom: 16px; font-weight: 600; }
+.playlist-preview .cover { flex: 0 0 58px; height: 58px; overflow: hidden; border: var(--bw) solid var(--ink); border-radius: 10px; }
+.modal-box .sub { overflow-wrap: anywhere; }
+.pick button:disabled { cursor: default; color: var(--mute); }
+.pick small { margin-left: auto; flex: none; font-weight: 700; }
 .moods { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
 .mood { height: 92px; padding: 14px; border: var(--bw) solid var(--ink); border-radius: var(--r-art); background: var(--c); background: color-mix(in srgb, var(--c) 52%, var(--card)); color: var(--ink); text-align: left; font: 400 1.05rem var(--font-d); text-transform: uppercase; transition: transform var(--dur-1), box-shadow var(--dur-1); }
 .mood:hover { transform: translate(-2px, -2px); box-shadow: 4px 4px 0 var(--ink); }
@@ -457,6 +495,14 @@ kbd { padding: 4px 10px; border: var(--bw) solid var(--ink); border-radius: 8px;
   .out { align-items: center; }
 }
 @media (max-width: 560px) {
+  .library-tools { gap: 10px; margin: 16px 0 22px; }
+  .library-tools .acts { margin-left: 0; gap: 8px; }
+  .library-tools .btn { font-size: .88rem; padding-inline: 12px; }
+  .library-filter { flex-basis: 100%; max-width: none; }
+  .library-count { width: 100%; }
+  .grid.lib { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 14px; }
+  .recent-head { gap: 4px; }
+  .recent-head h2 { font-size: 1.05rem; }
   .top { gap: 7px; padding: 12px; }
   .m-logo { display: none; }
   .search { gap: 4px; padding-left: 14px; padding-right: 5px; }

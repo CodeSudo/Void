@@ -1,0 +1,68 @@
+import { useEffect, useRef, useState } from 'react';
+import { collection, doc, getDoc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
+import toast from 'react-hot-toast';
+import { db } from './database';
+import { trimSong } from './userdata';
+import { historyKey, mergeHistory, readList, validSong, writeSetting } from './library';
+
+// This hook lives inside the player keyed by uid, including its pending writes and listeners.
+export default function useAccountLibrary(user) {
+  const { uid, email } = user;
+  const [likedSongs, setLikedSongs] = useState([]);
+  const [userPlaylists, setUserPlaylists] = useState([]);
+  const [followed, setFollowed] = useState([]);
+  const [stats, setStats] = useState(null);
+  const [history, setHistory] = useState(() => readList(historyKey(uid), validSong).slice(0, 15));
+  const historyState = useRef({ loaded: false, songs: [] });
+
+  useEffect(() => {
+    writeSetting(historyKey(uid), JSON.stringify(history));
+  }, [uid, history]);
+
+  function saveHistory(songs) {
+    updateDoc(doc(db, 'users', uid), { history: songs }).catch(() => {
+      toast.error('Couldn’t sync your listening history.', { id: 'history-sync' });
+    });
+  }
+
+  function addToHistory(song) {
+    const state = historyState.current;
+    const track = trimSong(song);
+    state.songs = mergeHistory([track], state.songs);
+    setHistory(prev => mergeHistory([track], prev));
+    // Do not overwrite the remote list with a partial device cache during startup.
+    if (state.loaded) saveHistory(state.songs);
+  }
+
+  useEffect(() => {
+    let active = true;
+    const profile = doc(db, 'users', uid);
+    const unsubscribe = onSnapshot(collection(db, 'users', uid, 'playlists'), snapshot => {
+      if (active) setUserPlaylists(snapshot.docs.map(d => ({ ...d.data(), id: d.id })));
+    }, () => { if (active) toast.error('Couldn’t load your playlists.'); });
+
+    async function load() {
+      const snapshot = await getDoc(profile);
+      if (!active) return;
+      if (!snapshot.exists()) await setDoc(profile, { email }, { merge: true });
+      if (!active) return;
+      const data = snapshot.data() || {};
+      setFollowed(data.followedArtists || []);
+      setStats(data.stats || null);
+      setLikedSongs(data.likedSongs || []);
+      const state = historyState.current;
+      const pending = state.songs.length > 0;
+      state.songs = mergeHistory(state.songs, data.history);
+      state.loaded = true;
+      setHistory(state.songs);
+      if (pending) saveHistory(state.songs);
+    }
+
+    load().catch(() => {
+      if (active) toast.error('Couldn’t sync your library. Check your connection.');
+    });
+    return () => { active = false; unsubscribe(); };
+  }, [uid, email]);
+
+  return { likedSongs, setLikedSongs, userPlaylists, history, addToHistory, followed, setFollowed, stats, setStats };
+}
