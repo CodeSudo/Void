@@ -31,12 +31,11 @@ The new collections are created on first write. Existing personal playlists, sha
 
 ## Local checks
 
-Run from the repository root. The app tests use Node’s built-in test runner. The separate integration package keeps the Firebase CLI and emulator tooling out of the client dependencies. The emulator suite was tested with Node 24 and Java 21.
+Run from the repository root. The [frontend checks](README.md#check-a-change) run the formatter check, tests, type checker and production build. The separate integration package keeps the Firebase CLI and emulator tooling out of the client dependencies. The emulator suite was tested with Node 24 and Java 21.
 
 ```sh
-npm install
-npm test
-npm run build
+npm ci
+npm run check
 npm --prefix integration install
 npm --prefix integration test
 ```

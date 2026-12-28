@@ -1,0 +1,282 @@
+import { type CatalogItem } from '../domain/music';
+import type { Shelf } from './api';
+import toast from 'react-hot-toast';
+import { APIs, MOODS, resolveSong } from './api';
+import { Ic } from '../ui/icons';
+import { decode, getName, getDesc, getImg, formatTime } from '../domain/display';
+import { DailyMixes } from '../library/Personal';
+import type { Player } from '../player/usePlayer';
+import type { Account } from '../account/useAccountLibrary';
+import type { HomeFeed } from './useHomeFeed';
+import type { AppProps } from '../app/types';
+import type { Selection } from './useSelection';
+import type { TrackRow } from '../library/TrackRow';
+import { badgeFor, createCards, skeleton } from './Cards';
+import { subtitle } from './labels';
+import { SHELVES, LANGS } from './useHomeFeed';
+
+const TYPE_LABEL: Record<string, string> = {
+  song: 'Song',
+  album: 'Album',
+  playlist: 'Playlist',
+  artist: 'Artist',
+  radio_station: 'Radio',
+  mix: 'Mix',
+  channel: 'Channel',
+  show: 'Podcast',
+};
+
+interface Props {
+  user: AppProps['user'];
+  feed: HomeFeed;
+  account: Account;
+  player: Player;
+  selection: Selection;
+  row: TrackRow;
+}
+export function HomePage({ user, feed, account, player, selection, row }: Props) {
+  const { likedSongs, history, followed, userPlaylists: personalLists } = account;
+  const {
+    homeData,
+    showLanguages,
+    setShowLanguages,
+    langs,
+    toggleLang,
+    launchBusy,
+    launchErr,
+    launch,
+    loading,
+    fetchHome,
+  } = feed;
+  const { handleCardClick, openLocal } = selection;
+  const { playSong, addToQueue, handoff } = player;
+  const { shelf } = createCards(handleCardClick);
+  const openLaunchItem = async (it: CatalogItem) => {
+    if (['album', 'playlist', 'artist'].includes(it.type || '')) return handleCardClick(it, it.type);
+    const tid = toast.loading(`Loading ${getName(it)}…`);
+    try {
+      // Radio stations, mixes and shows have no feed endpoint in this API, so they play a search on their title
+      const list =
+        it.type === 'song'
+          ? [await resolveSong(it)].filter((item) => item !== null)
+          : await APIs.saavn.search(it.name);
+      toast.dismiss(tid);
+      if (list.length) playSong(list, 0);
+      else toast.error('Nothing playable found for this one');
+    } catch {
+      toast.error('Couldn’t load this one', { id: tid });
+    }
+  };
+
+  const hr = new Date().getHours();
+  const greet = hr < 5 ? 'Good night' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+  const launchHero =
+    launch.find((x) => /trending/i.test(x.title))?.items.find((i) => i.type === 'song') || launch[0]?.items[0];
+  const feat = launchHero || homeData.trending[0];
+  const heroTrending =
+    !launchHero || launch.some((x) => /trending/i.test(x.title) && x.items.includes(launchHero));
+
+  const launchCard = (it: CatalogItem, i: number, badge: ReturnType<typeof badgeFor> | false) => (
+    <article
+      key={`${it.id}-${i}`}
+      className={`card${it.type === 'artist' ? ' artist' : ''}`}
+      tabIndex={0}
+      onClick={() => openLaunchItem(it)}
+      onKeyDown={(e) => e.key === 'Enter' && openLaunchItem(it)}
+    >
+      {badge && <span className={`sticker ${badge.cls}`}>{badge.text}</span>}
+      <div className={`cover${it.type === 'artist' ? ' round' : ''}`}>
+        <img src={getImg(it.image)} alt="" loading="lazy" />
+      </div>
+      <h3>{getName(it)}</h3>
+      <p>{decode(it.subtitle || '') || TYPE_LABEL[it.type || ''] || ''}</p>
+    </article>
+  );
+  const launchShelf = (sec: Shelf) => (
+    <section className="shelf" key={sec.id}>
+      <h2>{decode(sec.title)}</h2>
+      {sec.subtitle && <p className="sub shelf-sub">{decode(sec.subtitle)}</p>}
+      <div className="scroller">
+        {sec.items.map((it, i) => launchCard(it, i, i === 0 && badgeFor(decode(sec.title))))}
+      </div>
+    </section>
+  );
+
+  return (
+    <>
+      <div className="intro-line">
+        <h1 className="h1">{greet}</h1>
+        <button
+          className="chip language-toggle"
+          aria-expanded={showLanguages}
+          aria-label={`Music languages, ${langs.join(', ')}`}
+          onClick={() => setShowLanguages((open) => !open)}
+        >
+          {langs.length > 2
+            ? `${langs.length} languages`
+            : langs.map((l) => l[0].toUpperCase() + l.slice(1)).join(' + ')}
+          <Ic.down s={16} />
+        </button>
+      </div>
+      {handoff.enabled && handoff.remote && (
+        <section className="continue-panel">
+          <img src={getImg(handoff.remote.song.image)} alt="" />
+          <span className="meta">
+            <small>
+              {handoff.remote.device} · {formatTime(handoff.remote.position)} · {handoff.remote.queue.length}{' '}
+              queued
+            </small>
+            <b>{getName(handoff.remote.song)}</b>
+          </span>
+          <button className="btn pri" onClick={handoff.take}>
+            <Ic.play s={16} />
+            Continue here
+          </button>
+        </section>
+      )}
+      {showLanguages && (
+        <div className="chips langs" role="group" aria-label="Music languages">
+          {LANGS.map((l) => (
+            <button
+              key={l}
+              aria-pressed={langs.includes(l)}
+              className={`chip${langs.includes(l) ? ' on' : ''}`}
+              onClick={() => toggleLang(l)}
+            >
+              {l[0].toUpperCase() + l.slice(1)}
+            </button>
+          ))}
+        </div>
+      )}
+      {launchBusy && !launch.length && !launchErr && (
+        <p className="status sub" role="status">
+          <span className="spin" aria-hidden="true" />
+          Loading JioSaavn’s home feed…
+        </p>
+      )}
+      {launchErr && !launch.length && (
+        <div className="notice" role="status">
+          <p>
+            <b>The live feed didn’t load.</b> You can still explore the picks below.
+          </p>
+          <button className="btn" onClick={() => fetchHome()}>
+            Try again
+          </button>
+        </div>
+      )}
+      {feat ? (
+        <section className="feat">
+          <div className="feature-copy">
+            <span className="kicker">
+              <Ic.disc s={18} />
+              {heroTrending ? 'Trending now' : 'Featured'}
+            </span>
+            <h2>{getName(feat)}</h2>
+            <p>{getDesc(feat)}</p>
+          </div>
+          <div className="sleeve" aria-hidden="true">
+            <img src={getImg(feat.image)} alt="" />
+          </div>
+          <div className="acts">
+            <button
+              className="btn pri"
+              onClick={() => (launchHero ? openLaunchItem(launchHero) : playSong(homeData.trending, 0))}
+            >
+              <Ic.play s={18} />
+              {launchHero && ['album', 'playlist', 'artist'].includes(launchHero.type || '')
+                ? 'Open ' + launchHero.type
+                : 'Play now'}
+            </button>
+            {!launchHero && (
+              <button className="btn" onClick={() => addToQueue(feat)}>
+                <Ic.queue s={18} />
+                Add to queue
+              </button>
+            )}
+          </div>
+        </section>
+      ) : (
+        loading && <div className="feat sk" style={{ height: 260 }} />
+      )}
+
+      <DailyMixes
+        uid={user.uid}
+        liked={likedSongs}
+        history={history}
+        playlists={personalLists}
+        trending={homeData.trending}
+        followed={followed}
+        play={playSong}
+        image={getImg}
+        open={openLocal}
+      />
+      {history.length > 0 && (
+        <section className="shelf">
+          <h2>Jump back in</h2>
+          <div className="quick">
+            {history.slice(0, 6).map((s, i) => (
+              <button
+                key={`${s.source || 'saavn'}-${s.id}`}
+                className="tile"
+                onClick={() => playSong(history, i)}
+                aria-label={`Play ${getName(s)}`}
+              >
+                <img src={getImg(s.image)} alt="" />
+                <span className="t">
+                  <b>{getName(s)}</b>
+                  <small>{subtitle(s)}</small>
+                </span>
+                <span className="pbtn" aria-hidden="true">
+                  <Ic.play s={14} />
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section className="shelf">
+        <h2>Pick a mood</h2>
+        <div className="chips">
+          {MOODS.map((m) => (
+            <button
+              key={m.id}
+              className="chip"
+              style={{ '--c': m.color }}
+              onClick={() => handleCardClick(m, 'mood')}
+            >
+              <i />
+              {m.name}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {launch.length > 0 ? (
+        launch.map(launchShelf)
+      ) : (
+        <>
+          {homeData.trending.length > 0 && (
+            <section className="shelf">
+              <h2>Trending now</h2>
+              <div className="rows">
+                {homeData.trending.slice(0, 10).map((s, i) => row(s, i, homeData.trending))}
+              </div>
+            </section>
+          )}
+
+          {loading && !homeData.charts.length && (
+            <section className="shelf">
+              <h2>Top charts</h2>
+              {skeleton()}
+            </section>
+          )}
+          {SHELVES.map(([t, k, ty]) => shelf(t, homeData[k], ty))}
+          {!loading && !homeData.trending.length && !homeData.charts.length && (
+            <p className="empty">We couldn’t load your picks. Try searching for a song or artist.</p>
+          )}
+        </>
+      )}
+    </>
+  );
+}

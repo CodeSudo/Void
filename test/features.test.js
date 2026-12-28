@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { addYearPlay, calendarDay, countListen, dailyMixes, readSession, sessionData, SYNC_LIMIT } from '../listening.js';
-import { bestMatch, matchNames, parseSpotify } from '../spotifyPlaylist.js';
-import { palette } from '../themeColors.js';
+import { addYearPlay, calendarDay, countListen, dailyMixes, readSession, sessionData, SYNC_LIMIT } from '../src/library/listening.ts';
+import { bestMatch, matchNames, parseSpotify } from '../src/library/spotifyPlaylist.ts';
+import { palette } from '../src/ui/themeColors.ts';
 
 const song = (n, fields = {}) => ({
   id: String(n), name: 'Track ' + n, primaryArtists: 'Artist ' + n, duration: 180,

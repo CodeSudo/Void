@@ -1,0 +1,150 @@
+import { Ic } from '../ui/icons';
+import { decode, getName, getImg } from '../domain/display';
+import { topOf, fmtDuration } from '../domain/userdata';
+import LibraryItems from './LibraryItems';
+import { Recap } from './Personal';
+import type { Player } from '../player/usePlayer';
+import type { Account } from '../account/useAccountLibrary';
+import type { AppProps } from '../app/types';
+import type { CollectionActions } from './useCollectionActions';
+import type { Selection } from '../catalog/useSelection';
+import type { TrackRow } from './TrackRow';
+
+const fmtDate = (ms: number) =>
+  new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+
+interface Props {
+  user: AppProps['user'];
+  account: Account;
+  collection: CollectionActions;
+  player: Player;
+  selection: Selection;
+  row: TrackRow;
+}
+export function LibraryPage({ user, account, collection, player, selection, row }: Props) {
+  const { stats, likedSongs, history, followed } = account;
+  const { rooms, userPlaylists, libTab, setLibTab, libraryQuery, setLibraryQuery, setImporting, openNewPlaylist } =
+    collection;
+  const { playSong, playShuffled } = player;
+  const { handleCardClick, openArtist } = selection;
+
+  return (
+    <>
+      <div className="intro-line">
+        <h1 className="h1">Your library</h1>
+        <button className="btn" onClick={() => setImporting(true)}>
+          <Ic.download s={17} />
+          Import from Spotify
+        </button>
+      </div>
+      <div className="seg library-tabs" role="group" aria-label="Library sections">
+        {(
+          [
+            ['playlists', 'Playlists'],
+            ['liked', 'Liked songs'],
+            ['recent', 'Recent'],
+            ['artists', 'Artists'],
+            ['recap', 'Year in review'],
+            ['stats', 'Stats'],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            aria-pressed={libTab === key}
+            onClick={() => {
+              setLibTab(key);
+              setLibraryQuery('');
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {libTab === 'playlists' && rooms.problem && (
+        <p className="hint warn" role="status">
+          Collaborative playlists are unavailable. Your personal playlists are still here.
+        </p>
+      )}
+      {libTab === 'recap' ? (
+        <Recap uid={user.uid} image={getImg} />
+      ) : libTab !== 'stats' ? (
+        <LibraryItems
+          tab={libTab}
+          items={{ playlists: userPlaylists, liked: likedSongs, recent: history, artists: followed }[libTab]}
+          query={libraryQuery}
+          onQuery={setLibraryQuery}
+          row={row}
+          image={getImg}
+          name={getName}
+          open={handleCardClick}
+          create={() => openNewPlaylist([])}
+          play={playSong}
+          shuffle={playShuffled}
+        />
+      ) : stats?.plays ? (
+        <div className="stats">
+          <dl className="stat-tiles">
+            <div>
+              <dt>Time listened</dt>
+              <dd>{fmtDuration(stats.seconds)}</dd>
+            </div>
+            <div>
+              <dt>Songs played</dt>
+              <dd>{stats.plays}</dd>
+            </div>
+            <div>
+              <dt>Counting since</dt>
+              <dd>{fmtDate(stats.since)}</dd>
+            </div>
+          </dl>
+          <section className="shelf">
+            <h2>Top artists</h2>
+            <ol className="rank">
+              {topOf(stats.artists).map((a, i, all) => (
+                <li key={a.key}>
+                  <button onClick={() => openArtist({ id: a.id ?? '', name: a.name })}>
+                    <span className="rk">{i + 1}</span>
+                    <span className="rname">{decode(a.name)}</span>
+                    <span className="bar" style={{ '--w': `${(a.n / all[0].n) * 100}%` }} aria-hidden="true" />
+                    <span className="rn">
+                      {a.n} {a.n === 1 ? 'play' : 'plays'}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </section>
+          <section className="shelf">
+            <h2>Top songs</h2>
+            <ol className="rank">
+              {topOf(stats.songs).map((s, i, all) => (
+                <li key={s.key}>
+                  <div className="rowish">
+                    <span className="rk">{i + 1}</span>
+                    <img src={getImg(s.image)} alt="" loading="lazy" />
+                    <span className="rname">
+                      <b>{decode(s.name)}</b>
+                      <small>{decode(s.artist || '')}</small>
+                    </span>
+                    <span className="bar" style={{ '--w': `${(s.n / all[0].n) * 100}%` }} aria-hidden="true" />
+                    <span className="rn">
+                      {s.n} {s.n === 1 ? 'play' : 'plays'}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </section>
+          <p className="hint">
+            A song counts once you’ve heard 30 seconds of it. Your stats are stored in your account only.
+          </p>
+        </div>
+      ) : (
+        <p className="empty">
+          Play some music and your listening stats will appear here. A song counts once you’ve heard 30 seconds of
+          it.
+        </p>
+      )}
+    </>
+  );
+}

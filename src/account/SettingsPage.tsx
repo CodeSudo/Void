@@ -1,0 +1,206 @@
+import { Ic } from '../ui/icons';
+import Sound from '../player/Sound';
+import { QUALITIES } from '../player/usePlayer';
+import { Appearance } from '../ui/Appearance';
+import type { Player } from '../player/usePlayer';
+import type { Account } from './useAccountLibrary';
+import type { AppProps } from '../app/types';
+import type { CollectionActions } from '../library/useCollectionActions';
+import { SPEEDS, SLEEP } from '../player/controls';
+
+interface Props {
+  user: AppProps['user'];
+  install: AppProps['install'];
+  theme: AppProps['theme'];
+  account: Account;
+  collection: CollectionActions;
+  player: Player;
+  setConfirmOut: (open: boolean) => void;
+}
+export function SettingsPage({ user, install, theme, account, collection, player, setConfirmOut }: Props) {
+  const { likedSongs, history } = account;
+  const { userPlaylists } = collection;
+  const {
+    quality,
+    speed,
+    sleepMin,
+    sound,
+    setSound,
+    eqSupported,
+    setEqOn,
+    applySleep,
+    applySpeed,
+    handleQualityChange,
+    handoff,
+  } = player;
+
+  return (
+    <>
+      <div className="set">
+        <header className="me">
+          <div className="avatar">{(user.email?.[0] ?? 'V').toUpperCase()}</div>
+          <div>
+            <h1 className="h1" style={{ margin: 0 }}>
+              Settings
+            </h1>
+            <p className="sub">{user.email}</p>
+          </div>
+        </header>
+        <section>
+          <h2>Your library</h2>
+          <div className="set-row">
+            <span>Liked songs</span>
+            <b>{likedSongs.length}</b>
+          </div>
+          <div className="set-row">
+            <span>Playlists</span>
+            <b>{userPlaylists.length}</b>
+          </div>
+          <div className="set-row">
+            <span>Played recently</span>
+            <b>{history.length}</b>
+          </div>
+        </section>
+        <Appearance theme={theme} />
+        <section>
+          <h2>Devices</h2>
+          <div className="set-row">
+            <span>Sync playback and queue</span>
+            <button
+              className={'switch' + (handoff.enabled ? ' on' : '')}
+              role="switch"
+              aria-checked={handoff.enabled}
+              aria-label="Sync playback and queue"
+              onClick={handoff.toggle}
+            >
+              <i />
+            </button>
+          </div>
+          <p className="hint">
+            When enabled, your account saves the current track, position and up to 60 queued songs. Use Continue
+            here on Home to switch devices.
+          </p>
+          {handoff.enabled && handoff.error && (
+            <p className="hint warn" role="status">
+              Sync is unavailable. Your queue still works here.{' '}
+              <button className="link-btn" onClick={handoff.retry}>
+                Retry
+              </button>
+            </p>
+          )}
+        </section>
+        <section>
+          <h2>Playback</h2>
+          <div className="set-row">
+            <span>Audio quality</span>
+            <div className="chips">
+              {QUALITIES.map(([k, l]) => (
+                <button
+                  key={k}
+                  aria-pressed={quality === k}
+                  className={`chip${quality === k ? ' on' : ''}`}
+                  onClick={() => handleQualityChange(k)}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="set-row">
+            <span>Speed</span>
+            <div className="chips">
+              {SPEEDS.map((s) => (
+                <button
+                  key={s}
+                  aria-pressed={speed === s}
+                  className={`chip${speed === s ? ' on' : ''}`}
+                  onClick={() => applySpeed(s)}
+                >
+                  {s}×
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="set-row">
+            <span>Sleep timer</span>
+            <div className="chips">
+              {SLEEP.map((m) => (
+                <button
+                  key={m}
+                  aria-pressed={sleepMin === m}
+                  className={`chip${sleepMin === m ? ' on' : ''}`}
+                  onClick={() => applySleep(m)}
+                >
+                  {m ? `${m} min` : 'Off'}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+        <Sound
+          crossfade={sound.crossfade}
+          onCrossfade={(secs) => setSound((x) => ({ ...x, crossfade: secs }))}
+          eq={sound.eq}
+          eqSupported={eqSupported}
+          onEqToggle={setEqOn}
+          onEqGain={(i, v) =>
+            setSound((x) => ({ ...x, eq: { ...x.eq, gains: x.eq.gains.map((g, k) => (k === i ? v : g)) } }))
+          }
+          onEqPreset={(g) => setSound((x) => ({ ...x, eq: { ...x.eq, gains: [...g] } }))}
+        />
+        <section>
+          <h2>App</h2>
+          <div className="set-row">
+            <span>
+              {install.installed
+                ? 'Void is installed on this device'
+                : 'Install Void for quick access and an app-like window'}
+            </span>
+            {install.canInstall && (
+              <button className="btn" onClick={install.install}>
+                <Ic.download s={18} />
+                Install
+              </button>
+            )}
+          </div>
+          {install.ios && (
+            <p className="hint">On iPhone or iPad, tap the Share button in Safari, then “Add to Home Screen”.</p>
+          )}
+          {!install.canInstall && !install.installed && !install.ios && (
+            <p className="hint">
+              If your browser can install apps, you’ll find an Install option in its address bar or menu.
+            </p>
+          )}
+          <p className="hint">Offline, the app still opens, but search and streaming need a connection.</p>
+        </section>
+        <section>
+          <h2>Keyboard shortcuts</h2>
+          <div className="set-row">
+            <span>Play or pause</span>
+            <kbd>Space</kbd>
+          </div>
+          <div className="set-row">
+            <span>Seek 10 seconds</span>
+            <kbd>← →</kbd>
+          </div>
+          <div className="set-row">
+            <span>Next or previous</span>
+            <kbd>N / P</kbd>
+          </div>
+          <div className="set-row">
+            <span>Mute</span>
+            <kbd>M</kbd>
+          </div>
+          <div className="set-row">
+            <span>Focus search</span>
+            <kbd>/</kbd>
+          </div>
+        </section>
+        <button className="btn danger" onClick={() => setConfirmOut(true)}>
+          <Ic.logout s={18} />
+          Sign out
+        </button>
+      </div>
+    </>
+  );
+}

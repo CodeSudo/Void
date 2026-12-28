@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import { doc, setDoc, updateDoc, deleteDoc, getDoc, getDocs, collection, query, where,
   arrayUnion, arrayRemove, serverTimestamp, runTransaction, onSnapshot, setLogLevel } from 'firebase/firestore';
-import { sessionData, readSession, addYearPlay } from '../listening.js';
+import { sessionData, readSession, addYearPlay } from '../src/library/listening.ts';
 
 setLogLevel('error');
 function observe(ref, predicate) {

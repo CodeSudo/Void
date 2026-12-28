@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {
   filterLibrary, historyKey, mergeHistory, readList, recentKey,
   rememberSearch, validSong, withoutOccurrence, writeSetting,
-} from '../library.js';
-import { audioSource } from '../tracks.js';
-import { loadResume, saveResume } from '../userdata.js';
+} from '../src/library/library.ts';
+import { audioSource } from '../src/domain/tracks.ts';
+import { loadResume, saveResume } from '../src/domain/userdata.ts';
 
 const sample = { id: 42, name: 'Northbound', primaryArtists: 'Éva &amp; Co' };
 const second = { id: 'b', name: 'At Dawn', artist: { name: 'The Quartet' } };

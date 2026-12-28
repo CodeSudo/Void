@@ -1,0 +1,394 @@
+import { useState, useRef, useEffect } from 'react';
+import { Ic } from '../ui/icons';
+import Wave from './Wave';
+import { useDialogFocus } from '../ui/Modal';
+import Lyrics from './Lyrics';
+import { useLyrics } from './useLyrics';
+import { getName, getDesc, getImg, formatTime } from '../domain/display';
+import { playableTime } from '../domain/tracks';
+import { readSetting, writeSetting } from '../library/library';
+import MiniPlayer from './MiniPlayer';
+import QueueList from './QueueList';
+import type { Player } from './usePlayer';
+import type { CollectionActions } from '../library/useCollectionActions';
+import type { Selection } from '../catalog/useSelection';
+import { subtitle, sourceName, trackNote } from '../catalog/labels';
+import { SPEEDS, SLEEP } from './controls';
+
+interface Props {
+  player: Player;
+  collection: CollectionActions;
+  selection: Selection;
+  theaterMode: boolean;
+  setTheaterMode: (open: boolean) => void;
+  mini: boolean;
+  setMini: (open: boolean) => void;
+  pop: boolean;
+  setPop: (open: boolean) => void;
+}
+export function NowPlaying({
+  player,
+  collection,
+  selection,
+  theaterMode,
+  setTheaterMode,
+  mini,
+  setMini,
+  pop,
+  setPop,
+}: Props) {
+  const {
+    queue,
+    qIndex,
+    currentSong,
+    isPlaying,
+    playError,
+    buffering,
+    progress,
+    duration,
+    isShuffle,
+    repeatMode,
+    volume,
+    speed,
+    muted,
+    sleepMin,
+    applySleep,
+    applySpeed,
+    toggleMute,
+    changeVol,
+    seekTo,
+    playSong,
+    togglePlay,
+    toggleRepeat,
+    toggleShuffle,
+    moveInQueue,
+    removeFromQueue,
+  } = player;
+  const { openArtistOf } = selection;
+  const { isLiked, toggleLike, openNewPlaylist } = collection;
+  const [panel, setPanel] = useState<'queue' | 'lyrics'>('queue');
+
+  const openPanel = (p: 'queue' | 'lyrics') => {
+    setTheaterMode(true);
+    setPanel(p);
+    setPop(true);
+  };
+  const { lyricsData, retryLyrics } = useLyrics(currentSong, panel === 'lyrics' && theaterMode);
+
+  const [miniPos, setMiniPos] = useState(() => {
+    try {
+      const p = JSON.parse(readSetting('void_mini_pos') || '{}');
+      return { x: +p.x || 0, y: +p.y || 0 };
+    } catch {
+      return { x: 0, y: 0 };
+    }
+  });
+
+  useEffect(() => {
+    writeSetting('void_mini_pos', JSON.stringify(miniPos));
+  }, [miniPos]);
+  useEffect(() => {
+    const reset = () => setMiniPos({ x: 0, y: 0 });
+    window.addEventListener('resize', reset);
+    return () => window.removeEventListener('resize', reset);
+  }, []);
+
+  const playerDialog = useRef<HTMLElement>(null);
+  const closePlayer = () => {
+    setTheaterMode(false);
+    setPop(false);
+  };
+  useDialogFocus(playerDialog, theaterMode, closePlayer);
+
+  const pct = duration ? (progress / duration) * 100 : 0;
+
+  const liveLiked = currentSong && isLiked(currentSong);
+  const busy = buffering && isPlaying && !playError;
+
+  const ctl = (
+    <div className="ctl">
+      <button
+        className={isShuffle ? 'on' : ''}
+        aria-label="Shuffle"
+        aria-pressed={isShuffle}
+        onClick={toggleShuffle}
+      >
+        <Ic.shuffle s={19} />
+      </button>
+      <button aria-label="Previous" disabled={qIndex <= 0} onClick={() => playSong(queue, qIndex - 1)}>
+        <Ic.prev s={20} />
+      </button>
+      <button
+        className={`play${busy ? ' busy' : ''}`}
+        aria-busy={busy}
+        aria-label={isPlaying ? 'Pause' : 'Play'}
+        onClick={togglePlay}
+      >
+        {isPlaying ? <Ic.pause s={22} /> : <Ic.play s={22} />}
+      </button>
+      <button aria-label="Next" disabled={qIndex + 1 >= queue.length} onClick={() => playSong(queue, qIndex + 1)}>
+        <Ic.next s={20} />
+      </button>
+      <button
+        className={repeatMode !== 'none' ? 'on' : ''}
+        aria-label={`Repeat: ${repeatMode}`}
+        onClick={toggleRepeat}
+      >
+        <Ic.repeat s={19} />
+        {repeatMode === 'one' && <sup>1</sup>}
+      </button>
+    </div>
+  );
+
+  const scrub = (
+    <div className="wave-row">
+      <span>{formatTime(progress)}</span>
+      <Wave
+        id={currentSong?.id}
+        progress={progress}
+        duration={duration}
+        onSeek={seekTo}
+        valueText={`${formatTime(progress)} of ${formatTime(duration)}`}
+      />
+      <span>{formatTime(duration)}</span>
+    </div>
+  );
+
+  const vol = muted ? 0 : volume;
+
+  return (
+    <>
+      {/* Dock */}
+      {currentSong && (
+        <div className="dock">
+          <span className={`sticker ${isPlaying ? 's-mint' : 's-peach'}`}>{isPlaying ? 'Playing' : 'Paused'}</span>
+          <i className="dock-line" style={{ width: `${pct}%` }} />
+          <button className="dock-track" onClick={() => setTheaterMode(true)} aria-label="Open now playing">
+            <img src={getImg(currentSong.image)} alt="" />
+            <span className="meta">
+              <b>{getName(currentSong)}</b>
+              <small className={playError ? 'err' : ''}>
+                {playError ? 'Couldn’t play this track' : subtitle(currentSong)}
+              </small>
+            </span>
+          </button>
+          <div className="dock-center">
+            {ctl}
+            {scrub}
+          </div>
+          <div className="dock-right">
+            <button className={liveLiked ? 'on' : ''} aria-label="Like" onClick={() => toggleLike(currentSong)}>
+              <Ic.heart s={19} fill={liveLiked} />
+            </button>
+            <button aria-label="Lyrics" onClick={() => openPanel('lyrics')}>
+              <Ic.mic s={19} />
+            </button>
+            <button aria-label="Queue" onClick={() => openPanel('queue')}>
+              <Ic.queue s={19} />
+            </button>
+            <button className={muted ? 'on' : ''} aria-label={muted ? 'Unmute' : 'Mute'} onClick={toggleMute}>
+              <Ic.volume s={19} />
+            </button>
+            <input
+              className="scrub vol"
+              type="range"
+              aria-label="Volume"
+              min="0"
+              max="1"
+              step="0.05"
+              value={vol}
+              style={{ '--p': `${vol * 100}%`, '--b': `${vol * 100}%` }}
+              onChange={(e) => changeVol(+e.target.value)}
+              onPointerUp={(e) => e.currentTarget.blur()}
+            />
+            <button aria-label="Open now playing" onClick={() => setTheaterMode(true)}>
+              <Ic.expand s={19} />
+            </button>
+          </div>
+          <div className="dock-m ctl">
+            <button
+              className={`play${busy ? ' busy' : ''}`}
+              aria-busy={busy}
+              aria-label={isPlaying ? 'Pause' : 'Play'}
+              onClick={togglePlay}
+            >
+              {isPlaying ? <Ic.pause s={22} /> : <Ic.play s={22} />}
+            </button>
+            <button
+              aria-label="Next"
+              disabled={qIndex + 1 >= queue.length}
+              onClick={() => playSong(queue, qIndex + 1)}
+            >
+              <Ic.next s={20} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {mini && (
+        <MiniPlayer
+          song={currentSong}
+          queue={queue}
+          qIndex={qIndex}
+          isPlaying={isPlaying}
+          progress={progress}
+          duration={duration}
+          volume={muted ? 0 : volume}
+          isShuffle={isShuffle}
+          repeatMode={repeatMode}
+          pos={miniPos}
+          setPos={setMiniPos}
+          h={{ name: getName, desc: subtitle, img: getImg, time: formatTime, playableTime }}
+          onClose={() => setMini(false)}
+          onToggle={togglePlay}
+          onPrev={() => playSong(queue, qIndex - 1)}
+          onNext={() => playSong(queue, qIndex + 1)}
+          onSeek={seekTo}
+          onVolume={changeVol}
+          onMute={toggleMute}
+          onShuffle={toggleShuffle}
+          onRepeat={toggleRepeat}
+          onPlayAt={(i) => playSong(queue, i)}
+        />
+      )}
+
+      {/* Now playing */}
+      <section
+        ref={playerDialog}
+        role="dialog"
+        tabIndex={-1}
+        aria-modal={theaterMode || undefined}
+        inert={theaterMode ? undefined : ''}
+        className={`np${theaterMode ? ' open' : ''}${pop ? ' pop' : ''}`}
+        aria-hidden={!theaterMode}
+        aria-label="Now playing"
+      >
+        <button className="np-close" aria-label="Close now playing" onClick={closePlayer}>
+          <Ic.down s={26} />
+        </button>
+        {currentSong && (
+          <>
+            <div className="np-stage">
+              <div className="np-art">
+                <img src={getImg(currentSong.image)} alt="" />
+                <span className={`sticker ${isPlaying ? 's-yellow' : 's-peach'}`}>
+                  {isPlaying ? 'Now playing' : 'Paused'}
+                </span>
+              </div>
+              <div className="np-title">
+                <h2>{getName(currentSong)}</h2>
+                <p>
+                  {getDesc(currentSong) && (
+                    <button
+                      className="artist-link"
+                      onClick={() => {
+                        closePlayer();
+                        openArtistOf(currentSong);
+                      }}
+                    >
+                      {getDesc(currentSong)}
+                    </button>
+                  )}
+                </p>
+                <span className="source-tag">
+                  {[sourceName(currentSong), trackNote(currentSong)].filter(Boolean).join(' · ')}
+                </span>
+              </div>
+              {playError && (
+                <p className="np-err" role="alert">
+                  <Ic.alert s={16} />
+                  This track couldn’t be played.
+                  <button onClick={() => playSong(queue, qIndex)}>Retry</button>
+                  {qIndex + 1 < queue.length && (
+                    <button onClick={() => playSong(queue, qIndex + 1)}>Skip to next</button>
+                  )}
+                </p>
+              )}
+              {scrub}
+              <div className="big">{ctl}</div>
+              <div className="np-tools">
+                <button
+                  aria-label="Playback speed"
+                  onClick={() => applySpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])}
+                >
+                  {speed}×
+                </button>
+                <button
+                  className={sleepMin ? 'on' : ''}
+                  aria-label="Sleep timer"
+                  onClick={() => applySleep(SLEEP[(SLEEP.indexOf(sleepMin) + 1) % SLEEP.length])}
+                >
+                  <Ic.moon s={17} />
+                  {sleepMin ? `${sleepMin} min` : 'Sleep'}
+                </button>
+                <button className={liveLiked ? 'on' : ''} onClick={() => toggleLike(currentSong)}>
+                  <Ic.heart s={17} fill={liveLiked} />
+                  Like
+                </button>
+                <button onClick={() => openPanel('lyrics')}>
+                  <Ic.mic s={17} />
+                  Lyrics
+                </button>
+                <button onClick={() => openPanel('queue')}>
+                  <Ic.queue s={17} />
+                  Queue
+                </button>
+              </div>
+            </div>
+            <aside className="np-panel">
+              <div className="tabs" role="tablist">
+                <button
+                  role="tab"
+                  aria-selected={panel === 'queue'}
+                  className={panel === 'queue' ? 'on' : ''}
+                  onClick={() => setPanel('queue')}
+                >
+                  Up next ({queue.length})
+                </button>
+                <button
+                  role="tab"
+                  aria-selected={panel === 'lyrics'}
+                  className={panel === 'lyrics' ? 'on' : ''}
+                  onClick={() => openPanel('lyrics')}
+                >
+                  Lyrics
+                </button>
+                <button className="panel-x" aria-label="Close panel" onClick={() => setPop(false)}>
+                  <Ic.x s={20} />
+                </button>
+              </div>
+              {panel === 'queue' && queue.length > 0 && (
+                <div className="queue-save">
+                  <span>
+                    {qIndex + 1} of {queue.length}
+                  </span>
+                  <button className="chip" onClick={() => openNewPlaylist(queue, true)}>
+                    <Ic.plus s={16} />
+                    Save as playlist
+                  </button>
+                </div>
+              )}
+              <div className="panel-body">
+                {panel === 'lyrics' ? (
+                  <Lyrics data={lyricsData} time={progress} canSeek onSeek={seekTo} onRetry={retryLyrics} />
+                ) : (
+                  <QueueList
+                    queue={queue}
+                    index={qIndex}
+                    playing={isPlaying}
+                    name={getName}
+                    image={getImg}
+                    describe={subtitle}
+                    select={(i) => (i === qIndex ? togglePlay() : playSong(queue, i))}
+                    move={moveInQueue}
+                    remove={removeFromQueue}
+                  />
+                )}
+              </div>
+            </aside>
+          </>
+        )}
+      </section>
+    </>
+  );
+}
