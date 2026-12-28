@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useMemo, useState, useRef, useEffect } from 'react';
 import toast, { Toaster } from 'react-hot-toast';
 import { db } from './database';
 import { doc, setDoc, getDoc, runTransaction, updateDoc, deleteDoc, arrayUnion, arrayRemove, collection, addDoc, deleteField, increment } from 'firebase/firestore';
@@ -20,11 +20,15 @@ import AdBreak from './AdBreak';
 import MiniPlayer from './MiniPlayer';
 import QueueList from './QueueList';
 import LibraryItems from './LibraryItems';
+import { Appearance } from './Appearance';
+import { DailyMixes, Recap } from './Personal';
+import { useGroups, GroupDialogs, playlistRef } from './Groups';
+import SpotifyImport from './SpotifyImport';
+import { useHandoff } from './useHandoff';
+import { addYearPlay, countListen } from './listening';
 import { loadAds, pickAd, createAdGate } from './ads';
 
 // ---------- Constants ----------
-const ACC = { blue: '53 78 207', coral: '254 120 95', mint: '160 232 212', lavender: '187 169 245' };
-const ON = { blue: '#ffffff', coral: '#1B2133', mint: '#1B2133', lavender: '#1B2133' }; // text colour that stays readable on each accent
 const NAV = [['home', 'Home', 'home'], ['search', 'Search', 'search'], ['library', 'Library', 'music'], ['profile', 'Settings', 'user']];
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 const LANGS = ['hindi', 'english', 'punjabi', 'tamil', 'telugu', 'marathi', 'gujarati', 'bengali', 'kannada', 'malayalam', 'bhojpuri', 'haryanvi'];
@@ -36,7 +40,7 @@ const SHELVES = [
   ['Editors’ picks', 'editorial', 'playlist'], ['Fresh hits', 'fresh', 'playlist'], ['Best of the 90s', 'nineties', 'playlist'],
   ['New Hindi pop', 'hindiPop', 'album'], ['Artist radio', 'radio', 'artist'],
 ];
-const TOAST = { style: { background: '#FCFAF2', color: '#1B2133', border: '2px solid #1B2133', borderRadius: '14px', boxShadow: '3px 3px 0 #1B2133', fontWeight: 700 } };
+const TOAST = { style: { background: 'var(--card)', color: 'var(--ink)', border: '2px solid var(--ink)', borderRadius: '14px', boxShadow: '3px 3px 0 var(--ink)', fontWeight: 700 } };
 const badgeFor = (title) => (/trending/i.test(title) ? { text: 'Trending', cls: 's-lav' } : /\bnew\b/i.test(title) ? { text: 'New', cls: 's-yellow' } : null);
 // Optional fallback for lyrics if the browser blocks LRCLIB: the lyrics function in the same project as the home feed
 const HOME_API = import.meta.env.VITE_HOME_API || '';
@@ -62,11 +66,14 @@ function useAudioElement() {
   return ref;
 }
 
-export default function Player({ user, onSignOut, install }) {
+export default function Player({ user, onSignOut, install, theme }) {
   const [tab, setTab] = useState('home');
   const [loading, setLoading] = useState(false);
-  const { likedSongs, setLikedSongs, userPlaylists, history, addToHistory,
+  const { likedSongs, setLikedSongs, userPlaylists: personalLists, history, addToHistory,
     followed, setFollowed, stats, setStats } = useAccountLibrary(user);
+  const rooms = useGroups(user.uid);
+  const userPlaylists = useMemo(() => [...rooms.groups, ...personalLists], [rooms.groups, personalLists]);
+  const [importing, setImporting] = useState(false);
 
   // Visual States
   const [theaterMode, setTheaterMode] = useState(false); 
@@ -95,7 +102,7 @@ export default function Player({ user, onSignOut, install }) {
   const [selectedItem, setSelectedItem] = useState(null);
   const [catalogSongs, setCatalogSongs] = useState([]);
   const custom = selectedItem?.custom ? userPlaylists.find(p => p.id === selectedItem.id) : null;
-  const detailsSongs = selectedItem?.custom ? custom?.songs || [] : catalogSongs;
+  const detailsSongs = selectedItem?.custom ? custom?.songs || [] : selectedItem?.mix ? selectedItem.songs : catalogSongs;
   const [playlistDraft, setPlaylistDraft] = useState(null);
   const [savingPlaylist, setSavingPlaylist] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -147,7 +154,7 @@ export default function Player({ user, onSignOut, install }) {
   };
 
   // --- YOUTUBE IFRAME INITIALIZATION ---
-  const initYTPlayer = (videoId = '') => {
+  const initYTPlayer = (videoId = '', start = 0) => {
     setYtReady(false);
     if (ytPlayerRef.current && typeof ytPlayerRef.current.destroy === 'function') {
       try { ytPlayerRef.current.destroy(); } catch (e) {}
@@ -155,7 +162,7 @@ export default function Player({ user, onSignOut, install }) {
 
     ytPlayerRef.current = new window.YT.Player('hidden-yt-player', {
       height: '0', width: '0', videoId: videoId,
-      playerVars: { 'autoplay': 1, 'controls': 0, 'origin': window.location.origin },
+      playerVars: { start: Math.floor(start), 'autoplay': 1, 'controls': 0, 'origin': window.location.origin },
       events: {
         'onReady': (event) => {
           if (event.target !== ytPlayerRef.current) return;
@@ -294,10 +301,10 @@ export default function Player({ user, onSignOut, install }) {
     setPlayError(false);
     setQueue(list); setQIndex(idx);
     const s = list[idx];
-    const resumeAt = pendingLoad.current && sameTrack(s, currentSongRef.current) ? pendingSeek.current : 0;
+    const resumeAt = opts.resumeAt ?? (pendingLoad.current && sameTrack(s, currentSongRef.current) ? pendingSeek.current : 0);
     pendingLoad.current = false; pendingSeek.current = 0;
-    if (!sameTrack(s, currentSongRef.current)) {
-      setProgress(0); setBufferProgress(0); setDuration(playableTime(s));
+    if (opts.resumeAt != null || !sameTrack(s, currentSongRef.current)) {
+      setProgress(resumeAt); setBufferProgress(0); setDuration(playableTime(s));
     }
     setCurrentSong(s);
 
@@ -309,9 +316,9 @@ export default function Player({ user, onSignOut, install }) {
       }
       addToHistory(s);
       if (ytReady && ytPlayerRef.current && typeof ytPlayerRef.current.loadVideoById === 'function') {
-        ytPlayerRef.current.loadVideoById(resumeAt > 1 ? { videoId: s.id, startSeconds: resumeAt } : s.id);
+        ytPlayerRef.current.loadVideoById(resumeAt > 0 ? { videoId: s.id, startSeconds: resumeAt } : s.id);
         ytPlayerRef.current.playVideo();
-      } else { initYTPlayer(s.id); }
+      } else { initYTPlayer(s.id, resumeAt); }
       return; 
     }
     
@@ -347,7 +354,7 @@ export default function Player({ user, onSignOut, install }) {
           el.src = url;
           el.volume = fadeFrom ? 0 : volumeRef.current;
         }
-        if (resumeAt > 1) seekWhenReady(el, resumeAt);
+        if (opts.resumeAt != null || resumeAt > 0) seekWhenReady(el, resumeAt);
         playAudio(el, s);
         if (fadeFrom) startFades(fadeFrom, el);
     } else {
@@ -455,9 +462,9 @@ export default function Player({ user, onSignOut, install }) {
     }
   };
 
-  const openNewPlaylist = (songs, fromQueue = false) => {
-    setNewPlaylistName('');
-    setPlaylistDraft({ songs: songs.map(trimSong), fromQueue });
+  const openNewPlaylist = (songs, fromQueue = false, collaborative = false, initialName = '') => {
+    setNewPlaylistName(initialName);
+    setPlaylistDraft({ songs: songs.map(trimSong), fromQueue, collaborative });
   };
 
   const createPlaylist = async () => {
@@ -465,7 +472,8 @@ export default function Player({ user, onSignOut, install }) {
     if (!playlistDraft || !name || savingPlaylist) return;
     setSavingPlaylist(true);
     try {
-      await addDoc(collection(db, 'users', user.uid, 'playlists'), { name, songs: playlistDraft.songs });
+      if (playlistDraft.collaborative) await rooms.create(name, playlistDraft.songs);
+      else await addDoc(collection(db, 'users', user.uid, 'playlists'), { name, songs: playlistDraft.songs });
       if (!active.current) return;
       setPlaylistDraft(null);
       setLibraryQuery('');
@@ -477,13 +485,16 @@ export default function Player({ user, onSignOut, install }) {
 
   const addToPlaylist = async (playlistId) => {
     if (!songToAdd || savingPlaylist) return;
-    if (userPlaylists.find(p => p.id === playlistId)?.songs?.some(song => sameTrack(song, songToAdd))) {
+    const target = userPlaylists.find(p => p.id === playlistId);
+    if (!target) return;
+    if (target.groupId && target.songs.length >= 200) return toast.error('This playlist already has 200 songs.');
+    if (target.songs?.some(song => sameTrack(song, songToAdd))) {
       toast('Already in this playlist');
       return;
     }
     setSavingPlaylist(true);
     try {
-        const ref = doc(db, `users/${user.uid}/playlists/${playlistId}`);
+        const ref = playlistRef(user.uid, target);
         const clean = trimSong(songToAdd);
         await updateDoc(ref, { songs: arrayUnion(clean) });
         toast.success("Added to Playlist"); setShowAddToPlaylistModal(false);
@@ -518,6 +529,7 @@ export default function Player({ user, onSignOut, install }) {
   const onTrackEndRef = useRef(() => {});
   useEffect(() => {
     onTrackEndRef.current = () => {
+      flushListen(true);
       if(repeatMode === 'one') { 
         if(currentSong?.source === 'youtube') ytPlayerRef.current?.seekTo(0);
         else { audioRef.current.currentTime = 0; playAudio(audioRef.current); }
@@ -587,7 +599,6 @@ export default function Player({ user, onSignOut, install }) {
   const [libraryQuery, setLibraryQuery] = useState('');
   const [panel, setPanel] = useState('queue');
   const [pop, setPop] = useState(false);
-  const [accent, setAccent] = useState(() => { const v = readSetting('void_accent'); return ACC[v] ? v : 'blue'; });
   const [speed, setSpeed] = useState(1);
   const [muted, setMuted] = useState(false);
   const [sleepMin, setSleepMin] = useState(0);
@@ -616,7 +627,6 @@ export default function Player({ user, onSignOut, install }) {
     containerRef.current?.scrollTo({ top: 0 });
   }, [tab, selectedItem?.id]);
 
-  useEffect(() => { writeSetting('void_accent', accent); }, [accent]);
 
   // Sleep timer
   useEffect(() => {
@@ -642,9 +652,10 @@ export default function Player({ user, onSignOut, install }) {
     if (muted && v > 0) toggleMute();
   };
   const seekTo = (t) => {
-    if (pendingLoad.current) { pendingSeek.current = t; setProgress(t); return; }
+    if (pendingLoad.current) { pendingSeek.current = t; setProgress(t); handoff.schedule(); return; }
     if (currentSong?.source === 'youtube') ytPlayerRef.current?.seekTo(t, true); else audioRef.current.currentTime = t;
     setProgress(t);
+    handoff.schedule();
   };
 
   // Lyrics + queue panel (Now Playing)
@@ -673,7 +684,7 @@ export default function Player({ user, onSignOut, install }) {
     if (savingPlaylist) return;
     setSavingPlaylist(true);
     try {
-      await deleteDoc(doc(db, `users/${user.uid}/playlists/${pl.id}`));
+      await deleteDoc(playlistRef(user.uid, pl));
       setDeleteTarget(null); setLibraryQuery('');
       toast.success('Playlist deleted'); setSelectedItem(null); setLibTab('playlists'); setTab('library');
     } catch { toast.error('Couldn’t delete the playlist'); }
@@ -681,7 +692,7 @@ export default function Player({ user, onSignOut, install }) {
   };
   const removeFromPlaylist = async (song, index) => {
     if (!custom || savingPlaylist) return;
-    const ref = doc(db, 'users', user.uid, 'playlists', custom.id);
+    const ref = playlistRef(user.uid, custom);
     setSavingPlaylist(true);
     try {
       // arrayRemove would remove every identical entry from a saved queue.
@@ -707,6 +718,7 @@ export default function Player({ user, onSignOut, install }) {
   const eqRef = useRef({ on: false, ok: undefined, engine: null });
   const pendingLoad = useRef(false);
   const pendingSeek = useRef(0);
+  const loadingSeek = useRef(null);
   const restoredFor = useRef(null);
   const crossRef = useRef({ secs: 0, busy: false, trigger: () => {} });
   const [eqSupported, setEqSupported] = useState(undefined);
@@ -721,8 +733,10 @@ export default function Player({ user, onSignOut, install }) {
 
   const seekWhenReady = (element, seconds) => {
     const request = playbackRequest.current;
+    loadingSeek.current = { request, seconds };
     const seek = () => {
       if (request !== playbackRequest.current || element !== audioRef.current) return;
+      loadingSeek.current = null;
       try { element.currentTime = seconds; } catch { /* stream cannot seek */ }
     };
     if (element.readyState >= 1) seek();
@@ -842,13 +856,33 @@ export default function Player({ user, onSignOut, install }) {
   useEffect(() => { crossRef.current.busy = false; }, [currentSong?.id]);
 
   // Where you left off: saved on the device, restored paused after sign-in
-  const persist = () => {
-    const L = latest.current;
-    if (!L.uid || !L.song) return;
-    const pos = pendingLoad.current ? pendingSeek.current
-      : L.song.source === 'youtube' ? ytPlayerRef.current?.getCurrentTime?.() || 0 : audioRef.current.currentTime || 0;
-    saveResume(L.uid, { queue: L.queue, qIndex: L.qIndex, position: pos, repeatMode: L.repeatMode, isShuffle: L.isShuffle, volume: L.volume });
+  const playbackSnapshot = () => {
+    const state = latest.current;
+    const position = pendingLoad.current ? pendingSeek.current
+      : loadingSeek.current?.request === playbackRequest.current ? loadingSeek.current.seconds
+      : state.song?.source === 'youtube' ? ytPlayerRef.current?.getCurrentTime?.() || 0 : audioRef.current.currentTime || 0;
+    return { ...state, position };
   };
+  const persist = () => {
+    const state = playbackSnapshot();
+    if (state.uid && state.song) saveResume(state.uid, state);
+  };
+  const handoff = useHandoff({
+    uid: user.uid, queue, qIndex, isPlaying, repeatMode, isShuffle, snapshot: playbackSnapshot,
+    pause: () => {
+      ++playbackRequest.current;
+      audioRef.current.pause();
+      altAudioRef.current.pause();
+      ytPlayerRef.current?.pauseVideo?.();
+      setIsPlaying(false);
+      toast('Playback moved to another device.');
+    },
+    resume: remote => {
+      setRepeatMode(remote.repeatMode);
+      setIsShuffle(remote.isShuffle);
+      playSong(remote.queue, remote.qIndex, { resumeAt: remote.position });
+    },
+  });
   useEffect(() => { persist(); }, [queue, qIndex, volume, repeatMode, isShuffle]);
   useEffect(() => {
     const tick = setInterval(() => { if (latest.current.isPlaying) persist(); }, 5000);
@@ -931,27 +965,51 @@ export default function Player({ user, onSignOut, install }) {
     } catch { setFollowed(before); toast.error('Couldn’t update your follows. Try again.'); }
   };
 
-  // A song counts once you've heard 30 seconds of it (or half, for short ones); seconds are counted while it plays
-  const listen = useRef({ song: null, sec: 0 });
-  const recordPlay = (song, sec) => {
-    if (!user) return;
-    updateDoc(doc(db, 'users', user.uid), statsUpdate(stats, song, sec, { increment, deleteField })).catch(() => {});
-    setStats((prev) => mergeStats(prev, song, sec));
+  // Count playback while the player is running and ready. Flush partial minutes on pauses without counting another play.
+  const listen = useRef({});
+  const yearWrites = useRef(Promise.resolve());
+  const statsRef = useRef(stats);
+  statsRef.current = stats;
+  const recordListen = event => {
+    if (!event) return;
+    const { song, seconds, date, countPlay } = event;
+    const ref = doc(db, 'users', user.uid, 'years', String(date.getFullYear()));
+    // Serialize this device's checkpoints. Transactions also preserve other devices' plays.
+    yearWrites.current = yearWrites.current.then(() => runTransaction(db, async tx => {
+      const previous = await tx.get(ref);
+      tx.set(ref, addYearPlay(previous.data(), song, seconds, date, countPlay));
+    })).catch(() => {
+      if (active.current) toast.error('Couldn’t sync your recap.', { id: 'recap-sync' });
+    });
+    const updates = countPlay
+      ? statsUpdate(statsRef.current, song, seconds, { increment, deleteField }, date.getTime())
+      : { 'stats.seconds': increment(seconds) };
+    updateDoc(doc(db, 'users', user.uid), updates).catch(() => {});
+    if (countPlay) adGate.current?.bump();
+    if (active.current) setStats(prev => countPlay || !prev
+      ? mergeStats(prev, song, seconds, date.getTime()) : { ...prev, seconds: prev.seconds + seconds });
   };
-  const flushListen = () => {
-    const L = listen.current;
-    if (L.song && L.sec >= Math.min(30, (+L.song.duration || 60) * 0.5)) recordPlay(L.song, L.sec);
-    listen.current = { song: null, sec: 0 };
+  const flushListen = (end = false) => {
+    const state = listen.current;
+    if (state.song) recordListen(countListen(state, state.song, 0, state.started, true));
+    if (end) listen.current = {};
   };
-  useEffect(() => { flushListen(); if (currentSong) listen.current = { song: currentSong, sec: 0 }; }, [currentSong?.id]);
+  useEffect(() => () => flushListen(true), [currentSong?.source, currentSong?.id]);
   useEffect(() => {
-    if (!isPlaying) return undefined;
-    const t = setInterval(() => {
-      const L = listen.current; L.sec += 1;
-      if (!L.adCounted && L.song && L.sec >= Math.min(30, (+L.song.duration || 60) * 0.5)) { L.adCounted = true; adGate.current?.bump(); }
+    if (!isPlaying || buffering || playError) { flushListen(); return; }
+    const timer = setInterval(() => {
+      const date = new Date();
+      const started = listen.current.started;
+      if (started && started.getFullYear() !== date.getFullYear()) flushListen(true);
+      recordListen(countListen(listen.current, latest.current.song, 1, date));
     }, 1000);
-    return () => clearInterval(t);
-  }, [isPlaying]);
+    return () => clearInterval(timer);
+  }, [isPlaying, buffering, playError, currentSong?.id, currentSong?.source]);
+  useEffect(() => {
+    const save = () => flushListen();
+    window.addEventListener('pagehide', save);
+    return () => window.removeEventListener('pagehide', save);
+  }, []);
 
   // ───────── Sharing playlists ─────────
   const pendingShare = useRef(parseShareHash(window.location.hash));
@@ -1041,11 +1099,14 @@ export default function Player({ user, onSignOut, install }) {
     setConfirmOut(false);
     ++playbackRequest.current;
     persist();
-    flushListen();
+    const sync = handoff.publish(false, true);
+    flushListen(true);
     altAudioRef.current.pause();
     audioRef.current.pause();
     ytPlayerRef.current?.pauseVideo?.();
     setIsPlaying(false);
+    // Do not block sign-out when offline.
+    await Promise.race([Promise.all([sync, yearWrites.current]), new Promise(resolve => setTimeout(resolve, 1200))]);
     await onSignOut();
   };
 
@@ -1212,7 +1273,7 @@ export default function Player({ user, onSignOut, install }) {
   const vol = muted ? 0 : volume;
 
   return (
-    <div className="shell" style={{ '--ar': ACC[accent], '--on-accent': ON[accent] }}>
+    <div className="shell">
       <Toaster position="top-center" toastOptions={TOAST} />
       <a className="skip" href="#main">Skip to content</a>
       <p className="sr" aria-live="polite">{currentSong ? `${isPlaying ? 'Now playing' : 'Paused'}: ${getName(currentSong)}` : ''}</p>
@@ -1254,6 +1315,16 @@ export default function Player({ user, onSignOut, install }) {
                 <Ic.down s={16} />
               </button>
             </div>
+            {handoff.enabled && handoff.remote && (
+              <section className="continue-panel">
+                <img src={getImg(handoff.remote.song.image)} alt="" />
+                <span className="meta">
+                  <small>{handoff.remote.device} · {formatTime(handoff.remote.position)} · {handoff.remote.queue.length} queued</small>
+                  <b>{getName(handoff.remote.song)}</b>
+                </span>
+                <button className="btn pri" onClick={handoff.take}><Ic.play s={16} />Continue here</button>
+              </section>
+            )}
             {showLanguages && <div className="chips langs" role="group" aria-label="Music languages">
               {LANGS.map((l) => <button key={l} aria-pressed={langs.includes(l)} className={`chip${langs.includes(l) ? ' on' : ''}`} onClick={() => toggleLang(l)}>{l[0].toUpperCase() + l.slice(1)}</button>)}
             </div>}
@@ -1281,10 +1352,13 @@ export default function Player({ user, onSignOut, install }) {
               </section>
             ) : loading && <div className="feat sk" style={{ height: 260 }} />}
 
+            <DailyMixes uid={user.uid} liked={likedSongs} history={history} playlists={personalLists}
+              trending={homeData.trending} followed={followed} play={playSong} image={getImg}
+              open={mix => { setSelectedItem(mix); setTab('details'); }} />
             {history.length > 0 && (
               <section className="shelf"><h2>Jump back in</h2>
                 <div className="quick">{history.slice(0, 6).map((s, i) => (
-                  <button key={s.id} className="tile" onClick={() => playSong(history, i)} aria-label={`Play ${getName(s)}`}><img src={getImg(s.image)} alt="" /><span className="t"><b>{getName(s)}</b><small>{subtitle(s)}</small></span><span className="pbtn" aria-hidden="true"><Ic.play s={14} /></span></button>
+                  <button key={`${s.source || 'saavn'}-${s.id}`} className="tile" onClick={() => playSong(history, i)} aria-label={`Play ${getName(s)}`}><img src={getImg(s.image)} alt="" /><span className="t"><b>{getName(s)}</b><small>{subtitle(s)}</small></span><span className="pbtn" aria-hidden="true"><Ic.play s={14} /></span></button>
                 ))}</div>
               </section>
             )}
@@ -1365,13 +1439,19 @@ export default function Player({ user, onSignOut, install }) {
                 <div className="acts">
                   <button className="btn pri" disabled={!detailsSongs.some(song => !unavailable(song))} onClick={() => playSong(detailsSongs.filter(song => !unavailable(song)), 0)}><Ic.play s={18} />Play</button>
                   <button className="btn" disabled={!detailsSongs.length} onClick={() => playShuffled(detailsSongs)}><Ic.shuffle s={18} />Shuffle</button>
-                  {isCustom && <button className="btn" disabled={sharing || !detailsSongs.length} onClick={() => sharePlaylist(selectedItem)}><Ic.share s={18} />Share</button>}
+                  {custom?.groupId && <button className="btn" onClick={() => rooms.manage(custom.groupId)}>
+                    <Ic.share s={18} />{custom.ownerUid === user.uid ? 'Manage invites' : 'Members'} ({custom.members.length})
+                  </button>}
+                  {isCustom && !custom.groupId && <button className="btn"
+                    onClick={() => openNewPlaylist(detailsSongs, false, true, custom.name.slice(0, 104) + ' · Together')}>Collaborative copy</button>}
+                  {isCustom && !custom.groupId && <button className="btn" disabled={sharing || !detailsSongs.length} onClick={() => sharePlaylist(selectedItem)}><Ic.share s={18} />Share</button>}
+                  {selectedItem.mix && <button className="btn" onClick={() => openNewPlaylist(detailsSongs, false, false, selectedItem.name)}><Ic.plus s={18} />Save mix</button>}
                   {selectedItem.shared && <button className="btn" disabled={!detailsSongs.length} onClick={saveShared}><Ic.plus s={18} />Save to my library</button>}
-                  {isCustom && <button className="btn danger" disabled={savingPlaylist} onClick={() => setDeleteTarget(custom)}><Ic.trash s={18} />Delete</button>}
+                  {isCustom && (!custom.groupId || custom.ownerUid === user.uid) && <button className="btn danger" disabled={savingPlaylist} onClick={() => setDeleteTarget(custom)}><Ic.trash s={18} />Delete</button>}
                 </div>
               </aside>
               <div>
-                {loading && !isCustom ? skeleton(4)
+                {loading && !isCustom && !selectedItem.mix ? skeleton(4)
                   : detailsSongs.length ? <div className="rows one">{detailsSongs.map((s, i) => row(s, i, detailsSongs, isCustom ? { remove: removeFromPlaylist } : {}))}</div>
                   : <p className="empty">No songs here yet. Use the plus button on any song to add it to this playlist.</p>}
               </div>
@@ -1380,13 +1460,17 @@ export default function Player({ user, onSignOut, install }) {
 
           {/* LIBRARY */}
           {tab === 'library' && (<>
-            <h1 className="h1">Your library</h1>
+            <div className="intro-line">
+              <h1 className="h1">Your library</h1>
+              <button className="btn" onClick={() => setImporting(true)}><Ic.download s={17} />Import from Spotify</button>
+            </div>
             <div className="seg library-tabs" role="group" aria-label="Library sections">
-              {[['playlists', 'Playlists'], ['liked', 'Liked songs'], ['recent', 'Recent'], ['artists', 'Artists'], ['stats', 'Stats']].map(([key, label]) => (
+              {[['playlists', 'Playlists'], ['liked', 'Liked songs'], ['recent', 'Recent'], ['artists', 'Artists'], ['recap', 'Year in review'], ['stats', 'Stats']].map(([key, label]) => (
                 <button key={key} aria-pressed={libTab === key} onClick={() => { setLibTab(key); setLibraryQuery(''); }}>{label}</button>
               ))}
             </div>
-            {libTab !== 'stats' ? (
+            {libTab === 'playlists' && rooms.problem && <p className="hint warn" role="status">Collaborative playlists are unavailable. Your personal playlists are still here.</p>}
+            {libTab === 'recap' ? <Recap uid={user.uid} image={getImg} /> : libTab !== 'stats' ? (
               <LibraryItems tab={libTab} items={{ playlists: userPlaylists, liked: likedSongs, recent: history, artists: followed }[libTab]}
                 query={libraryQuery} onQuery={setLibraryQuery} row={row} image={getImg} name={getName}
                 open={handleCardClick} create={() => openNewPlaylist([])} play={playSong} shuffle={playShuffled} />
@@ -1456,10 +1540,17 @@ export default function Player({ user, onSignOut, install }) {
                 <div className="set-row"><span>Playlists</span><b>{userPlaylists.length}</b></div>
                 <div className="set-row"><span>Played recently</span><b>{history.length}</b></div>
               </section>
-              <section><h2>Accent color</h2>
-                <div className="set-row"><span>Used for buttons and highlights</span>
-                  <div className="chips">{Object.entries(ACC).map(([k, c]) => <button key={k} className={`sw${accent === k ? ' on' : ''}`} style={{ '--c': c }} aria-label={k} aria-pressed={accent === k} onClick={() => setAccent(k)} />)}</div>
+              <Appearance theme={theme} />
+              <section><h2>Devices</h2>
+                <div className="set-row">
+                  <span>Sync playback and queue</span>
+                  <button className={'switch' + (handoff.enabled ? ' on' : '')} role="switch"
+                    aria-checked={handoff.enabled} aria-label="Sync playback and queue" onClick={handoff.toggle}><i /></button>
                 </div>
+                <p className="hint">When enabled, your account saves the current track, position and up to 60 queued songs. Use Continue here on Home to switch devices.</p>
+                {handoff.enabled && handoff.error && <p className="hint warn" role="status">
+                  Sync is unavailable. Your queue still works here. <button className="link-btn" onClick={handoff.retry}>Retry</button>
+                </p>}
               </section>
               <section><h2>Playback</h2>
                 <div className="set-row"><span>Audio quality</span><div className="chips">{QUALITIES.map(([k, l]) => <button key={k} aria-pressed={quality === k} className={`chip${quality === k ? ' on' : ''}`} onClick={() => handleQualityChange(k)}>{l}</button>)}</div></div>
@@ -1584,6 +1675,14 @@ export default function Player({ user, onSignOut, install }) {
       </nav>
 
       {/* Dialogs */}
+      <GroupDialogs rooms={rooms} uid={user.uid} copy={copyLink}
+        open={pl => handleCardClick(pl, 'playlist_custom')}
+        exit={() => { setTab('library'); setLibTab('playlists'); setSelectedItem(null); }} />
+      {importing && <SpotifyImport close={() => setImporting(false)} save={async (name, tracks) => {
+        await addDoc(collection(db, 'users', user.uid, 'playlists'), { name, songs: tracks.map(trimSong) });
+        setLibraryQuery(''); setLibTab('playlists');
+        toast.success('Playlist imported');
+      }} />}
       {playlistDraft && (
         <Modal as="form" titleId="modal-new-h" onClose={() => !savingPlaylist && setPlaylistDraft(null)}
           onSubmit={e => { e.preventDefault(); createPlaylist(); }}>
@@ -1592,18 +1691,27 @@ export default function Player({ user, onSignOut, install }) {
             <div className="cover collage">{playlistDraft.songs.slice(0, 4).map((s, i) => <img key={i} src={getImg(s.image)} alt="" />)}</div>
             <p>{playlistDraft.songs.length} {playlistDraft.songs.length === 1 ? 'song' : 'songs'} in queue order, including the current track.</p>
           </div>}
-          <input data-autofocus aria-label="Playlist name" placeholder="Give it a name" value={newPlaylistName}
+          <input data-autofocus maxLength={playlistDraft.collaborative ? 120 : undefined} aria-label="Playlist name" placeholder="Give it a name" value={newPlaylistName}
             readOnly={savingPlaylist} onChange={e => setNewPlaylistName(e.target.value)} />
+          <label className="group-toggle">
+            <input type="checkbox" checked={playlistDraft.collaborative} disabled={savingPlaylist}
+              onChange={e => setPlaylistDraft({ ...playlistDraft, collaborative: e.target.checked })} />
+            Collaborative playlist
+          </label>
+          {playlistDraft.collaborative && <p className="sub">
+            {playlistDraft.songs.length > 200 ? 'Choose up to 200 songs for a collaborative playlist.' :
+              'Start with invites closed. You can enable the link after saving. Members can add and remove songs.'}
+          </p>}
           <div className="acts">
             <button type="button" className="btn" disabled={savingPlaylist} onClick={() => setPlaylistDraft(null)}>Cancel</button>
-            <button type="submit" className="btn pri" disabled={savingPlaylist || !newPlaylistName.trim()}>{savingPlaylist ? 'Saving…' : 'Create playlist'}</button>
+            <button type="submit" className="btn pri" disabled={savingPlaylist || !newPlaylistName.trim() || (playlistDraft.collaborative && (playlistDraft.songs.length > 200 || newPlaylistName.length > 120))}>{savingPlaylist ? 'Saving…' : 'Create playlist'}</button>
           </div>
         </Modal>
       )}
       {deleteTarget && (
         <Modal titleId="delete-title" onClose={() => !savingPlaylist && setDeleteTarget(null)}>
           <h2 id="delete-title">Delete playlist?</h2>
-          <p className="sub">“{deleteTarget.name}” will be removed from your library. This can’t be undone.</p>
+          <p className="sub">“{deleteTarget.name}” will be removed {deleteTarget.groupId ? 'for all members' : 'from your library'}. This can’t be undone.</p>
           {deleteTarget.shareId && <p className="sub">The shared link will still work. To disable it first, cancel and choose Share, then Stop sharing.</p>}
           <div className="acts">
             <button className="btn" data-autofocus disabled={savingPlaylist} onClick={() => setDeleteTarget(null)}>Cancel</button>
@@ -1617,7 +1725,7 @@ export default function Player({ user, onSignOut, install }) {
           {userPlaylists.length ? (
             <div className="pick">{userPlaylists.map((pl) => (
               <button key={pl.id} disabled={savingPlaylist || pl.songs?.some(song => sameTrack(song, songToAdd))} onClick={() => addToPlaylist(pl.id)}>
-                <span className="pick-ic"><Ic.library s={18} /></span>{pl.name}
+                <span className="pick-ic"><Ic.library s={18} /></span>{pl.name}{pl.groupId && <small>Collaborative</small>}
                 {pl.songs?.some(song => sameTrack(song, songToAdd)) && <small>Already added</small>}
               </button>
             ))}</div>

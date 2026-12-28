@@ -49,7 +49,7 @@ export default function LibraryItems({ tab, items, query, onQuery, row, image, n
         {matches.map(pl => (
           <button key={pl.id} className="card" onClick={() => open(pl, 'playlist_custom')}>
             <span className="cover collage">{(pl.songs || []).slice(0, 4).map((s, i) => <img key={i} src={image(s.image)} alt="" />)}</span>
-            <b>{pl.name}</b><small>{pl.songs?.length || 0} {pl.songs?.length === 1 ? 'song' : 'songs'}</small>
+            <b>{pl.name}</b><small>{pl.groupId && 'Collaborative · '}{pl.songs?.length || 0} {pl.songs?.length === 1 ? 'song' : 'songs'}</small>
           </button>
         ))}
       </div>

@@ -4,6 +4,7 @@ import { auth } from './firebase';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail, onAuthStateChanged } from 'firebase/auth';
 import { AuthScreen, SignedOutScreen } from './Auth';
 import { registerSW, useInstall } from './pwa';
+import { useAppearance } from './Appearance';
 import { parseShareHash } from './userdata';
 
 // Load the player and Firestore only after the account is known.
@@ -24,6 +25,7 @@ function App() {
   const [mode, setMode] = useState('login');
   const signingOut = useRef(false);
   const install = useInstall();
+  const theme = useAppearance();
 
   useEffect(() => { registerSW(); }, []);
   useEffect(() => onAuthStateChanged(auth, next => {
@@ -55,12 +57,12 @@ function App() {
   if (user === undefined) return splash;
   if (user) return (
     <Suspense fallback={splash}>
-      <Player key={user.uid} user={user} onSignOut={logout} install={install} />
+      <Player key={user.uid} user={user} onSignOut={logout} install={install} theme={theme} />
     </Suspense>
   );
   if (mode === 'signedout') return <SignedOutScreen onLogin={() => setMode('login')} onSignup={() => setMode('signup')} />;
   return <AuthScreen mode={mode} setMode={setMode} onSubmit={submitAuth} onReset={submitReset}
-    notice={parseShareHash(window.location.hash) ? 'Log in to open the playlist someone shared with you.' : ''} />;
+    notice={window.location.hash.startsWith('#/join/') ? 'Log in to review your collaborative playlist invitation.' : parseShareHash(window.location.hash) ? 'Log in to open the playlist someone shared with you.' : ''} />;
 }
 
 class ErrorBoundary extends React.Component {
