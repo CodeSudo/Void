@@ -1,0 +1,125 @@
+/* Match the system setting across the shell, dialogs and sign-in screen. */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #141724; --card: #212537; --ink: #f8f4e9; --mute: #c1c6d8; --line: #f2f4ff38;
+  --blue: #a0b2ff; --coral: #88384a; --heart: #ff9687; --lav: #493e73;
+  --mint: #174e49; --yellow: #5e4e18; --peach: #623a34; --danger: #ffb4a9;
+  --shadow: 4px 4px 0 #070911;
+}
+[data-theme="dark"] .top { background: rgb(20 23 36 / .9); }
+[data-theme="dark"] :is(.row.on, .pick button:hover) { background: var(--lav); }
+[data-theme="dark"] :is(.modal-box input, .input, kbd, .switch:not(.on)) { background: var(--bg); }
+[data-theme="dark"] :is(.btn.danger, .np-err) { background: #491d27; }
+[data-theme="dark"] .hint.warn { color: #ffdc97; }
+[data-theme="dark"] :is(.mood, .mood-head) { background: color-mix(in srgb, var(--c) 25%, var(--card)); }
+[data-theme="dark"] .q.drop { background: var(--mint); }
+[data-theme="dark"] .lrc li:not(.on) button { color: var(--mute); }
+[data-theme="dark"] .bar { background: linear-gradient(to right, var(--blue) var(--w), var(--bg) var(--w)); }
+[data-theme="dark"] .wave-bars i:not(.on) { background-color: var(--mute); }
+[data-theme="dark"] ::-webkit-scrollbar-thumb { background-color: #878fa8; }
+[data-theme="dark"] :is(.rail button:not(.on), .row-acts button, .dock-right button, .row:not(.on)):hover {
+  background: var(--line);
+}
+.ctl button.on { color: var(--on-accent); background: var(--accent); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.scrub { background: linear-gradient(to right, color-mix(in srgb, var(--accent) 65%, var(--ink)) var(--p, 0%), var(--line) var(--p, 0%)); }
+.set-row .sw { background: var(--c); }
+.custom-color { display: inline-flex; gap: 8px; align-items: center; font-size: .9rem; font-weight: 700; }
+.custom-color input { width: 38px; height: 32px; padding: 2px; cursor: pointer; border-radius: 9px; border: var(--bw) solid var(--ink); background: var(--card); }
+.custom-color input::-webkit-color-swatch-wrapper { padding: 0; }
+.custom-color input::-webkit-color-swatch { border-radius: 5px; border: 0; }
+
+/* Handoff and mix cards */
+.continue-panel, .mix-tile, .year-summary > div, .year-ranks section {
+  border: var(--bw) solid var(--ink); border-radius: var(--r-card); background: var(--card);
+}
+.continue-panel {
+  display: grid; align-items: center; grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 14px; margin: 16px 0 26px; padding: 12px 16px; box-shadow: var(--shadow);
+}
+.continue-panel img, .mix-open .collage {
+  width: 62px; height: 62px; object-fit: cover; border: var(--bw) solid var(--ink); border-radius: var(--r-art);
+}
+.continue-panel .meta b { font-size: 1.07rem; }
+.mix-heading, .year-review header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 16px; }
+.mix-heading h2 { margin-bottom: 0; }
+.mix-heading span { color: var(--mute); font-size: .87rem; font-weight: 600; }
+.daily-mixes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 14px; }
+.mix-tile { display: flex; align-items: center; gap: 4px; padding: 10px 12px; background: var(--lav); }
+.mix-tile:nth-child(2) { background: var(--mint); }
+.mix-tile:nth-child(3) { background: var(--peach); }
+.mix-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; padding: 4px 0; border-radius: 12px; }
+.mix-open .collage { overflow: hidden; flex: none; transform: rotate(-3deg); background: var(--card); }
+.mix-open b { display: block; font: 400 1rem/1.15 var(--font-d); }
+.mix-open small { display: block; margin-top: 4px; font-size: .82rem; line-height: 1.3; font-weight: 600; }
+.mix-tile .pbtn { width: 42px; height: 42px; background: var(--card); }
+.mix-tile .pbtn:hover { background: var(--ink); color: var(--card); }
+.mix-open:hover b { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Invitations and playlist imports */
+.modal-box h2 { overflow-wrap: anywhere; }
+.modal-box .acts .btn { white-space: normal; height: auto; min-height: 46px; padding-block: 8px; }
+.group-toggle { display: flex; align-items: center; gap: 10px; min-height: 46px; margin-top: 8px; font-weight: 700; cursor: pointer; }
+.modal-box .group-toggle input { width: 20px; height: 20px; padding: 0; accent-color: var(--accent); cursor: pointer; }
+.modal-box .group-toggle input:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; box-shadow: none; }
+#group-title ~ p, #join-title ~ p { margin-block: 10px; }
+.modal-box:has(.spotify-import) { width: min(610px, 94vw); }
+.spotify-import { display: grid; gap: 15px; grid-template-columns: minmax(0, 1fr); }
+.spotify-import h2, .spotify-import .acts { margin: 0; }
+.spotify-import label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font-weight: 700; }
+.spotify-import p, .import-results { overflow-wrap: anywhere; }
+.spotify-import .sub { font-size: .89rem; margin: 0; }
+.spotify-import [role="alert"] { color: var(--danger); font-weight: 700; }
+.spotify-import input[type="file"] { height: auto; padding: 8px; font-size: .9rem; }
+.spotify-import input::file-selector-button { padding: 8px 12px; margin-right: 10px; border: none; border-radius: 8px; background: var(--mint); color: var(--ink); font-weight: 700; cursor: pointer; }
+.spotify-import select, .year-review select {
+  min-width: 0; max-width: 100%; min-height: 44px; border: var(--bw) solid var(--ink);
+  border-radius: 12px; padding: 6px 12px; background: var(--card); color: var(--ink); font-weight: 600;
+}
+.spotify-import progress { display: block; width: 100%; margin-top: 6px; accent-color: var(--accent); }
+.import-results { max-height: 34vh; overflow-y: auto; overscroll-behavior: contain; }
+.import-results label { border-top: 1px dashed var(--line); padding: 12px 5px; font-size: .9rem; }
+.import-results select:disabled { color: var(--mute); border-color: var(--line); }
+
+/* Yearly listening summary */
+.year-review { padding: 28px 0; }
+.year-review h2, .year-review h3, .year-summary strong { font: 400 1.15rem/1.2 var(--font-d); }
+.year-review h2 { font-size: clamp(1.25rem, 3vw, 2rem); }
+.year-review h3 { margin-bottom: 16px; }
+.year-summary, .year-ranks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 24px 0 32px; }
+.year-summary > div, .year-ranks section { padding: clamp(14px, 2vw, 26px); }
+.year-summary > div { background: var(--mint); }
+.year-summary > div:nth-child(2) { background: var(--lav); }
+.year-summary > div:last-child { background: var(--peach); }
+.year-summary strong { display: block; font-size: clamp(1.1rem, 2.6vw, 2.2rem); overflow-wrap: anywhere; }
+.year-summary span { display: block; font-weight: 700; margin-top: 6px; }
+.month-bars { display: flex; gap: 8px; padding: 0 6px 34px; margin-bottom: 22px; }
+.month-bars > div { position: relative; flex: 1; min-width: 0; height: 124px; display: flex; align-items: end; justify-content: center; }
+.month-bars i { width: min(100%, 44px); min-height: 4px; background: var(--lav); border: var(--bw) solid var(--ink); border-radius: 12px 12px 3px 3px; }
+.month-bars i.peak { background: var(--yellow); }
+.month-bars small { position: absolute; top: 100%; padding-top: 6px; font-weight: 700; }
+.year-ranks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.year-ranks ol { padding: 0; counter-reset: rank; }
+.year-ranks li { display: flex; gap: 12px; align-items: center; min-height: 62px; padding: 8px 0; border-top: 1px dashed var(--line); counter-increment: rank; }
+.year-ranks li::before { content: counter(rank); font: 400 .9rem var(--font-d); }
+.year-ranks li .meta { flex: 1; }
+.year-ranks img { width: 42px; height: 42px; border: var(--bw) solid var(--ink); border-radius: 10px; }
+
+@media (max-width: 650px) {
+  .year-ranks { grid-template-columns: minmax(0, 1fr); }
+  .year-summary { gap: 8px; }
+  .year-summary > div { padding: 12px 8px; border-radius: 14px; }
+  .year-summary span, .mix-heading span { font-size: .8rem; }
+  .month-bars { gap: 4px; }
+  .month-bars small { font-size: .68rem; transform: translateY(6px) rotate(-45deg); }
+  .continue-panel { grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 12px; }
+  .continue-panel .btn { grid-column: 1 / -1; }
+  .modal-box:has(.spotify-import) { padding: 18px; }
+  .set-row .seg button { padding-inline: 12px; }
+  .copy-row { flex-wrap: wrap; }
+  .copy-row input { flex-basis: 12ch; }
+}
+@media (max-width: 375px) {
+  .mix-open .collage { width: 46px; height: 46px; }
+  .set-row .seg button { padding-inline: 8px; }
+}

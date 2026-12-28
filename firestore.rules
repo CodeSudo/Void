@@ -1,21 +1,78 @@
-// Firestore rules for Void. Paste into Firebase console > Firestore Database > Rules (merge with yours if you have others).
-// - Everyone can read and write only their own data (likes, history, follows, stats, playlists).
-// - Shared playlists: any signed-in user holding the link can read one; only its owner can create, change or delete it.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function mine(uid) { return signedIn() && request.auth.uid == uid; }
+
     match /users/{uid} {
-      allow read, create, update: if request.auth != null && request.auth.uid == uid;
+      allow read, create, update: if mine(uid);
       match /playlists/{playlistId} {
-        allow read, write: if request.auth != null && request.auth.uid == uid;
+        allow read, write: if mine(uid);
+      }
+      match /sessions/current {
+        allow get, delete: if mine(uid);
+        allow create, update: if mine(uid)
+          && request.resource.data.writer is string
+          && request.resource.data.queue is list
+          && request.resource.data.queue.size() <= 60
+          && request.resource.data.qIndex is int
+          && request.resource.data.qIndex >= 0
+          && request.resource.data.qIndex < request.resource.data.queue.size()
+          && request.resource.data.updatedAt == request.time;
+      }
+      match /years/{year} {
+        allow read: if mine(uid);
+        allow create, update: if mine(uid) && year.matches('[0-9]{4}')
+          && request.resource.data.months is list && request.resource.data.months.size() == 12
+          && request.resource.data.plays is int && request.resource.data.seconds is int;
       }
     }
+
+    // Existing share links are read-only snapshots.
     match /shares/{id} {
-      allow get: if request.auth != null;
+      allow get: if signedIn();
       allow list: if false;
-      allow create: if request.auth != null && request.resource.data.ownerUid == request.auth.uid;
-      allow update: if request.auth != null && resource.data.ownerUid == request.auth.uid && request.resource.data.ownerUid == request.auth.uid;
-      allow delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+      allow create: if mine(request.resource.data.ownerUid);
+      allow update: if mine(resource.data.ownerUid) && mine(request.resource.data.ownerUid);
+      allow delete: if mine(resource.data.ownerUid);
+    }
+
+    // Each group has a random Firestore ID. Invite links work only while joinOpen is true.
+    match /groups/{groupId} {
+      function member() { return signedIn() && request.auth.uid in resource.data.members; }
+      function owner() { return mine(resource.data.ownerUid); }
+      function valid() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['ownerUid','name','songs','members','joinOpen'])
+          && data.name is string && data.name.size() > 0 && data.name.size() <= 120
+          && data.songs is list && data.songs.size() <= 200
+          && data.members is list && data.members.size() <= 30
+          && data.members.toSet().size() == data.members.size()
+          && data.ownerUid in data.members && data.joinOpen is bool;
+      }
+      function changingOnly(fields) {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+      }
+      function joining() {
+        return signedIn() && !member() && resource.data.joinOpen
+          && changingOnly(['members'])
+          && request.resource.data.members == resource.data.members.concat([request.auth.uid]);
+      }
+      function leaving() {
+        return member() && !owner() && changingOnly(['members'])
+          && request.resource.data.members == resource.data.members.removeAll([request.auth.uid]);
+      }
+      function manage() {
+        return owner() && changingOnly(['members','joinOpen','name'])
+          && resource.data.members.hasAll(request.resource.data.members);
+      }
+      allow list: if member();
+      allow get: if member() || (signedIn() && resource.data.joinOpen);
+      allow create: if signedIn() && valid() && mine(request.resource.data.ownerUid)
+        && request.resource.data.members == [request.auth.uid];
+      allow update: if valid() && (joining() || leaving() || manage()
+        || (member() && changingOnly(['songs'])));
+      allow delete: if owner();
     }
   }
 }
