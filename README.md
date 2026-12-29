@@ -14,7 +14,21 @@ npm run dev
 
 If you already have `.env.local`, keep it. Set the Firebase client values for your development project before starting the server. Use a test account for manual checks. The unit tests and production build can run without these settings.
 
-Vite embeds the `VITE_*` values used by the client in the bundle. Keep private credentials out of these settings. The optional SoundCloud and Qobuz integrations still reference provider credentials in the browser. Leave private values unset and use a server-side integration for those providers before enabling them with private credentials.
+## Configure the optional catalogs
+
+The player sends its Firebase ID token to the same-origin `/api/catalog` route. The Node handler verifies the token against `VITE_FIREBASE_PROJECT_ID` using Firebase Admin. It accepts a search query or a SoundCloud track ID. Only the provider modules call the upstream APIs. Search results contain display fields and available Qobuz preview links. SoundCloud playlist URLs are resolved at playback time and stay out of saved queues.
+
+| Where | Values |
+| --- | --- |
+| Browser and server | `VITE_FIREBASE_PROJECT_ID` for the same Firebase project as the sign-in UI |
+| Server only | `SOUNDCLOUD_CLIENT_ID` and `SOUNDCLOUD_CLIENT_SECRET` |
+| Server only | `QOBUZ_USER_ID` and `QOBUZ_TOKEN` |
+
+Use `.env.local` during development and configure the variables in the hosting project for each environment where the providers should be enabled. The local Vite server and the Vercel function share the same handler. A static-only host needs a separate Node deployment routed to `/api/catalog`. Missing keys disable only the affected provider.
+
+If private credentials were ever included in a frontend build, rotate them with the provider. Set the replacement values under the server-only names, remove their old `VITE_` entries and redeploy. Never commit the values. Old cached bundles may still contain the previous values.
+
+SoundCloud token refresh and the 90-request-per-minute account limit are local to a running server instance. Use a shared quota if the deployment needs a global limit. The unit tests mock provider responses and require no provider credentials.
 
 ## Where to change the app
 
@@ -26,6 +40,7 @@ Vite embeds the `VITE_*` values used by the client in the bundle. Keep private c
 | `src/library` | Library tabs, playlists, collaboration, sharing, imports, mixes and recaps |
 | `src/player` | Queue reducer, playback engine, native controls, lyrics, handoff and listening counters |
 | `src/account` | Sign-in UI, settings, plans and account subscriptions |
+| `api/catalog.ts` and `server` | Authenticated provider API, token refresh and local Vite middleware |
 | `src/platform` | Firebase initialization, browser installation and payment integrations |
 | `src/ui` and `src/styles` | Reusable controls, dialogs, appearance and CSS |
 
@@ -44,7 +59,7 @@ Start each change in the feature that owns it. Keep reusable data transformation
 npm run check
 ```
 
-This checks formatting, runs the Node tests with `tsx`, checks `src` and `vite.config.ts` with strict TypeScript and builds `dist/`. Use `npm run format` to apply formatting, `npm test` for the tests alone or `npm run typecheck` for compiler feedback. The test scripts are JavaScript and import the TypeScript implementation directly.
+This checks formatting, runs the Node tests with `tsx`, checks the frontend and server with strict TypeScript, builds `dist/` and checks the generated assets for provider credentials. Use `npm run format` to apply formatting, `npm test` for the tests alone or `npm run typecheck` for compiler feedback. The test scripts are JavaScript and import the TypeScript implementation directly.
 
 For Firestore integration checks, run the [emulator suite](VOID_FEATURES.md#local-checks). The migration preserves the existing document paths, rules and local storage keys.
 

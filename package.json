@@ -5,15 +5,17 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run typecheck && vite build --base ./",
+    "build": "npm run typecheck && vite build --base ./ && node scripts/check-client.mjs",
     "test": "node --import tsx --test test/*.test.js",
     "typecheck": "tsc --noEmit",
     "check": "npm run format:check && npm test && npm run build",
-    "format": "prettier --write \"src/**/*.{ts,tsx}\" vite.config.ts",
-    "format:check": "prettier --check \"src/**/*.{ts,tsx}\" vite.config.ts"
+    "format": "prettier --write \"{src,server,api}/**/*.{ts,tsx}\" vite.config.ts scripts/check-client.mjs test/providers.test.js",
+    "format:check": "prettier --check \"{src,server,api}/**/*.{ts,tsx}\" vite.config.ts scripts/check-client.mjs test/providers.test.js"
   },
   "dependencies": {
     "firebase": "^12.9.0",
+    "firebase-admin": "^14.7.0",
+    "hls.js": "^1.7.5",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-hot-toast": "^2.4.1",

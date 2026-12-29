@@ -6,6 +6,7 @@ import type { Stats } from '../domain/userdata';
 import { clearResume, saveResume, loadResume } from '../domain/userdata';
 import { getName } from '../domain/display';
 import { APIs } from '../catalog/api';
+import { attachStream } from './soundCloudStream';
 import { audioSource, playableTime, sameTrack, unavailable, preview } from '../domain/tracks';
 import { readSetting, writeSetting } from '../library/library';
 import { createEq, fadeVolume, cancelFade, EQ_PRESETS } from './audioFx';
@@ -57,6 +58,11 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
   const altAudioRef = useAudioElement();
 
   const playbackRequest = useRef(0);
+  const soundCloud = useRef<AbortController | null>(null);
+  const disconnectStream = () => {
+    soundCloud.current?.abort();
+    soundCloud.current = null;
+  };
 
   // Player State
   const [isPlaying, setIsPlaying] = useState(false);
@@ -135,6 +141,7 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
 
     if (!opts.afterAd && ads.defer({ list, idx, opts })) return;
     const request = ++playbackRequest.current;
+    disconnectStream();
     setPlayError(false);
     dispatch({ type: 'select', queue: list, index: idx });
     const s = list[idx];
@@ -164,25 +171,42 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
       ytPlayerRef.current.pauseVideo();
     }
 
-    let url = '';
-
     if (s.source === 'soundcloud') {
-      const toastId = toast.loading('Loading SoundCloud Stream...');
-      try {
-        url = await APIs.soundcloud.getStreamUrl(s.id);
-        toast.dismiss(toastId);
-        if (request !== playbackRequest.current) return;
-        if (!url) throw new Error('No stream found');
-      } catch (e) {
-        toast.dismiss(toastId);
-        if (request !== playbackRequest.current) return;
-        audioRef.current.pause();
+      audioRef.current.pause();
+      ensureElement(s);
+      const element = audioRef.current;
+      const controller = new AbortController();
+      soundCloud.current = controller;
+      const { signal } = controller;
+      const isCurrent = () => !signal.aborted && active.current && request === playbackRequest.current;
+      const failed = () => {
+        if (!isCurrent()) return;
+        disconnectStream();
+        element.pause();
         setPlayError(true);
         setIsPlaying(false);
+        setBuffering(false);
         toast.error('SoundCloud could not play this track.');
-        return;
+      };
+      setIsPlaying(false);
+      setBuffering(true);
+      const notice = toast.loading('Loading SoundCloud stream…');
+      try {
+        const url = await APIs.soundcloud.getStreamUrl(s.id, signal);
+        if (!isCurrent()) return;
+        await attachStream(element, url, signal, failed);
+        if (!isCurrent()) return;
+        element.volume = volumeRef.current;
+        if (resumeAt > 0) seekWhenReady(element, resumeAt);
+        playAudio(element, s);
+      } catch {
+        failed();
+      } finally {
+        toast.dismiss(notice);
       }
-    } else url = audioSource(s, quality)?.url || '';
+      return;
+    }
+    const url = audioSource(s, quality)?.url || '';
 
     if (url) {
       // crossfade: the playing element keeps fading out while the other one takes over
@@ -260,6 +284,7 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
     const next = queue.filter((_, i) => i !== idx);
     if (idx !== qIndex) return;
     ++playbackRequest.current;
+    disconnectStream();
     audioRef.current.pause();
     altAudioRef.current.pause();
     ytPlayerRef.current?.pauseVideo?.();
@@ -726,6 +751,7 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
       active.current = false;
       ++playbackRequest.current;
       persist();
+      disconnectStream();
       for (const element of [audioRef.current, altAudioRef.current, preloaderRef.current]) retire(element);
       eqRef.current.engine?.close();
       toast.remove();

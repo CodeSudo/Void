@@ -1,3 +1,5 @@
+import { auth } from '../platform/firebase';
+import { providerClient } from './providerClient';
 import { artistIdOf } from '../domain/userdata';
 import {
   isRecord,
@@ -17,22 +19,6 @@ interface AppleTrack {
   artworkUrl100?: string;
   previewUrl?: string;
   trackTimeMillis?: number;
-}
-interface SoundCloudTrack {
-  id: TrackId;
-  streamable: boolean;
-  title: string;
-  user?: { username: string };
-  artwork_url?: string;
-  duration: number;
-}
-interface QobuzTrack {
-  id: TrackId;
-  title: string;
-  performer?: { name: string };
-  album?: { image?: { large: string } };
-  previewUrl?: string;
-  duration?: number;
 }
 interface Video extends Credits {
   videoId: string;
@@ -102,95 +88,7 @@ export const APIs = {
       }));
     },
   },
-  soundcloud: {
-    name: 'SoundCloud',
-    token: null as string | null,
-    clientId: import.meta.env.VITE_SOUNDCLOUD_CLIENT_ID,
-    clientSecret: import.meta.env.VITE_SOUNDCLOUD_CLIENT_SECRET,
-
-    auth: async function (signal?: AbortSignal): Promise<string> {
-      if (this.token) return this.token;
-      if (!this.clientId || !this.clientSecret) throw new Error('SoundCloud unavailable');
-      const data = await fetchResults<{ access_token: string }>('https://api.soundcloud.com/oauth2/token', {
-        signal,
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          grant_type: 'client_credentials',
-          client_id: this.clientId,
-          client_secret: this.clientSecret,
-        }),
-      });
-      if (!data.access_token) throw new Error('SoundCloud unavailable');
-      this.token = data.access_token;
-      return this.token;
-    },
-
-    search: async function (query: string, signal?: AbortSignal): Promise<Track[]> {
-      const token = await this.auth(signal);
-      const data = await fetchResults<SoundCloudTrack[]>(
-        `https://api.soundcloud.com/tracks?q=${encodeURIComponent(query)}&limit=25`,
-        {
-          signal,
-          headers: { Authorization: `OAuth ${token}` },
-        },
-      );
-
-      return list(data)
-        .filter((item) => item.streamable)
-        .map((item) => ({
-          id: item.id,
-          name: item.title,
-          primaryArtists: item.user?.username || 'Unknown Artist',
-          image: [
-            {
-              url: item.artwork_url
-                ? item.artwork_url.replace('large', 't500x500')
-                : 'https://via.placeholder.com/150',
-            },
-          ],
-          duration: Math.floor(item.duration / 1000),
-          source: 'soundcloud',
-        }));
-    },
-
-    getStreamUrl: async function (id: TrackId) {
-      const token = await this.auth();
-      const res = await fetch(`https://api.soundcloud.com/tracks/${id}/stream`, {
-        headers: { Authorization: `OAuth ${token}` },
-      });
-      return res.url;
-    },
-  },
-  qobuz: {
-    name: 'Qobuz',
-    userId: import.meta.env.VITE_QOBUZ_USER_ID,
-    token: import.meta.env.VITE_QOBUZ_TOKEN,
-
-    search: async function (query: string, signal?: AbortSignal): Promise<Track[]> {
-      if (!this.token || !this.userId) throw new Error('Qobuz unavailable');
-      const data = await fetchResults<{ tracks?: { items: QobuzTrack[] } }>(
-        `https://www.qobuz.com/api.json/0.2/catalog/search?query=${encodeURIComponent(query)}&limit=25`,
-        {
-          signal,
-          headers: {
-            'X-User-Auth-Token': this.token,
-            'X-User-Id': this.userId,
-          },
-        },
-      );
-
-      return list(data.tracks?.items).map((item) => ({
-        id: String(item.id),
-        name: item.title,
-        primaryArtists: item.performer?.name || 'Unknown Artist',
-        image: [{ url: item.album?.image?.large || 'https://via.placeholder.com/150' }],
-        downloadUrl: item.previewUrl ? [{ url: item.previewUrl, quality: 'preview' }] : [],
-        duration: item.duration || 0,
-        source: 'qobuz',
-      }));
-    },
-  },
+  ...providerClient(() => auth.currentUser?.getIdToken()),
   youtube: {
     name: 'YouTube',
     apiBase: import.meta.env.VITE_YT_API_BASE || 'http://localhost:3000',

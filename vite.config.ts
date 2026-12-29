@@ -1,8 +1,19 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { catalogServer } from './server/dev';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), catalogServer()],
+  // Legacy provider variables must remain inaccessible even on an older deployment.
+  envPrefix: [
+    'VITE_FIREBASE_',
+    'VITE_APP_ID',
+    'VITE_SENDER_ID',
+    'VITE_MEASURE_ID',
+    'VITE_HOME_API',
+    'VITE_YT_API_BASE',
+    'VITE_PAY_API',
+  ],
   // Keep the database SDK cacheable across changes to the signed-in player.
   build: {
     rollupOptions: {
