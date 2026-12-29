@@ -23,9 +23,5 @@ declare global {
     readonly VITE_HOME_API?: string;
     readonly VITE_YT_API_BASE?: string;
     readonly VITE_PAY_API?: string;
-    readonly VITE_SOUNDCLOUD_CLIENT_ID?: string;
-    readonly VITE_SOUNDCLOUD_CLIENT_SECRET?: string;
-    readonly VITE_QOBUZ_USER_ID?: string;
-    readonly VITE_QOBUZ_TOKEN?: string;
   }
 }
