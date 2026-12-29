@@ -61,6 +61,8 @@ npm run check
 
 This checks formatting, runs the Node tests with `tsx`, checks the frontend and server with strict TypeScript, builds `dist/` and checks the generated assets for provider credentials. Use `npm run format` to apply formatting, `npm test` for the tests alone or `npm run typecheck` for compiler feedback. The test scripts are JavaScript and import the TypeScript implementation directly.
 
+Every pull request and push to `main` runs the checks above with dummy provider values. A second GitHub Actions job runs the Firestore emulator using a demo project. Neither job needs deployment credentials.
+
 For Firestore integration checks, run the [emulator suite](VOID_FEATURES.md#local-checks). The migration preserves the existing document paths, rules and local storage keys.
 
 Before a release, check playback on desktop and mobile with a supported test source. Test native play and pause, switching tracks with a request in flight, a saved queue containing duplicates, and handoff between two devices. Check whether the host provides the manifest, service worker and icons referenced by the client. This repository does not bundle those assets.

@@ -36,7 +36,7 @@ Run from the repository root. The [frontend checks](README.md#check-a-change) ru
 ```sh
 npm ci
 npm run check
-npm --prefix integration install
+npm --prefix integration ci
 npm --prefix integration test
 ```
 
