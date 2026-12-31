@@ -30,7 +30,7 @@ export default function useAccountLibrary(user: Pick<User, 'uid' | 'email'>) {
 
   function addToHistory(song: Track) {
     const state = historyState.current;
-    const track = trimSong(song);
+    const track = { ...trimSong(song), playedAt: Date.now() };
     state.songs = mergeHistory([track], state.songs);
     setHistory((prev) => mergeHistory([track], prev));
     // Do not overwrite the remote list with a partial device cache during startup.

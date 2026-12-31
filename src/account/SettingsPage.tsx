@@ -1,3 +1,4 @@
+import type { Personal } from '../library/usePersonal';
 import { Ic } from '../ui/icons';
 import Sound from '../player/Sound';
 import { QUALITIES } from '../player/usePlayer';
@@ -9,6 +10,9 @@ import type { CollectionActions } from '../library/useCollectionActions';
 import { SPEEDS, SLEEP } from '../player/controls';
 
 interface Props {
+  privateMode: boolean;
+  togglePrivate(): void;
+  personal: Personal;
   user: AppProps['user'];
   install: AppProps['install'];
   theme: AppProps['theme'];
@@ -17,7 +21,18 @@ interface Props {
   player: Player;
   setConfirmOut: (open: boolean) => void;
 }
-export function SettingsPage({ user, install, theme, account, collection, player, setConfirmOut }: Props) {
+export function SettingsPage({
+  user,
+  install,
+  theme,
+  account,
+  collection,
+  player,
+  setConfirmOut,
+  privateMode,
+  togglePrivate,
+  personal,
+}: Props) {
   const { likedSongs, history } = account;
   const { userPlaylists } = collection;
   const {
@@ -63,6 +78,38 @@ export function SettingsPage({ user, install, theme, account, collection, player
         </section>
         <Appearance theme={theme} />
         <section>
+          <h2>Listening</h2>
+          <div className="set-row">
+            <span>Private session</span>
+            <button
+              className={'switch' + (privateMode ? ' on' : '')}
+              role="switch"
+              aria-label="Private session"
+              aria-checked={privateMode}
+              onClick={togglePrivate}
+            >
+              <i />
+            </button>
+          </div>
+          <p className="hint">
+            Start with an empty queue. Void skips history, search history, stats and device sync. Explicit saves
+            still count. End the session to restore your previous queue.
+          </p>
+          <div className="set-row">
+            <span>Autoplay similar songs</span>
+            <button
+              className={'switch' + (personal.autoplay ? ' on' : '')}
+              role="switch"
+              aria-label="Autoplay similar songs"
+              aria-checked={personal.autoplay}
+              onClick={personal.toggleAuto}
+            >
+              <i />
+            </button>
+          </div>
+          <p className="hint">Continue after the last track with picks from your library and trending songs.</p>
+        </section>
+        <section>
           <h2>Devices</h2>
           <div className="set-row">
             <span>Sync playback and queue</span>
@@ -71,6 +118,7 @@ export function SettingsPage({ user, install, theme, account, collection, player
               role="switch"
               aria-checked={handoff.enabled}
               aria-label="Sync playback and queue"
+              disabled={privateMode}
               onClick={handoff.toggle}
             >
               <i />

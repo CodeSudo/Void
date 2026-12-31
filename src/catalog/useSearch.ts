@@ -6,7 +6,7 @@ import { readList, writeSetting, recentKey, rememberSearch } from '../library/li
 import type { Provider } from '../domain/music';
 
 type Results = SearchResults & { state?: 'loading' | 'ready' | 'error' | 'disabled' };
-export function useSearch(uid: string, onSearch: () => void) {
+export function useSearch(uid: string, onSearch: () => void, privateMode = false) {
   const [source, setSource] = useState<Provider>('saavn');
 
   // Data
@@ -31,14 +31,16 @@ export function useSearch(uid: string, onSearch: () => void) {
 
   const [searched, setSearched] = useState('');
   const [recent, setRecent] = useState(() =>
-    readList(recentKey(uid), (term): term is string => typeof term === 'string' && !!term.trim()).slice(0, 8),
+    privateMode
+      ? []
+      : readList(recentKey(uid), (term): term is string => typeof term === 'string' && !!term.trim()).slice(0, 8),
   );
 
   const searchRef = useRef<HTMLInputElement>(null);
 
   const saveRecent = (term: string) => setRecent((prev) => rememberSearch(prev, term));
   useEffect(() => {
-    writeSetting(recentKey(uid), recent.length ? JSON.stringify(recent) : null);
+    if (!privateMode) writeSetting(recentKey(uid), recent.length ? JSON.stringify(recent) : null);
   }, [recent, uid]);
 
   const changeSearch = (value: string) => {
@@ -64,7 +66,7 @@ export function useSearch(uid: string, onSearch: () => void) {
     }
 
     setSearched(term);
-    saveRecent(term);
+    if (!privateMode) saveRecent(term);
     const controller = new AbortController();
     searchRequest.current = controller;
     setResults({ state: 'loading' });

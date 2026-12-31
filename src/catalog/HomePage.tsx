@@ -1,3 +1,6 @@
+import { useMemo } from 'react';
+import type { Personal } from '../library/usePersonal';
+import { SongButton } from '../actions/SongButton';
 import { type CatalogItem } from '../domain/music';
 import type { Shelf } from './api';
 import toast from 'react-hot-toast';
@@ -27,6 +30,7 @@ const TYPE_LABEL: Record<string, string> = {
 };
 
 interface Props {
+  personal: Personal;
   user: AppProps['user'];
   feed: HomeFeed;
   account: Account;
@@ -34,20 +38,37 @@ interface Props {
   selection: Selection;
   row: TrackRow;
 }
-export function HomePage({ user, feed, account, player, selection, row }: Props) {
+export function HomePage({ personal, user, feed, account, player, selection, row }: Props) {
   const { likedSongs, history, followed, userPlaylists: personalLists } = account;
   const {
-    homeData,
+    homeData: data,
     showLanguages,
     setShowLanguages,
     langs,
     toggleLang,
     launchBusy,
     launchErr,
-    launch,
+    launch: live,
     loading,
     fetchHome,
   } = feed;
+  const { visible } = personal;
+  const { homeData, launch, liked, recents, playlists } = useMemo(() => {
+    const homeData = { ...data, trending: data.trending.filter(visible) };
+    const launch = live
+      .map((section) => ({
+        ...section,
+        items: section.items.filter((item) => item.type !== 'song' || visible(item)),
+      }))
+      .filter((s) => s.items.length);
+    return {
+      homeData,
+      launch,
+      liked: likedSongs.filter(visible),
+      recents: history.filter(visible),
+      playlists: personalLists.map((list) => ({ ...list, songs: list.songs.filter(visible) })),
+    };
+  }, [data, live, likedSongs, history, personalLists, visible]);
   const { handleCardClick, openLocal } = selection;
   const { playSong, addToQueue, handoff } = player;
   const { shelf } = createCards(handleCardClick);
@@ -78,12 +99,14 @@ export function HomePage({ user, feed, account, player, selection, row }: Props)
 
   const launchCard = (it: CatalogItem, i: number, badge: ReturnType<typeof badgeFor> | false) => (
     <article
+      data-song={it.type === 'song' ? true : undefined}
       key={`${it.id}-${i}`}
       className={`card${it.type === 'artist' ? ' artist' : ''}`}
       tabIndex={0}
       onClick={() => openLaunchItem(it)}
-      onKeyDown={(e) => e.key === 'Enter' && openLaunchItem(it)}
+      onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && openLaunchItem(it)}
     >
+      {it.type === 'song' && <SongButton song={it} resolve />}
       {badge && <span className={`sticker ${badge.cls}`}>{badge.text}</span>}
       <div className={`cover${it.type === 'artist' ? ' round' : ''}`}>
         <img src={getImg(it.image)} alt="" loading="lazy" />
@@ -165,7 +188,7 @@ export function HomePage({ user, feed, account, player, selection, row }: Props)
         </div>
       )}
       {feat ? (
-        <section className="feat">
+        <section className="feat" data-song>
           <div className="feature-copy">
             <span className="kicker">
               <Ic.disc s={18} />
@@ -187,6 +210,7 @@ export function HomePage({ user, feed, account, player, selection, row }: Props)
                 ? 'Open ' + launchHero.type
                 : 'Play now'}
             </button>
+            {(!launchHero || feat.type === 'song') && <SongButton song={feat} resolve={!!launchHero} />}
             {!launchHero && (
               <button className="btn" onClick={() => addToQueue(feat)}>
                 <Ic.queue s={18} />
@@ -201,9 +225,9 @@ export function HomePage({ user, feed, account, player, selection, row }: Props)
 
       <DailyMixes
         uid={user.uid}
-        liked={likedSongs}
-        history={history}
-        playlists={personalLists}
+        liked={liked}
+        history={recents}
+        playlists={playlists}
         trending={homeData.trending}
         followed={followed}
         play={playSong}
@@ -215,21 +239,19 @@ export function HomePage({ user, feed, account, player, selection, row }: Props)
           <h2>Jump back in</h2>
           <div className="quick">
             {history.slice(0, 6).map((s, i) => (
-              <button
-                key={`${s.source || 'saavn'}-${s.id}`}
-                className="tile"
-                onClick={() => playSong(history, i)}
-                aria-label={`Play ${getName(s)}`}
-              >
-                <img src={getImg(s.image)} alt="" />
-                <span className="t">
-                  <b>{getName(s)}</b>
-                  <small>{subtitle(s)}</small>
-                </span>
-                <span className="pbtn" aria-hidden="true">
-                  <Ic.play s={14} />
-                </span>
-              </button>
+              <div className="recent-tile" data-song key={`${s.source || 'saavn'}-${s.id}`}>
+                <button className="tile" onClick={() => playSong(history, i)} aria-label={`Play ${getName(s)}`}>
+                  <img src={getImg(s.image)} alt="" />
+                  <span className="t">
+                    <b>{getName(s)}</b>
+                    <small>{subtitle(s)}</small>
+                  </span>
+                  <span className="pbtn" aria-hidden="true">
+                    <Ic.play s={14} />
+                  </span>
+                </button>
+                <SongButton song={s} />
+              </div>
             ))}
           </div>
         </section>

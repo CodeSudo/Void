@@ -13,7 +13,7 @@ export function useShortcuts(player: Player, focusSearch: () => void) {
       event.metaKey ||
       event.ctrlKey ||
       event.altKey ||
-      document.querySelector('.modal')
+      document.querySelector('.modal, .song-layer')
     )
       return;
     if (event.key === '/') {

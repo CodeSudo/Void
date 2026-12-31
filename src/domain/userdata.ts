@@ -1,3 +1,4 @@
+import { songMetadata } from './metadata';
 import type { FieldValue } from 'firebase/firestore';
 import { isRecord, isTrack, type Artwork, type PlaybackSnapshot, type Track } from './music';
 import { credit, playableTime } from './tracks';
@@ -43,6 +44,7 @@ export function trimSong(s: Track) {
   return {
     id: String(s.id),
     name: s.name || s.title || '',
+    ...songMetadata(s),
     primaryArtists: credit(s),
     artistId: artistIdOf(s),
     image: Array.isArray(s.image) ? s.image.slice(-2) : s.image || '',

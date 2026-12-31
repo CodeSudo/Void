@@ -1,3 +1,4 @@
+import { songMetadata } from '../domain/metadata';
 import { auth } from '../platform/firebase';
 import { providerClient } from './providerClient';
 import { artistIdOf } from '../domain/userdata';
@@ -16,6 +17,9 @@ interface AppleTrack {
   trackId: TrackId;
   trackName: string;
   artistName: string;
+  artistId?: TrackId;
+  collectionId?: TrackId;
+  collectionName?: string;
   artworkUrl100?: string;
   previewUrl?: string;
   trackTimeMillis?: number;
@@ -62,6 +66,7 @@ export const APIs = {
         id: item.id,
         name: item.name,
         primaryArtists: credit(item),
+        ...songMetadata(item),
         artistId: artistIdOf(item),
         image: item.image,
         downloadUrl: item.downloadUrl,
@@ -81,6 +86,8 @@ export const APIs = {
         id: String(item.trackId),
         name: item.trackName,
         primaryArtists: item.artistName,
+        artistId: item.artistId,
+        album: { id: item.collectionId, name: item.collectionName },
         image: [{ url: item.artworkUrl100 ? item.artworkUrl100.replace('100x100bb', '500x500bb') : '' }],
         downloadUrl: item.previewUrl ? [{ url: item.previewUrl, quality: 'preview' }] : [],
         duration: Math.floor((item.trackTimeMillis || 0) / 1000),
@@ -224,6 +231,7 @@ export async function resolveSong(it: CatalogItem): Promise<Track | null> {
       return {
         id: String(d.id),
         name: d.name,
+        ...songMetadata(d),
         primaryArtists: credit(d),
         artistId: String(d.primaryArtistsId || d.artists?.primary?.[0]?.id || '')
           .split(',')[0]

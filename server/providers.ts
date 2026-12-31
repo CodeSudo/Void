@@ -71,6 +71,7 @@ function qobuzTrack(raw: unknown): Track | null {
     id,
     name,
     source: 'qobuz',
+    ...(isRecord(raw.album) && typeof raw.album.title === 'string' ? { album: raw.album.title } : {}),
     primaryArtists: (isRecord(raw.performer) && label(raw.performer.name)) || 'Unknown Artist',
     image: image ? [{ url: image }] : [],
     duration: duration(raw.duration),

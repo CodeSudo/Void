@@ -27,8 +27,8 @@ export function PlaylistDialogs({ user, collection, shares, selection }: Props) 
     savingPlaylist,
     deleteTarget,
     setDeleteTarget,
-    songToAdd,
-    setSongToAdd,
+    songsToAdd,
+    setSongsToAdd,
     newPlaylistName,
     setNewPlaylistName,
     openNewPlaylist,
@@ -141,15 +141,19 @@ export function PlaylistDialogs({ user, collection, shares, selection }: Props) 
           </div>
         </Modal>
       )}
-      {songToAdd && (
-        <Modal titleId="modal-add-h" onClose={() => setSongToAdd(null)}>
-          <h2 id="modal-add-h">Add to playlist</h2>
+      {songsToAdd && (
+        <Modal titleId="modal-add-h" onClose={() => setSongsToAdd(null)}>
+          <h2 id="modal-add-h">
+            Add to playlist{songsToAdd.length > 1 ? ' · ' + songsToAdd.length + ' songs' : ''}
+          </h2>
           {userPlaylists.length ? (
             <div className="pick">
               {userPlaylists.map((pl) => (
                 <button
                   key={pl.id}
-                  disabled={savingPlaylist || pl.songs?.some((song) => sameTrack(song, songToAdd))}
+                  disabled={
+                    savingPlaylist || songsToAdd.every((item) => pl.songs?.some((song) => sameTrack(song, item)))
+                  }
                   onClick={() => addToPlaylist(pl.id)}
                 >
                   <span className="pick-ic">
@@ -157,7 +161,9 @@ export function PlaylistDialogs({ user, collection, shares, selection }: Props) 
                   </span>
                   {pl.name}
                   {isGroup(pl) && <small>Collaborative</small>}
-                  {pl.songs?.some((song) => sameTrack(song, songToAdd)) && <small>Already added</small>}
+                  {songsToAdd.every((item) => pl.songs?.some((song) => sameTrack(song, item))) && (
+                    <small>Already added</small>
+                  )}
                 </button>
               ))}
             </div>
@@ -165,15 +171,15 @@ export function PlaylistDialogs({ user, collection, shares, selection }: Props) 
             <p className="empty">You don’t have any playlists yet.</p>
           )}
           <div className="acts">
-            <button className="btn" onClick={() => setSongToAdd(null)}>
+            <button className="btn" onClick={() => setSongsToAdd(null)}>
               Cancel
             </button>
             <button
               className="btn pri"
               disabled={savingPlaylist}
               onClick={() => {
-                setSongToAdd(null);
-                openNewPlaylist([songToAdd]);
+                setSongsToAdd(null);
+                openNewPlaylist(songsToAdd);
               }}
             >
               <Ic.plus s={18} />

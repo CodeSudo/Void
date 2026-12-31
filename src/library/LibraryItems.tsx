@@ -1,3 +1,5 @@
+import type { Personal } from './usePersonal';
+import { trackKey } from '../domain/tracks';
 import type { Track, CatalogItem, Artwork } from '../domain/music';
 import { useMemo, useRef } from 'react';
 import { Ic } from '../ui/icons';
@@ -23,7 +25,9 @@ export default function LibraryItems({
   create,
   play,
   shuffle,
+  personal,
 }: {
+  personal: Personal;
   tab: keyof typeof labels;
   items: CatalogItem[];
   query: string;
@@ -105,18 +109,28 @@ export default function LibraryItems({
             </button>
           )}
           {matches.map((pl) => (
-            <button key={pl.id} className="card" onClick={() => open(pl, 'playlist_custom')}>
-              <span className="cover collage">
-                {(pl.songs || []).slice(0, 4).map((s, i) => (
-                  <img key={i} src={image(s.image)} alt="" />
-                ))}
-              </span>
-              <b>{pl.name}</b>
-              <small>
-                {'groupId' in pl && 'Collaborative · '}
-                {pl.songs?.length || 0} {pl.songs?.length === 1 ? 'song' : 'songs'}
-              </small>
-            </button>
+            <div className="playlist-card" key={pl.id}>
+              <button className="card" onClick={() => open(pl, 'playlist_custom')}>
+                <span className="cover collage">
+                  {(pl.songs || []).slice(0, 4).map((s, i) => (
+                    <img key={i} src={image(s.image)} alt="" />
+                  ))}
+                </span>
+                <b>{pl.name}</b>
+                <small>
+                  {'groupId' in pl && 'Collaborative · '}
+                  {pl.songs?.length || 0} {pl.songs?.length === 1 ? 'song' : 'songs'}
+                </small>
+              </button>
+              <button
+                className="pin-list"
+                aria-label={(personal.pinnedLists.includes(String(pl.id)) ? 'Unpin ' : 'Pin ') + pl.name}
+                aria-pressed={personal.pinnedLists.includes(String(pl.id))}
+                onClick={() => personal.toggleList(String(pl.id))}
+              >
+                <Ic.pin s={16} />
+              </button>
+            </div>
           ))}
         </div>
       ) : tab === 'artists' ? (
@@ -136,7 +150,25 @@ export default function LibraryItems({
           <p className="empty">Open an artist and tap Follow to save them here.</p>
         )
       ) : matches.length ? (
-        <div className="rows one">{matches.map((song, i) => row(song, i, matches))}</div>
+        <div className="rows one">
+          {matches.map((song, i) =>
+            tab !== 'recent' ? (
+              row(song, i, matches)
+            ) : (
+              <div className="recent-entry" key={trackKey(song)}>
+                <small>
+                  {song.playedAt && Number.isFinite(song.playedAt)
+                    ? new Date(song.playedAt).toLocaleString(undefined, {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      })
+                    : 'Earlier'}
+                </small>
+                {row(song, i, matches)}
+              </div>
+            ),
+          )}
+        </div>
       ) : (
         <p className="empty">
           {tab === 'recent' ? 'Your last 15 songs will appear here.' : 'Tap the heart on a song to save it here.'}

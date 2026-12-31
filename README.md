@@ -35,6 +35,7 @@ SoundCloud token refresh and the 90-request-per-minute account limit are local t
 | Directory | Responsibility |
 | --- | --- |
 | `src/app` | `Session.tsx` handles authentication and mounts a fresh app per user. `App.tsx` connects the screens, navigation and player. |
+| `src/actions` | Song menus, details, sharing, selection, reporting and quality controls |
 | `src/domain` | Shared music types, track identity, credits, durations, display helpers and saved account data |
 | `src/catalog` | Provider adapters, search, home feed, artist, mood and detail screens |
 | `src/library` | Library tabs, playlists, collaboration, sharing, imports, mixes and recaps |
@@ -63,6 +64,6 @@ This checks formatting, runs the Node tests with `tsx`, checks the frontend and 
 
 Every pull request and push to `main` runs the checks above with dummy provider values. A second GitHub Actions job runs the Firestore emulator using a demo project. Neither job needs deployment credentials.
 
-For Firestore integration checks, run the [emulator suite](VOID_FEATURES.md#local-checks). The migration preserves the existing document paths, rules and local storage keys.
+For Firestore integration checks, run the [emulator suite](VOID_FEATURES.md#local-checks). The [release checklist](VOID_FEATURES.md#release-checklist) covers the new Firestore permissions for rooms and issue reports.
 
 Before a release, check playback on desktop and mobile with a supported test source. Test native play and pause, switching tracks with a request in flight, a saved queue containing duplicates, and handoff between two devices. Check whether the host provides the manifest, service worker and icons referenced by the client. This repository does not bundle those assets.

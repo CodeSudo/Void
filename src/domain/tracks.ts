@@ -49,11 +49,4 @@ export function reorder<T>(queue: T[], index: number, from: number, to: number) 
   return { queue: next, index };
 }
 
-// The same selection applies to a new track, preloading and an in-place quality change.
-export function audioSource(song: Track, preference: string) {
-  const options = Array.isArray(song?.downloadUrl) ? song.downloadUrl.filter((item) => item?.url) : [];
-  const atQuality = (quality: string) => options.find((item) => item.quality === quality);
-  const selected =
-    preference === 'Premium' ? atQuality('lossless') || atQuality('320kbps') : atQuality(preference);
-  return selected || options.at(-1);
-}
+export { audioSource } from './quality';

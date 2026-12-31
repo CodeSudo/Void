@@ -1,3 +1,4 @@
+import { SongButton, SelectSong } from '../actions/SongButton';
 import { type Track } from '../domain/music';
 import { Ic } from '../ui/icons';
 import { getName, getDesc, getImg, formatTime } from '../domain/display';
@@ -8,7 +9,7 @@ import { sourceName, trackNote } from '../catalog/labels';
 
 export function createTrackRow(player: Player, collection: CollectionActions) {
   const { currentSong, isPlaying, playSong, playNext, togglePlay } = player;
-  const { isLiked, toggleLike, setSongToAdd, savingPlaylist } = collection;
+  const { isLiked, toggleLike, setSongsToAdd, savingPlaylist } = collection;
   const row = (s: Track, i: number, list: Track[], o: { remove?: (song: Track, index: number) => void } = {}) => {
     const on = sameTrack(currentSong, s);
     const blocked = unavailable(s);
@@ -17,7 +18,8 @@ export function createTrackRow(player: Player, collection: CollectionActions) {
     const note = trackNote(s);
     const liked = isLiked(s);
     return (
-      <div key={`${s.id}-${i}`} className={`row${on ? ' on' : ''}`}>
+      <div data-song key={`${s.id}-${i}`} className={`row${on ? ' on' : ''}`}>
+        <SelectSong song={s} />
         <button
           className="row-main"
           disabled={blocked}
@@ -56,17 +58,23 @@ export function createTrackRow(player: Player, collection: CollectionActions) {
           >
             <Ic.heart s={18} fill={liked} />
           </button>
-          <button aria-label="Add to playlist" onClick={() => setSongToAdd(s)}>
+          <button className="row-secondary" aria-label="Add to playlist" onClick={() => setSongsToAdd([s])}>
             <Ic.plus s={18} />
           </button>
-          <button aria-label="Play next" disabled={blocked} onClick={() => playNext(s)}>
+          <button className="row-secondary" aria-label="Play next" disabled={blocked} onClick={() => playNext(s)}>
             <Ic.queue s={18} />
           </button>
           {o.remove && (
-            <button aria-label="Remove from playlist" disabled={savingPlaylist} onClick={() => o.remove?.(s, i)}>
+            <button
+              className="row-secondary"
+              aria-label="Remove from playlist"
+              disabled={savingPlaylist}
+              onClick={() => o.remove?.(s, i)}
+            >
               <Ic.trash s={17} />
             </button>
           )}
+          <SongButton song={s} remove={o.remove ? () => o.remove?.(s, i) : undefined} />
         </div>
         {!note && <span className="dur">{seconds ? formatTime(seconds) : '—'}</span>}
       </div>

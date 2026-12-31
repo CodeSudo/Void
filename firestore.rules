@@ -28,6 +28,37 @@ service cloud.firestore {
       }
     }
 
+    function songIdentity(d) {
+      return d.source in ['saavn','itunes','soundcloud','qobuz','youtube']
+        && d.id is string && d.id.matches('[a-zA-Z0-9_.:-]{1,128}')
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 180;
+    }
+
+    // Signed-in invite holders can follow a live host. No queue, URL or listener list is shared.
+    match /listeningRooms/{roomId} {
+      function validRoom(d) {
+        return roomId.matches('[a-zA-Z0-9_-]{16,64}')
+          && d.keys().hasOnly(['ownerUid','source','id','name','playing','position','speed','updatedAt'])
+          && mine(d.ownerUid) && songIdentity(d)
+          && d.playing is bool && d.position is number && d.position >= 0 && d.position <= 86400
+          && d.speed in [0.75,1,1.25,1.5,2] && d.updatedAt == request.time;
+      }
+      allow get: if signedIn() && (resource == null || mine(resource.data.ownerUid)
+        || request.time < resource.data.updatedAt + duration.value(2, 'm'));
+      allow create: if validRoom(request.resource.data);
+      allow update: if mine(resource.data.ownerUid) && validRoom(request.resource.data);
+      allow delete: if mine(resource.data.ownerUid);
+    }
+
+    // Reports are write-only for the client. Use the authenticated project's admin console for review.
+    match /songReports/{id} {
+      allow create: if mine(request.resource.data.uid) && songIdentity(request.resource.data)
+        && request.resource.data.keys().hasOnly(['uid','source','id','name','reason','note','createdAt'])
+        && request.resource.data.reason in ['Playback problem','Wrong song','Incorrect details','Lyrics issue','Other']
+        && request.resource.data.note is string && request.resource.data.note.size() <= 500
+        && request.resource.data.createdAt == request.time;
+    }
+
     // Existing share links are read-only snapshots.
     match /shares/{id} {
       allow get: if signedIn();
