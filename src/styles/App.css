@@ -238,8 +238,8 @@ img { display: block; }
 .grip { flex: none; width: 16px; height: 34px; cursor: grab; }
 .grip::before { content: ''; display: block; margin: 8px auto; width: 12px; height: 18px; background: radial-gradient(circle, var(--mute) 1.5px, transparent 1.7px) center / 6px 6px; }
 .grip:active { cursor: grabbing; }
-.preview-tag { justify-self: start; margin-top: 3px; padding: 1px 8px; background: var(--mint); border-radius: 99px; font-size: .72rem; font-weight: 800; }
-.row-main:disabled .preview-tag { background: var(--peach); }
+.unavailable-tag { justify-self: start; margin-top: 3px; padding: 1px 8px; background: var(--mint); border-radius: 99px; font-size: .72rem; font-weight: 800; }
+.row-main:disabled .unavailable-tag { background: var(--peach); }
 .ctl button:disabled { opacity: .45; cursor: default; }
 .source-tag { display: inline-block; margin-top: 8px; border-radius: 99px; padding: 4px 12px; font-weight: 800; font-size: .8rem; color: var(--ink); background: var(--mint); }
 .row-acts button { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; }

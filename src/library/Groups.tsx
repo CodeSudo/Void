@@ -31,8 +31,6 @@ function cleanSong(input: Track): Track {
     ...song,
     primaryArtists: name,
     duration: positiveSeconds(song.duration),
-    previewDuration: positiveSeconds(song.previewDuration),
-    source: ['saavn', 'youtube', 'itunes', 'qobuz', 'soundcloud'].includes(song.source) ? song.source : 'saavn',
     image: Array.isArray(song.image)
       ? song.image.filter((i) => secureUrl(i?.url))
       : secureUrl(song.image)

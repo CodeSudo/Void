@@ -21,10 +21,10 @@ test('daily mixes stay stable for a user and date, then rotate', () => {
   assert.ok(original.every(m => m.songs.length <= 24));
 });
 
-test('mixes prefer familiar artists for discovery, deduplicate and omit unavailable previews', () => {
+test('mixes prefer familiar artists for discovery, deduplicate and omit unavailable songs', () => {
   const options = { ...input, liked: [song(1), song(1), song(2)], followed: [{ name: 'Artist 9' }],
     playlists: [{ songs: [song(2), song(6)] }],
-    trending: [...sample(10), song(11, { source: 'itunes', downloadUrl: [] })] };
+    trending: [...sample(10), song(11, { source: 'retired', downloadUrl: [] })] };
   const [daily, revisit, fresh] = dailyMixes(options);
   assert.equal(fresh.songs[0].id, '9');
   assert.deepEqual(revisit.songs.map(s => s.id).sort(), ['2', '6']);
@@ -57,9 +57,9 @@ test('a handoff preserves the playing occurrence in a bounded window, including 
   assert.equal(sessionData({ queue: [], qIndex: 0 }, 'id'), null);
 });
 
-test('handoff skips malformed data and restarts completed previews', () => {
-  const preview = song(1, { source: 'itunes', previewDuration: 30 });
-  const data = { queue: [preview], qIndex: 0, writer: 'other', repeatMode: 'bogus', position: 29 };
+test('handoff skips malformed data and restarts completed songs', () => {
+  const shortTrack = song(1, { source: 'youtube', duration: 30 });
+  const data = { queue: [shortTrack], qIndex: 0, writer: 'other', repeatMode: 'bogus', position: 29 };
   assert.equal(readSession(data, 'us').position, 0);
   assert.equal(readSession(data, 'us').repeatMode, 'none');
   assert.equal(readSession({ ...data, position: -50 }, 'us').position, 0);
@@ -78,7 +78,7 @@ test('pausing, saving and resuming credit seconds only once after the threshold'
   assert.deepEqual(count(8, true), { song: track, seconds: 8, countPlay: false, date });
   assert.equal(count(0, true), null);
   assert.equal(countListen(state, song(4, { source: 'youtube' }), 29, date), null);
-  const short = song(3, { source: 'itunes', previewDuration: 30 });
+  const short = song(3, { source: 'youtube', duration: 30 });
   assert.equal(countListen(state, short, 14, date), null);
   assert.equal(countListen(state, short, 1, date).countPlay, true);
 });
@@ -132,7 +132,7 @@ test('CSV accepts quoted fields, escaped quotes, line breaks and BOM, and preser
 test('only an exact normalized title and artist are selected automatically', () => {
   const request = { title: 'Déjà vu', artist: 'Artist 2' };
   const result = [song(1, { name: 'Deja Vu' }), song(2, { name: 'Deja Vu Live' }),
-    song(2, { name: 'Deja Vu', source: 'itunes', downloadUrl: [] }),
+    song(2, { name: 'Deja Vu', source: 'retired', downloadUrl: [] }),
     song(2, { name: 'Deja Vu', source: 'saavn', downloadUrl: [] })];
   assert.equal(bestMatch(request, result), -1);
   assert.equal(bestMatch(request, [...result, song(2, { name: 'Deja Vu!' })]), 4);

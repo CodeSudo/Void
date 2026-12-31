@@ -14,26 +14,24 @@ test('uses artist credits from multiple providers without turning years into art
 
 test('identical provider IDs are not interchangeable', () => {
   assert.ok(sameTrack({ id: 3 }, { id: '3', source: 'saavn' }));
-  assert.ok(!sameTrack({ id: 3 }, { id: 3, source: 'itunes' }));
+  assert.ok(!sameTrack({ id: 3 }, { id: 3, source: 'youtube' }));
 });
 
-const clip = { id: 'sample', source: 'itunes', downloadUrl: [{ url: 'fixture' }], duration: 3600 };
-test('previews never advertise the full recording as the playable duration', () => {
-  assert.equal(playableTime(clip), 0);
-  assert.equal(playableTime({ ...clip, previewDuration: 30 }), 30);
-  assert.equal(playableTime({ ...clip, source: 'qobuz' }), 0);
-  assert.equal(playableTime({ duration: '121' }), 121);
-  assert.ok(unavailable({ ...clip, downloadUrl: [] }));
-  assert.ok(unavailable({ ...clip, downloadUrl: [{ url: '' }] }));
+const shortTrack={id:'sample',name:'Short',source:'saavn',downloadUrl:[{url:'fixture'}],duration:29.7};
+test('only supported sources play, and songs without direct URLs require a video ID',()=>{
+  assert.equal(playableTime({duration:'121'}),121);
+  assert.equal(playableTime({duration:-1}),0);
+  assert.ok(unavailable({...shortTrack,downloadUrl:[]}));
+  assert.ok(unavailable({...shortTrack,downloadUrl:[{url:''}]}));
+  assert.ok(unavailable({...shortTrack,source:'retired'}));
+  assert.equal(unavailable({...shortTrack,source:'youtube',downloadUrl:[]}),false);
 });
-
-test('restoring a queue respects the preview end and clearing removes the saved session', () => {
+test('restoring a queue respects the track end and clearing removes the saved session',()=>{
   const saved = new Map();
   const store = { getItem: k => saved.get(k), setItem: (k, v) => saved.set(k, v), removeItem: k => saved.delete(k) };
-  const queue = [{ ...clip, previewDuration: 29.7 }];
-  saveResume('u', { queue, qIndex: 0, position: 28 }, store);
+  saveResume('u', { queue:[shortTrack], qIndex: 0, position: 28 }, store);
   assert.equal(loadResume('u', store).position, 0);
-  assert.equal(loadResume('u', store).queue[0].previewDuration, 29.7);
+  assert.equal(loadResume('u', store).queue[0].duration, 29.7);
   clearResume('u', store);
   assert.equal(loadResume('u', store), null);
 });
@@ -66,8 +64,8 @@ test('a failed catalog section does not discard working sections', async t => {
 test('distinguishes provider failures and invalid payloads from zero matches', async t => {
   t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => ({ error: 'offline' }) }));
   await assert.rejects(searchCatalog('saavn', 'sample', undefined, { API_BASE: '' }));
-  const APIs = { test: { search: async () => ({}) } };
-  await assert.rejects(searchCatalog('test', 'sample', undefined, { APIs }));
-  APIs.test.search = async () => [];
-  assert.deepEqual(await searchCatalog('test', 'sample', undefined, { APIs }), { songs: [] });
+  const APIs = { youtube: { search: async () => ({}) } };
+  await assert.rejects(searchCatalog('youtube', 'sample', undefined, { APIs }));
+  APIs.youtube.search = async () => [];
+  assert.deepEqual(await searchCatalog('youtube', 'sample', undefined, { APIs }), { songs: [] });
 });

@@ -22,7 +22,7 @@ test('exact lookup rejects a similar name and the same ID on another service', a
   assert.equal(await findExact(track, async () => [...other, track]), track);
 });
 
-test('room progress accounts for speed and network time, pauses, and stays within preview duration', () => {
+test('room progress accounts for speed and network time, pauses, and stays within the track duration', () => {
   const event = parseBroadcast(
     { ...songRef(track), speed: 1.5, position: 12, playing: true, updatedAt: { toMillis: () => 1000 } },
     3000,

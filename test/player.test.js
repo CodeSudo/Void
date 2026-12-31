@@ -33,13 +33,9 @@ test('removing the active song selects its successor or falls back to the last s
   assert.equal(queueReducer(state, { type: 'select', index: 3, queue: state.queue }), state);
 });
 
-test('provider identity separates lyric cache keys and preview lengths', () => {
-  const clip = track(1, 'itunes');
-  assert.notEqual(trackKey(a), trackKey(clip));
+test('provider identity separates lyric cache keys', () => {
+  assert.notEqual(trackKey(a), trackKey(track(1,'youtube')));
   assert.equal(trackKey(a), trackKey({ id: '1' }));
-  const state = queueReducer({ queue: [a, clip], qIndex: 1 }, { type: 'preview', song: clip, seconds: 30 });
-  assert.equal(state.queue[0].previewDuration, undefined);
-  assert.equal(state.queue[1].previewDuration, 30);
 });
 
 test('duplicate system play or pause requests never invert playback', () => {

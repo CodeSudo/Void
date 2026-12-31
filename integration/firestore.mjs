@@ -111,6 +111,7 @@ try {
   await assertFails(setDoc(room(editor),broadcast));
   await assertFails(setDoc(room(owner),{ ...broadcast, downloadUrl: 'unexpected' }));
   await assertFails(setDoc(room(owner),{ ...broadcast, source: 'other' }));
+  await assertFails(setDoc(room(owner),{ ...broadcast, source: 'retired' }));
   await assertSucceeds(setDoc(room(owner),broadcast));
   await assertFails(getDoc(room(anon)));
   await assertFails(getDocs(collection(owner, 'listeningRooms')));
@@ -135,6 +136,7 @@ try {
   const issue = {...identity,uid:'owner',reason:'Playback problem',note:'Stops early',createdAt:serverTimestamp()};
   await assertFails(setDoc(report(anon),issue));
   await assertFails(setDoc(report(editor),issue));
+  await assertFails(setDoc(report(owner),{...issue,source:'retired'}));
   await assertFails(setDoc(report(owner),{...issue,note:'x'.repeat(501)}));
   await assertFails(setDoc(report(owner),{...issue,email:'unexpected'}));
   await assertSucceeds(setDoc(report(owner),issue));

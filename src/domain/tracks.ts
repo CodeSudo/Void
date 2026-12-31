@@ -26,16 +26,17 @@ export function credit(s?: Credits | null) {
   return '';
 }
 
-export const preview = (song?: Track | null) => song?.source === 'itunes' || song?.source === 'qobuz';
-export const unavailable = (song?: Track | null) => preview(song) && !song?.downloadUrl?.some((item) => item?.url);
+export const unavailable = (song?: Track | null) =>
+  !song ||
+  (song.source !== 'youtube' &&
+    ((song.source != null && song.source !== 'saavn') || !song.downloadUrl?.some((item) => item?.url)));
 export const trackKey = (song: TrackIdentity) => (song.source || 'saavn') + ':' + song.id;
 export const sameTrack = (a?: TrackIdentity | null, b?: TrackIdentity | null) =>
   !!a && !!b && trackKey(a) === trackKey(b);
 
-// Never use the length of the full recording for a preview.
 export function playableTime(song?: Track | null) {
-  const seconds = Number(preview(song) ? song?.previewDuration : song?.duration);
-  return Number.isFinite(seconds) && seconds > 0 && !unavailable(song) ? seconds : 0;
+  const seconds = Number(song?.duration);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
 }
 
 // Track the current occurrence by index, including duplicate entries.

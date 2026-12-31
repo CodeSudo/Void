@@ -2,7 +2,7 @@ import { SongButton, SelectSong } from '../actions/SongButton';
 import { type Track } from '../domain/music';
 import { Ic } from '../ui/icons';
 import { getName, getDesc, getImg, formatTime } from '../domain/display';
-import { sameTrack, unavailable, preview, playableTime } from '../domain/tracks';
+import { sameTrack, unavailable, playableTime } from '../domain/tracks';
 import type { Player } from '../player/usePlayer';
 import type { CollectionActions } from './useCollectionActions';
 import { sourceName, trackNote } from '../catalog/labels';
@@ -24,7 +24,7 @@ export function createTrackRow(player: Player, collection: CollectionActions) {
           className="row-main"
           disabled={blocked}
           title={info}
-          aria-label={`${blocked ? 'Unavailable' : on && isPlaying ? 'Pause' : 'Play'} ${getName(s)}, ${info}${preview(s) ? ', preview' : ''}`}
+          aria-label={`${blocked ? 'Unavailable' : on && isPlaying ? 'Pause' : 'Play'} ${getName(s)}, ${info}`}
           onClick={() => (on ? togglePlay() : playSong(list, i))}
         >
           <span className="pbtn" aria-hidden="true">
@@ -43,7 +43,7 @@ export function createTrackRow(player: Player, collection: CollectionActions) {
             <b>{getName(s)}</b>
             <small>{info}</small>
             {note && (
-              <span className="preview-tag">
+              <span className="unavailable-tag">
                 {note}
                 {seconds ? ' · ' + formatTime(seconds) : ''}
               </span>

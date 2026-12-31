@@ -1,10 +1,9 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import { catalogServer } from './server/dev';
 
 export default defineConfig({
-  plugins: [react(), catalogServer()],
-  // Legacy provider variables must remain inaccessible even on an older deployment.
+  plugins: [react()],
+  // Only explicitly public configuration may reach the client.
   envPrefix: [
     'VITE_FIREBASE_',
     'VITE_APP_ID',

@@ -1,11 +1,10 @@
-import { ProviderDisabled } from './providerClient';
 import { useState, useRef, useEffect } from 'react';
 import { API_BASE, APIs } from './api';
 import { searchCatalog, type SearchResults } from './catalog';
 import { readList, writeSetting, recentKey, rememberSearch } from '../library/library';
 import type { Provider } from '../domain/music';
 
-type Results = SearchResults & { state?: 'loading' | 'ready' | 'error' | 'disabled' };
+type Results = SearchResults & { state?: 'loading' | 'ready' | 'error' };
 export function useSearch(uid: string, onSearch: () => void, privateMode = false) {
   const [source, setSource] = useState<Provider>('saavn');
 
@@ -74,9 +73,8 @@ export function useSearch(uid: string, onSearch: () => void, privateMode = false
     try {
       const data = await searchCatalog(provider, term, controller.signal, { APIs, API_BASE });
       if (searchRequest.current === controller) setResults({ ...data, state: 'ready' });
-    } catch (error) {
-      if (searchRequest.current === controller)
-        setResults({ state: error instanceof ProviderDisabled ? 'disabled' : 'error' });
+    } catch {
+      if (searchRequest.current === controller) setResults({ state: 'error' });
     } finally {
       clearTimeout(timer);
     }

@@ -69,6 +69,10 @@ export function filterLibrary<T extends CatalogItem>(items: T[], query: string) 
 
 // Queues may deliberately contain the same song more than once.
 export function withoutOccurrence(songs: Track[] | undefined, index: number, expected: Track) {
-  if (!Array.isArray(songs) || !sameTrack(songs[index], expected)) return null;
-  return songs.filter((_, i) => i !== index);
+  if (!Array.isArray(songs)) return null;
+  // The displayed list skips unsupported entries. Keep their raw positions intact on write.
+  let visible = -1;
+  const rawIndex = songs.findIndex((item) => isTrack(item) && ++visible === index);
+  if (rawIndex < 0 || !sameTrack(songs[rawIndex], expected)) return null;
+  return songs.filter((_, i) => i !== rawIndex);
 }

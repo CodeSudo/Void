@@ -6,6 +6,7 @@ import { creditsOf } from '../src/domain/metadata.ts';
 import { radioSongs, smartSongs } from '../src/library/discovery.ts';
 const song = {
   id: 1,
+  downloadUrl: [{ url: 'fixture' }],
   name: 'Test',
   album: { id: 44, name: 'Album' },
   language: 'Hindi',
@@ -40,7 +41,7 @@ test('auto uses network and data saver hints and ranks unordered quality lists',
     downloadUrl: ['320kbps', '48kbps', '160kbps', '96kbps'].map((quality) => ({ quality, url: quality })),
   };
   assert.equal(hasQualityOptions(song), true);
-  assert.equal(hasQualityOptions({ ...song, source: 'itunes' }), false);
+  assert.equal(hasQualityOptions({ ...song, source: 'youtube' }), false);
   assert.equal(audioSource(song, 'Premium').quality, '320kbps');
   assert.equal(audioSource(song, 'Auto', { effectiveType: '3g' }).quality, '96kbps');
   assert.equal(audioSource(song, 'Auto', { saveData: true, effectiveType: '4g' }).quality, '48kbps');
@@ -48,11 +49,11 @@ test('auto uses network and data saver hints and ranks unordered quality lists',
   assert.equal(audioSource({ downloadUrl: song.downloadUrl.slice(2) }, '48kbps').quality, '96kbps');
 });
 test('radio ranks related tracks, removing hidden, duplicate, unplayable and queued items by provider', () => {
-  const other = { id: 2, name: 'Unrelated' };
+  const other = { id: 2, name: 'Unrelated', downloadUrl: [{ url: 'fixture' }] };
   const related = { ...song, id: 3 };
   const skip = { ...song, id: 4 };
   assert.deepEqual(
-    radioSongs(song, [other, song, related, skip, related, { ...song, source: 'itunes' }], [skip]),
+    radioSongs(song, [other, song, related, skip, related, { ...song, id: 5, downloadUrl: [] }], [skip]),
     [related, other],
   );
   assert.deepEqual(radioSongs(song, [{ ...song, source: 'youtube' }], []).length, 1);

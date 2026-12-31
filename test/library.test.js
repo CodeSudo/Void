@@ -50,7 +50,7 @@ test('bad or unavailable local storage leaves the library usable', () => {
 });
 
 test('early plays are merged ahead of saved cloud history and retain provider identity', () => {
-  const otherProvider = { ...sample, source: 'itunes' };
+  const otherProvider = { ...sample, source: 'youtube' };
   const newer = { ...sample, name: 'Updated', id: '42' };
   const existing = Object.freeze([second, sample, otherProvider]);
   assert.deepEqual(mergeHistory([newer], existing), [newer, second, otherProvider]);
@@ -100,5 +100,5 @@ test('removing one occurrence preserves deliberate repeats and refuses a stale i
   assert.deepEqual(withoutOccurrence(songs, 2, sample), [sample, second]);
   assert.deepEqual(withoutOccurrence(songs, 0, sample), [second, sample]);
   assert.equal(withoutOccurrence(songs, 1, sample), null);
-  assert.equal(withoutOccurrence(songs, 0, { ...sample, source: 'itunes' }), null);
+  assert.equal(withoutOccurrence(songs, 0, { ...sample, source: 'youtube' }), null);
 });
