@@ -35,6 +35,18 @@ export interface Track extends TrackIdentity, Credits {
   previewDuration?: number;
   language?: string;
   year?: string | number;
+  album?: unknown;
+  albumId?: TrackId;
+  music?: unknown;
+  composers?: unknown;
+  singers?: unknown;
+  contributors?: Contributor[];
+  playedAt?: number;
+}
+export interface Contributor {
+  name: string;
+  id: string;
+  role: string;
 }
 export interface CatalogItem extends Track {
   type?: string;

@@ -1,3 +1,5 @@
+import { radioSongs } from '../library/discovery';
+import { usePersonal } from '../library/usePersonal';
 import { useState, useRef, useEffect } from 'react';
 import { Toaster } from 'react-hot-toast';
 import { APIs } from '../catalog/api';
@@ -45,7 +47,26 @@ const TOAST = {
   },
 };
 
-export default function App({ user, onSignOut, install, theme }: AppProps) {
+export default function App(props: AppProps) {
+  const [privateMode, setPrivateMode] = useState(false);
+  return (
+    <Workspace
+      key={String(privateMode)}
+      {...props}
+      privateMode={privateMode}
+      togglePrivate={() => setPrivateMode(!privateMode)}
+    />
+  );
+}
+
+function Workspace({
+  user,
+  onSignOut,
+  install,
+  theme,
+  privateMode,
+  togglePrivate,
+}: AppProps & { privateMode: boolean; togglePrivate(): void }) {
   const [tab, setTab] = useState<Tab>('home');
 
   const [theaterMode, setTheaterMode] = useState(false);
@@ -57,10 +78,29 @@ export default function App({ user, onSignOut, install, theme }: AppProps) {
 
   const account = useAccountLibrary(user);
   const { addToHistory, stats, setStats } = account;
+  const feed = useHomeFeed();
+  const personal = usePersonal(user.uid);
+  const following = false;
   const player = usePlayer({
+    privateMode,
+    following,
+    autoplay: personal.autoplay,
+    recommend: (seed, skip) =>
+      radioSongs(
+        seed,
+        [
+          ...feed.homeData.trending,
+          ...account.likedSongs,
+          ...account.history,
+          ...account.userPlaylists.flatMap((list) => list.songs),
+        ],
+        [...skip, ...personal.hidden],
+      ),
     user,
     active,
-    addToHistory,
+    addToHistory: (song) => {
+      if (!privateMode) addToHistory(song);
+    },
     stats,
     setStats,
     onEmpty: () => {
@@ -77,11 +117,14 @@ export default function App({ user, onSignOut, install, theme }: AppProps) {
   const selection = useSelection(user, account, collection.userPlaylists, player.playSong, setTab);
   const { selectedItem } = selection;
   const shares = useSharing(user, collection.userPlaylists, selection);
-  const feed = useHomeFeed();
-  const search = useSearch(user.uid, () => {
-    setTab('search');
-    containerRef.current?.scrollTo({ top: 0 });
-  });
+  const search = useSearch(
+    user.uid,
+    () => {
+      setTab('search');
+      containerRef.current?.scrollTo({ top: 0 });
+    },
+    privateMode,
+  );
 
   const { source, searchQuery, searchRef, changeSearch, doSearch } = search;
   useShortcuts(player, () => {
@@ -210,6 +253,22 @@ export default function App({ user, onSignOut, install, theme }: AppProps) {
           )}
         </header>
 
+        {privateMode && (
+          <div className="session-bar" role="status">
+            Private session{' '}
+            <button className="link-btn" onClick={togglePrivate}>
+              End session
+            </button>
+          </div>
+        )}
+        {!currentSong && player.edits.length > 0 && (
+          <div className="session-bar">
+            Queue cleared{' '}
+            <button className="link-btn" onClick={() => player.undoQueue()}>
+              Undo
+            </button>
+          </div>
+        )}
         <div className="page" key={`${tab}-${tab === 'details' ? selectedItem?.id : ''}`}>
           {tab === 'home' && (
             <HomePage user={user} feed={feed} account={account} player={player} selection={selection} row={row} />
@@ -246,6 +305,9 @@ export default function App({ user, onSignOut, install, theme }: AppProps) {
               account={account}
               collection={collection}
               player={player}
+              personal={personal}
+              privateMode={privateMode}
+              togglePrivate={togglePrivate}
               setConfirmOut={setConfirmOut}
             />
           )}

@@ -1,3 +1,4 @@
+import { QUALITIES, network } from '../domain/quality';
 import { useEffect, useRef, useState, useReducer } from 'react';
 import toast from 'react-hot-toast';
 import type { User } from 'firebase/auth';
@@ -28,15 +29,13 @@ interface PlayerOptions {
   addToHistory(song: Track): void;
   stats: Stats | null;
   setStats: React.Dispatch<React.SetStateAction<Stats | null>>;
+  privateMode: boolean;
+  following: boolean;
+  autoplay: boolean;
+  recommend(seed: Track, skip: Track[]): Track[];
   onEmpty(): void;
 }
-export const QUALITIES = [
-  ['96kbps', 'Low'],
-  ['160kbps', 'Medium'],
-  ['320kbps', 'High'],
-  ['Premium', 'Premium'],
-];
-
+export { QUALITIES } from '../domain/quality';
 const randomOther = (n: number, cur: number) => {
   if (n < 2) return 0;
   let r;
@@ -51,7 +50,18 @@ function useAudioElement() {
   return useRef<PlayerElement>(element);
 }
 
-export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty }: PlayerOptions) {
+export function usePlayer({
+  user,
+  active,
+  addToHistory,
+  stats,
+  setStats,
+  onEmpty,
+  privateMode,
+  following,
+  autoplay,
+  recommend,
+}: PlayerOptions) {
   // Standard HTML5 Player Refs
   const audioRef = useAudioElement();
   const preloaderRef = useAudioElement();
@@ -235,8 +245,8 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
     if (!currentSong || pendingLoad.current || (currentSong.source && currentSong.source !== 'saavn')) return;
     const source = audioSource(currentSong, next);
     if (!source) return;
-    if (next !== 'Premium' && source.quality !== next) {
-      toast('That quality isn’t available for this song. Using the best available version.');
+    if (next !== 'Premium' && next !== 'Auto' && source.quality !== next) {
+      toast('That quality isn’t available for this song. Using ' + source.quality + ' instead.');
     }
     const element = audioRef.current;
     if (element.src === source.url || element.getAttribute('src') === source.url) return;
@@ -247,6 +257,18 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
     if (at > 0) seekWhenReady(element, at);
     if (resume) playAudio(element);
   };
+
+  const [connectionChange, setConnectionChange] = useState(0);
+  useEffect(() => {
+    const connection = network();
+    if (quality !== 'Auto' || !connection?.addEventListener) return;
+    const refresh = () => {
+      setConnectionChange((i) => i + 1);
+      handleQualityChange('Auto');
+    };
+    connection.addEventListener('change', refresh);
+    return () => connection.removeEventListener('change', refresh);
+  }, [quality, currentSong]);
 
   // Send explicit commands to the engine. A second OS event can arrive before React has rendered the first.
   const requestPlayback = (playing: boolean) => {
@@ -276,10 +298,48 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
     toast(!isShuffle ? 'Shuffle On' : 'Shuffle Off');
   };
 
-  const moveInQueue = (from: number, to: number) => dispatch({ type: 'move', from, to });
+  const [edits, setEdits] = useState<
+    { queue: Track[]; index: number; position: number; playing: boolean; label: string }[]
+  >([]);
+  const remember = (label: string) => {
+    if (!currentSong) return;
+    const edit = { queue, index: qIndex, position: playbackSnapshot().position, playing: isPlaying, label };
+    setEdits((old) => [edit, ...old].slice(0, 10));
+  };
+  const loadPaused = (list: Track[], index: number, position: number) => {
+    if (!list[index]) return;
+    ++playbackRequest.current;
+    disconnectStream();
+    audioRef.current.pause();
+    altAudioRef.current.pause();
+    ytPlayerRef.current?.pauseVideo?.();
+    pendingLoad.current = true;
+    pendingSeek.current = position;
+    setProgress(position);
+    setPlayError(false);
+    setIsPlaying(false);
+    setDuration(playableTime(list[index]));
+    dispatch({ type: 'select', queue: list, index });
+  };
+  const undoQueue = (at = 0) => {
+    const edit = edits[at];
+    if (!edit || ads.isOpen()) return;
+    setEdits(edits.slice(at + 1));
+    if (sameTrack(currentSong, edit.queue[edit.index]))
+      dispatch({ type: 'select', queue: edit.queue, index: edit.index });
+    else if (edit.playing) playSong(edit.queue, edit.index, { resumeAt: edit.position });
+    else loadPaused(edit.queue, edit.index, edit.position);
+    toast.success('Queue restored');
+  };
+  const moveInQueue = (from: number, to: number) => {
+    if (!queue[from] || !queue[to] || from === to) return;
+    remember('Moved ' + getName(queue[from]));
+    dispatch({ type: 'move', from, to });
+  };
 
   const removeFromQueue = (idx: number) => {
     if (!queue[idx]) return;
+    remember('Removed ' + getName(queue[idx]));
     dispatch({ type: 'remove', index: idx });
     const next = queue.filter((_, i) => i !== idx);
     if (idx !== qIndex) return;
@@ -297,7 +357,7 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
     if (!next.length) {
       onEmpty();
       setDuration(0);
-      clearResume(user?.uid);
+      if (!privateMode) clearResume(user?.uid);
     } else if (isPlaying) {
       playSong(next, at);
     } else {
@@ -310,6 +370,10 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
   useEffect(() => {
     onTrackEndRef.current = () => {
       flushListen(true);
+      if (following) {
+        setIsPlaying(false);
+        return;
+      }
       if (repeatMode === 'one') {
         if (currentSong?.source === 'youtube') ytPlayerRef.current?.seekTo(0, true);
         else {
@@ -323,10 +387,12 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
       } else if (repeatMode === 'all') {
         playSong(queue, 0);
       } else {
-        setIsPlaying(false);
+        const more = autoplay && currentSong ? recommend(currentSong, queue) : [];
+        if (more.length) playSong([...queue, ...more], queue.length);
+        else setIsPlaying(false);
       }
     };
-  }, [queue, qIndex, repeatMode, isShuffle, currentSong, quality, ytReady]);
+  }, [queue, qIndex, repeatMode, isShuffle, currentSong, quality, ytReady, autoplay, recommend, following]);
 
   useEffect(() => {
     if (qIndex >= 0 && qIndex < queue.length - 1) {
@@ -339,7 +405,7 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
         }
       }
     }
-  }, [qIndex, queue, quality]);
+  }, [qIndex, queue, quality, connectionChange]);
 
   useMediaSession(currentSong, {
     playing: isPlaying,
@@ -365,15 +431,27 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
   };
 
   // Queue + playlist actions
-  const playNext = (s: Track) => {
-    if (!currentSong) return playSong([s], 0);
-    dispatch({ type: 'insert', song: s, next: true });
-    toast.success('Plays next');
+  const enqueue = (songs: Track[], next = false) => {
+    const items = songs.filter((song) => !unavailable(song));
+    if (!items.length) return toast.error('No playable songs selected');
+    if (!currentSong) return playSong(items, 0);
+    remember(items.length === 1 ? 'Added ' + getName(items[0]) : 'Added ' + items.length + ' songs');
+    const list = queue.slice();
+    list.splice(next ? qIndex + 1 : list.length, 0, ...items);
+    dispatch({ type: 'select', queue: list, index: qIndex });
+    toast.success(next ? 'Plays next' : 'Added to queue');
   };
-  const addToQueue = (s: Track) => {
-    if (!currentSong) return playSong([s], 0);
-    dispatch({ type: 'insert', song: s, next: false });
-    toast.success('Added to queue');
+  const playNext = (song: Track) => enqueue([song], true);
+  const addToQueue = (song: Track) => enqueue([song]);
+  const startRadio = (seed: Track) => {
+    const matches = recommend(seed, []);
+    if (!matches.length)
+      return toast('No suggestions yet. Add more songs to your library or try again when Home loads.');
+    remember('Started song radio');
+    setRepeatMode('none');
+    setIsShuffle(false);
+    playSong([seed, ...matches], 0);
+    toast.success('Song radio · ' + matches.length + ' recommendations');
   };
   const playShuffled = (list: Track[]) => {
     const playable = list.filter((song) => !unavailable(song));
@@ -650,9 +728,10 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
   };
   const persist = () => {
     const state = playbackSnapshot();
-    if (state.uid && state.song) saveResume(state.uid, state);
+    if (!privateMode && state.uid && state.song) saveResume(state.uid, state);
   };
   const handoff = useHandoff({
+    suspended: privateMode || following,
     uid: user.uid,
     queue,
     qIndex,
@@ -693,7 +772,7 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
     };
   }, []);
   useEffect(() => {
-    if (!user || restoredFor.current === user.uid) return;
+    if (privateMode || !user || restoredFor.current === user.uid) return;
     restoredFor.current = user.uid;
     if (currentSongRef.current) return;
     const r = loadResume(user.uid);
@@ -714,6 +793,7 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
     if (pending) playSong(pending.list, pending.idx, { ...pending.opts, afterAd: true });
   };
   const { flushListen, yearWrites } = useListeningStats({
+    privateMode,
     uid: user.uid,
     currentSong,
     isPlaying,
@@ -793,6 +873,13 @@ export function usePlayer({ user, active, addToHistory, stats, setStats, onEmpty
     removeFromQueue,
     playNext,
     addToQueue,
+    enqueue,
+    undoQueue,
+    edits,
+    requestPlayback,
+    loadPaused,
+    playbackSnapshot,
+    startRadio,
     playShuffled,
     handoff,
     ad: ads.ad,

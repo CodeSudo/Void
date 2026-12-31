@@ -8,6 +8,7 @@ import { readSetting, writeSetting } from '../library/library';
 
 interface HandoffOptions extends Omit<PlaybackSnapshot, 'volume' | 'position'> {
   uid: string;
+  suspended: boolean;
   snapshot(): PlaybackSnapshot;
   pause(): void;
   resume(session: RemoteSession): void;
@@ -19,6 +20,7 @@ const deviceName = () => (/iPhone|Android|Mobile/i.test(navigator.userAgent) ? '
 // A new playback start takes ownership. A late heartbeat can never reclaim it.
 export function useHandoff({
   uid,
+  suspended,
   queue,
   qIndex,
   isPlaying,
@@ -29,7 +31,8 @@ export function useHandoff({
   resume,
 }: HandoffOptions) {
   const [writer] = useState(newId);
-  const [enabled, setEnabled] = useState(() => readSetting('void_sync_' + uid) !== 'off');
+  const [preferred, setEnabled] = useState(() => readSetting('void_sync_' + uid) !== 'off');
+  const enabled = preferred && !suspended;
   const [remote, setRemote] = useState<RemoteSession | null>(null);
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);

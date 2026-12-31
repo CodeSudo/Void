@@ -16,6 +16,7 @@ interface ListeningOptions {
   stats: Stats | null;
   setStats: React.Dispatch<React.SetStateAction<Stats | null>>;
   onPlay(): void;
+  privateMode: boolean;
 }
 
 export function useListeningStats({
@@ -28,6 +29,7 @@ export function useListeningStats({
   stats,
   setStats,
   onPlay,
+  privateMode,
 }: ListeningOptions) {
   const latestSong = useRef(currentSong);
   latestSong.current = currentSong;
@@ -39,6 +41,10 @@ export function useListeningStats({
   const recordListen = (event: ReturnType<typeof countListen>) => {
     if (!event) return;
     const { song, seconds, date, countPlay } = event;
+    if (privateMode) {
+      if (countPlay) onPlay();
+      return;
+    }
     const ref = doc(db, 'users', uid, 'years', String(date.getFullYear()));
     // Serialize this device's checkpoints. Transactions also preserve other devices' plays.
     yearWrites.current = yearWrites.current
