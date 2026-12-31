@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useState } from 'react';
 import { providers, type Playlist } from '../domain/music';
 import { getImg } from '../domain/display';
@@ -133,103 +134,105 @@ export function SmartPlaylists({
           )}
         </section>
       )}
-      {draft && (
-        <Modal
-          titleId="smart-title"
-          as="form"
-          onClose={dismiss}
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!draft.name.trim()) return;
-            const rule = {
-              ...draft,
-              name: draft.name.trim(),
-              artist: draft.artist.trim(),
-              language: draft.language.trim(),
-            };
-            setRules(index < 0 ? [...rules, rule] : rules.map((item, i) => (i === index ? rule : item)));
-            setSelected(index < 0 ? rules.length : index);
-            dismiss();
-          }}
-        >
-          <h2 id="smart-title">{index < 0 ? 'New smart playlist' : 'Edit smart playlist'}</h2>
-          <div className="song-form">
-            <label>
-              Name
-              <input
-                required
-                data-autofocus
-                maxLength={64}
-                value={draft.name}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              />
-            </label>
-            <label>
-              Match songs from
-              <select
-                value={draft.from}
-                onChange={(e) => setDraft({ ...draft, from: e.target.value as SmartRule['from'] })}
-              >
-                {Object.entries(labels).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Artist contains
-              <input
-                maxLength={100}
-                value={draft.artist}
-                onChange={(e) => setDraft({ ...draft, artist: e.target.value })}
-              />
-            </label>
-            <label>
-              Language
-              <input
-                maxLength={45}
-                placeholder="Any language"
-                value={draft.language}
-                onChange={(e) => setDraft({ ...draft, language: e.target.value })}
-              />
-            </label>
-            <label>
-              Music service
-              <select value={draft.provider} onChange={(e) => setDraft({ ...draft, provider: e.target.value })}>
-                <option value="">All services</option>
-                {providers.map((p) => (
-                  <option value={p} key={p}>
-                    {APIs[p].name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <span role="status">{smartSongs(draft, sources).length} matching songs</span>
-            <div className="acts">
-              {index >= 0 && (
-                <button
-                  type="button"
-                  className="btn danger"
-                  onClick={() => {
-                    setRules(rules.filter((_, i) => i !== index));
-                    setSelected(0);
-                    dismiss();
-                  }}
+      {draft &&
+        createPortal(
+          <Modal
+            titleId="smart-title"
+            as="form"
+            onClose={dismiss}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!draft.name.trim()) return;
+              const rule = {
+                ...draft,
+                name: draft.name.trim(),
+                artist: draft.artist.trim(),
+                language: draft.language.trim(),
+              };
+              setRules(index < 0 ? [...rules, rule] : rules.map((item, i) => (i === index ? rule : item)));
+              setSelected(index < 0 ? rules.length : index);
+              dismiss();
+            }}
+          >
+            <h2 id="smart-title">{index < 0 ? 'New smart playlist' : 'Edit smart playlist'}</h2>
+            <div className="song-form">
+              <label>
+                Name
+                <input
+                  required
+                  data-autofocus
+                  maxLength={64}
+                  value={draft.name}
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                />
+              </label>
+              <label>
+                Match songs from
+                <select
+                  value={draft.from}
+                  onChange={(e) => setDraft({ ...draft, from: e.target.value as SmartRule['from'] })}
                 >
-                  Delete rules
+                  {Object.entries(labels).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Artist contains
+                <input
+                  maxLength={100}
+                  value={draft.artist}
+                  onChange={(e) => setDraft({ ...draft, artist: e.target.value })}
+                />
+              </label>
+              <label>
+                Language
+                <input
+                  maxLength={45}
+                  placeholder="Any language"
+                  value={draft.language}
+                  onChange={(e) => setDraft({ ...draft, language: e.target.value })}
+                />
+              </label>
+              <label>
+                Music service
+                <select value={draft.provider} onChange={(e) => setDraft({ ...draft, provider: e.target.value })}>
+                  <option value="">All services</option>
+                  {providers.map((p) => (
+                    <option value={p} key={p}>
+                      {APIs[p].name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span role="status">{smartSongs(draft, sources).length} matching songs</span>
+              <div className="acts">
+                {index >= 0 && (
+                  <button
+                    type="button"
+                    className="btn danger"
+                    onClick={() => {
+                      setRules(rules.filter((_, i) => i !== index));
+                      setSelected(0);
+                      dismiss();
+                    }}
+                  >
+                    Delete rules
+                  </button>
+                )}
+                <button type="button" className="btn" onClick={dismiss}>
+                  Cancel
                 </button>
-              )}
-              <button type="button" className="btn" onClick={dismiss}>
-                Cancel
-              </button>
-              <button disabled={!draft.name.trim()} className="btn pri">
-                Save
-              </button>
+                <button disabled={!draft.name.trim()} className="btn pri">
+                  Save
+                </button>
+              </div>
             </div>
-          </div>
-        </Modal>
-      )}
+          </Modal>,
+          document.body,
+        )}
     </>
   );
 }

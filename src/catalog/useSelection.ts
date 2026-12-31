@@ -90,7 +90,18 @@ export function useSelection(
     if (request.current !== id) return;
     setLoading(false);
     if (mood) setMoodPlaylists(res.data?.results || []);
-    else if (res.success) setCatalogSongs(trackList(res.data?.songs ?? res.data?.topSongs));
+    else if (res.success) {
+      const songs = trackList(res.data?.songs ?? res.data?.topSongs);
+      setCatalogSongs(
+        itemType === 'album'
+          ? songs.map((song) => ({
+              ...song,
+              album: song.album || { id: item.id, name: item.name },
+              albumId: item.id,
+            }))
+          : songs,
+      );
+    }
   };
   const artistRequest = useRef(0);
   const [artist, setArtist] = useState<ArtistPage | null>(null);

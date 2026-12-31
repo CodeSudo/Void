@@ -1,3 +1,5 @@
+import { RoomButton } from './RoomControls';
+import type { RoomControls } from './useRoom';
 import { SongButton } from '../actions/SongButton';
 import { useState, useRef, useEffect } from 'react';
 import { Ic } from '../ui/icons';
@@ -18,6 +20,7 @@ import { SPEEDS, SLEEP } from './controls';
 
 interface Props {
   player: Player;
+  roomControls?: RoomControls;
   collection: CollectionActions;
   selection: Selection;
   theaterMode: boolean;
@@ -28,6 +31,7 @@ interface Props {
   setPop: (open: boolean) => void;
 }
 export function NowPlaying({
+  roomControls,
   player,
   collection,
   selection,
@@ -310,6 +314,7 @@ export function NowPlaying({
               {scrub}
               <div className="big">{ctl}</div>
               <div className="np-tools">
+                {roomControls && <RoomButton controls={roomControls} />}
                 <SongButton song={currentSong} />
                 <button
                   aria-label="Playback speed"

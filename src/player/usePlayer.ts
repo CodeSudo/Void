@@ -19,7 +19,7 @@ import { usePlaybackControls } from './usePlaybackControls';
 import { useYouTubePlayer } from './useYouTubePlayer';
 import { emptyQueue, queueReducer } from './queue';
 
-type PlayOptions = { resumeAt?: number; afterAd?: boolean; fade?: boolean };
+type PlayOptions = { fromRoom?: boolean; resumeAt?: number; afterAd?: boolean; fade?: boolean };
 type PlayRequest = { list: Track[]; idx: number; opts: PlayOptions };
 type Engine = ReturnType<typeof createEq>;
 type PlayerElement = HTMLAudioElement & { __bound?: boolean };
@@ -31,6 +31,7 @@ interface PlayerOptions {
   setStats: React.Dispatch<React.SetStateAction<Stats | null>>;
   privateMode: boolean;
   following: boolean;
+  detachGuest(): void;
   autoplay: boolean;
   recommend(seed: Track, skip: Track[]): Track[];
   onEmpty(): void;
@@ -59,6 +60,7 @@ export function usePlayer({
   onEmpty,
   privateMode,
   following,
+  detachGuest,
   autoplay,
   recommend,
 }: PlayerOptions) {
@@ -149,6 +151,7 @@ export function usePlayer({
       list = list.filter((song) => !unavailable(song));
     }
 
+    if (following && !opts.fromRoom && !opts.afterAd) detachGuest();
     if (!opts.afterAd && ads.defer({ list, idx, opts })) return;
     const request = ++playbackRequest.current;
     disconnectStream();
@@ -246,7 +249,11 @@ export function usePlayer({
     const source = audioSource(currentSong, next);
     if (!source) return;
     if (next !== 'Premium' && next !== 'Auto' && source.quality !== next) {
-      toast('That quality isn’t available for this song. Using ' + source.quality + ' instead.');
+      toast(
+        'That quality isn’t available for this song. Using ' +
+          (source.quality || 'the provider default') +
+          ' instead.',
+      );
     }
     const element = audioRef.current;
     if (element.src === source.url || element.getAttribute('src') === source.url) return;
@@ -271,18 +278,20 @@ export function usePlayer({
   }, [quality, currentSong]);
 
   // Send explicit commands to the engine. A second OS event can arrive before React has rendered the first.
-  const requestPlayback = (playing: boolean) => {
+  const requestPlayback = (playing: boolean, fromRoom = false) => {
     if (!currentSong || ads.isOpen()) return;
     if (!playing) {
+      if (following && !fromRoom) detachGuest();
       if (currentSong.source === 'youtube') ytPlayerRef.current?.pauseVideo?.();
       else audioRef.current.pause();
       setIsPlaying(false);
       return;
     }
     if (pendingLoad.current || playError) {
-      playSong(queue, qIndex);
+      playSong(queue, qIndex, { fromRoom });
       return;
     }
+    if (following && !fromRoom) detachGuest();
     if (currentSong.source === 'youtube') ytPlayerRef.current?.playVideo?.();
     else if (audioRef.current.paused) playAudio(audioRef.current);
   };
@@ -339,6 +348,7 @@ export function usePlayer({
 
   const removeFromQueue = (idx: number) => {
     if (!queue[idx]) return;
+    if (following) detachGuest();
     remember('Removed ' + getName(queue[idx]));
     dispatch({ type: 'remove', index: idx });
     const next = queue.filter((_, i) => i !== idx);
@@ -417,7 +427,10 @@ export function usePlayer({
     document.title = currentSong ? `${getName(currentSong)} • Void` : 'Void Music';
   }, [currentSong]);
 
-  const seekTo = (t: number) => {
+  const [seekVersion, markSeek] = useReducer((x: number) => x + 1, 0);
+  const seekTo = (t: number, fromRoom = false) => {
+    if (following && !fromRoom) detachGuest();
+    markSeek();
     if (pendingLoad.current) {
       pendingSeek.current = t;
       setProgress(t);
@@ -694,7 +707,7 @@ export function usePlayer({
       { shape: 'out' },
     );
   };
-  crossRef.current.secs = sound.crossfade;
+  crossRef.current.secs = following ? 0 : sound.crossfade;
   crossRef.current.trigger = () => {
     const { queue: q, qIndex: i, repeatMode: rm, isShuffle: sh } = latest.current;
     const n =
@@ -790,7 +803,8 @@ export function usePlayer({
 
   const finishAd = () => {
     const pending = ads.finish();
-    if (pending) playSong(pending.list, pending.idx, { ...pending.opts, afterAd: true });
+    if (pending && (!pending.opts.fromRoom || following))
+      playSong(pending.list, pending.idx, { ...pending.opts, afterAd: true });
   };
   const { flushListen, yearWrites } = useListeningStats({
     privateMode,
@@ -864,6 +878,7 @@ export function usePlayer({
     toggleMute,
     changeVol,
     seekTo,
+    seekVersion,
     playSong,
     handleQualityChange,
     togglePlay,

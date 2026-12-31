@@ -104,6 +104,46 @@ try {
   await assertFails(getDocs(collection(editor, 'shares')));
   await assertFails(updateDoc(share(visitor), { songs: [] }));
   await assertSucceeds(deleteDoc(share(owner)));
+  const room = db => doc(db, 'listeningRooms/abcdefghijklmnopqrst');
+  const identity = { id: 'demo-1', source: 'saavn', name: 'Test' };
+  const broadcast = { ...identity, ownerUid: 'owner', playing: false, position: 10, speed: 1, updatedAt: serverTimestamp() };
+  await assertFails(setDoc(room(anon),broadcast));
+  await assertFails(setDoc(room(editor),broadcast));
+  await assertFails(setDoc(room(owner),{ ...broadcast, downloadUrl: 'unexpected' }));
+  await assertFails(setDoc(room(owner),{ ...broadcast, source: 'other' }));
+  await assertSucceeds(setDoc(room(owner),broadcast));
+  await assertFails(getDoc(room(anon)));
+  await assertFails(getDocs(collection(owner, 'listeningRooms')));
+  await assertFails(updateDoc(room(editor),{playing:true,ownerUid:'editor',updatedAt:serverTimestamp()}));
+  await assertFails(updateDoc(room(owner),{speed:100, updatedAt:serverTimestamp()}));
+  await assertFails(updateDoc(room(owner),{position:-1, updatedAt:serverTimestamp()}));
+  await assertFails(updateDoc(room(owner),{position:2, updatedAt:0}));
+  const started=observe(room(editor), data=>data?.playing===true);
+  await assertSucceeds(updateDoc(room(owner),{playing:true, position:15,updatedAt:serverTimestamp()}));
+  assert.equal((await started).position,15);
+  await assertFails(deleteDoc(room(editor)));
+  const ended=observe(room(editor), data=>data===undefined);
+  await assertSucceeds(deleteDoc(room(owner)));
+  await ended;
+  await env.withSecurityRulesDisabled(async context=>{
+    await setDoc(room(context.firestore()), {...broadcast,updatedAt:new Date(Date.now()-180000)});
+  });
+  await assertFails(getDoc(room(editor)));
+  await assertSucceeds(deleteDoc(room(owner)));
+
+  const report = db=>doc(db,'songReports/example');
+  const issue = {...identity,uid:'owner',reason:'Playback problem',note:'Stops early',createdAt:serverTimestamp()};
+  await assertFails(setDoc(report(anon),issue));
+  await assertFails(setDoc(report(editor),issue));
+  await assertFails(setDoc(report(owner),{...issue,note:'x'.repeat(501)}));
+  await assertFails(setDoc(report(owner),{...issue,email:'unexpected'}));
+  await assertSucceeds(setDoc(report(owner),issue));
+  await assertFails(getDoc(report(owner)));
+  await assertFails(getDoc(report(editor)));
+  await assertFails(getDocs(collection(owner,'songReports')));
+  await assertFails(setDoc(report(owner),issue));
+  await assertFails(deleteDoc(report(owner)));
+  console.log('PASS – host and guest permissions, expiry, room updates and private issue reports');
   console.log('PASS – membership, invitations, editor access, account sessions, recaps and private playlists');
 } finally {
   await env.cleanup();

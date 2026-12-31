@@ -5,7 +5,7 @@ export type SongRef = { source: Provider; id: string; name: string };
 export function songRef(song: Track): SongRef {
   return { source: song.source || 'saavn', id: String(song.id), name: song.name.slice(0, 180) };
 }
-export function validRef(value: unknown): value is SongRef {
+export function validRef(value: unknown): value is SongRef & Record<string, unknown> {
   return (
     isRecord(value) &&
     isProvider(value.source) &&

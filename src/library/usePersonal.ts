@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { type Track, isTrack } from '../domain/music';
 import { trackKey } from '../domain/tracks';
 import { trimSong } from '../domain/userdata';
@@ -20,6 +20,7 @@ export function usePersonal(uid: string) {
   const [rules, setRules] = useList('void_rules_' + uid, isRule);
   const [autoplay, setAutoplay] = useState(() => readSetting('void_auto_' + uid) === 'on');
   const blocked = useMemo(() => new Set(hidden.map(trackKey)), [hidden]);
+  const visible = useCallback((song: Track) => !blocked.has(trackKey(song)), [blocked]);
   const toggle = (songs: Track[], song: Track) =>
     songs.some((item) => trackKey(item) === trackKey(song))
       ? songs.filter((item) => trackKey(item) !== trackKey(song))
@@ -35,7 +36,7 @@ export function usePersonal(uid: string) {
       writeSetting('void_auto_' + uid, autoplay ? 'off' : 'on');
       setAutoplay(!autoplay);
     },
-    visible: (song: Track) => !blocked.has(trackKey(song)),
+    visible,
     toggleHidden: (song: Track) => setHidden((items) => toggle(items, song)),
     togglePin: (song: Track) => setPinned((items) => toggle(items, song)),
     toggleList: (id: string) =>

@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import type { Personal } from '../library/usePersonal';
 import { SongButton } from '../actions/SongButton';
 import { type CatalogItem } from '../domain/music';
@@ -51,13 +52,23 @@ export function HomePage({ personal, user, feed, account, player, selection, row
     loading,
     fetchHome,
   } = feed;
-  const homeData = { ...data, trending: data.trending.filter(personal.visible) };
-  const launch = live
-    .map((section) => ({
-      ...section,
-      items: section.items.filter((item) => item.type !== 'song' || personal.visible(item)),
-    }))
-    .filter((s) => s.items.length);
+  const { visible } = personal;
+  const { homeData, launch, liked, recents, playlists } = useMemo(() => {
+    const homeData = { ...data, trending: data.trending.filter(visible) };
+    const launch = live
+      .map((section) => ({
+        ...section,
+        items: section.items.filter((item) => item.type !== 'song' || visible(item)),
+      }))
+      .filter((s) => s.items.length);
+    return {
+      homeData,
+      launch,
+      liked: likedSongs.filter(visible),
+      recents: history.filter(visible),
+      playlists: personalLists.map((list) => ({ ...list, songs: list.songs.filter(visible) })),
+    };
+  }, [data, live, likedSongs, history, personalLists, visible]);
   const { handleCardClick, openLocal } = selection;
   const { playSong, addToQueue, handoff } = player;
   const { shelf } = createCards(handleCardClick);
@@ -214,9 +225,9 @@ export function HomePage({ personal, user, feed, account, player, selection, row
 
       <DailyMixes
         uid={user.uid}
-        liked={likedSongs.filter(personal.visible)}
-        history={history.filter(personal.visible)}
-        playlists={personalLists.map((list) => ({ ...list, songs: list.songs.filter(personal.visible) }))}
+        liked={liked}
+        history={recents}
+        playlists={playlists}
         trending={homeData.trending}
         followed={followed}
         play={playSong}

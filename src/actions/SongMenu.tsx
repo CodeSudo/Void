@@ -33,7 +33,7 @@ export function SongMenu({ uid, target, selection, search, collection, personal,
   const [page, setPage] = useState(target.details ? 'Song details & lyrics' : '');
   const box = useRef<HTMLDivElement>(null);
   const touch = useRef<number>();
-  const close = () => open(null);
+  const close = () => open((current) => (current === target ? null : current));
   const dismiss = () => (page && !target.details ? setPage('') : close());
   useDialogFocus(box, true, dismiss);
   useLayoutEffect(() => {

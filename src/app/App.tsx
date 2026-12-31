@@ -1,3 +1,5 @@
+import { useRoom, type Room } from '../player/useRoom';
+import { RoomBanner, RoomDialog } from '../player/RoomControls';
 import { SongContext, useSongActions } from '../actions/useSongActions';
 import { useSongGestures } from '../actions/SongButton';
 import { SongMenu } from '../actions/SongMenu';
@@ -5,7 +7,7 @@ import { SelectionBar } from '../actions/SelectionBar';
 import { radioSongs } from '../library/discovery';
 import { usePersonal } from '../library/usePersonal';
 import { useState, useRef, useEffect } from 'react';
-import { Toaster } from 'react-hot-toast';
+import toast, { Toaster } from 'react-hot-toast';
 import { APIs } from '../catalog/api';
 import { Ic } from '../ui/icons';
 import Modal from '../ui/Modal';
@@ -84,10 +86,15 @@ function Workspace({
   const { addToHistory, stats, setStats } = account;
   const feed = useHomeFeed();
   const personal = usePersonal(user.uid);
-  const following = false;
+  const [room, setRoom] = useState<Room | null>(null);
+  const following = room?.role === 'guest';
   const player = usePlayer({
     privateMode,
     following,
+    detachGuest: () => {
+      setRoom(null);
+      toast('Left the room for local playback.');
+    },
     autoplay: personal.autoplay,
     recommend: (seed, skip) =>
       radioSongs(
@@ -113,6 +120,7 @@ function Workspace({
     },
   });
 
+  const roomControls = useRoom(user.uid, player, room, setRoom, privateMode);
   const { currentSong, isPlaying, ad, finishAd, prepareSignOut } = player;
   const collection = useCollectionActions(user, account, active, () => {
     selection.clear();
@@ -276,6 +284,7 @@ function Workspace({
               </button>
             </div>
           )}
+          <RoomBanner controls={roomControls} />
           <SelectionBar player={player} collection={collection} />
           <div className="page" key={`${tab}-${tab === 'details' ? selectedItem?.id : ''}`}>
             {tab === 'home' && (
@@ -331,6 +340,7 @@ function Workspace({
           </div>
         </main>
         <NowPlaying
+          roomControls={privateMode ? undefined : roomControls}
           player={player}
           collection={collection}
           selection={selection}
@@ -373,6 +383,7 @@ function Workspace({
             }}
           />
         )}
+        <RoomDialog controls={roomControls} />
         <PlaylistDialogs user={user} collection={collection} shares={shares} selection={selection} />{' '}
         {confirmOut && (
           <Modal titleId="modal-out-h" onClose={() => setConfirmOut(false)}>
