@@ -1,0 +1,215 @@
+import {
+  collection,
+  deleteField,
+  doc,
+  documentId,
+  getDocs,
+  query,
+  runTransaction,
+  where,
+  writeBatch,
+  type DocumentReference,
+  type DocumentSnapshot,
+  type Transaction,
+} from 'firebase/firestore';
+import { isTrack, trackList, type Playlist, type Track } from '../domain/music';
+import { sameTrack, trackKey } from '../domain/tracks';
+import { trimSong } from '../domain/userdata';
+
+const PART_BYTES = 400 * 1024;
+const PART_TRACKS = 200;
+const BATCH = 8;
+const encoder = new TextEncoder();
+
+// An opaque string avoids indexing thousands of nested metadata fields. Count encoded
+// bytes, including JSON escaping, so multilingual albums and long URLs fit too.
+export function packTracks(songs: Track[]) {
+  const parts: string[] = [];
+  let bytes = 2;
+  let rows: string[] = [];
+  for (const song of songs) {
+    const row = JSON.stringify(song);
+    const size = encoder.encode(row).length;
+    if (size + 2 > PART_BYTES) throw Error('Track metadata is too large');
+    if (rows.length === PART_TRACKS || bytes + size + 1 > PART_BYTES) {
+      parts.push('[' + rows.join(',') + ']');
+      rows = [];
+      bytes = 2;
+    }
+    rows.push(row);
+    bytes += size + 1;
+  }
+  if (rows.length) parts.push('[' + rows.join(',') + ']');
+  return parts;
+}
+
+// Part IDs are immutable. Reuse unchanged data across library snapshots, but never
+// cache another user's playlists or show a playlist with missing segments.
+export function personalReader() {
+  const cache = new Map<string, Map<string, Track[]>>();
+  async function read(snapshot: DocumentSnapshot): Promise<Playlist> {
+    const data = snapshot.data();
+    if (!data) throw Error('Playlist missing');
+    const playlist: Playlist = {
+      id: snapshot.id,
+      name: String(data.name || 'Untitled'),
+      shareId: typeof data.shareId === 'string' ? data.shareId : undefined,
+      songs: trackList(data.songs),
+    };
+    if (!Array.isArray(data.parts)) return playlist;
+    const ids: string[] = data.parts;
+    const parts = cache.get(snapshot.id) ?? new Map<string, Track[]>();
+    cache.set(snapshot.id, parts);
+    const active = new Set(ids);
+    for (const id of parts.keys()) if (!active.has(id)) parts.delete(id);
+    const missing = ids.filter((id) => !parts.has(id));
+    for (let i = 0; i < missing.length; i += 10) {
+      const docs = await getDocs(
+        query(collection(snapshot.ref, 'parts'), where(documentId(), 'in', missing.slice(i, i + 10))),
+      );
+      for (const part of docs.docs) {
+        const rows: unknown = JSON.parse(part.data().json);
+        if (!Array.isArray(rows) || !rows.every(isTrack)) throw Error('Invalid playlist part');
+        parts.set(part.id, rows);
+      }
+    }
+    playlist.parts = ids.map((id) => {
+      const rows = parts.get(id);
+      if (!rows) throw Error('Missing playlist part');
+      return { id, count: rows.length };
+    });
+    playlist.songs = ids.flatMap((id) => parts.get(id) ?? []);
+    return playlist;
+  }
+  return {
+    read,
+    prune(ids: Set<string>) {
+      for (const id of cache.keys()) if (!ids.has(id)) cache.delete(id);
+    },
+  };
+}
+
+async function removeParts(ref: DocumentReference, ids: string[]) {
+  for (let i = 0; i < ids.length; i += BATCH) {
+    const batch = writeBatch(ref.firestore);
+    for (const id of ids.slice(i, i + BATCH)) batch.delete(doc(ref, 'parts', id));
+    await batch.commit();
+  }
+}
+
+// Stage new immutable parts before publishing their ordered IDs in a single transaction.
+// An interrupted write must never expose a partially imported playlist.
+async function publish(
+  ref: DocumentReference,
+  parts: string[],
+  apply: (tx: Transaction, snapshot: DocumentSnapshot, ids: string[]) => boolean,
+  progress?: (percent: number) => void,
+) {
+  const ids: string[] = [];
+  let published = false;
+  try {
+    for (let i = 0; i < parts.length; i += BATCH) {
+      const batch = writeBatch(ref.firestore);
+      for (const json of parts.slice(i, i + BATCH)) {
+        const part = doc(collection(ref, 'parts'));
+        ids.push(part.id);
+        batch.set(part, { json });
+      }
+      await batch.commit();
+      progress?.(Math.floor((95 * ids.length) / parts.length));
+    }
+    published = await runTransaction(ref.firestore, async (tx) => apply(tx, await tx.get(ref), ids));
+    progress?.(100);
+    return published;
+  } finally {
+    if (!published) await removeParts(ref, ids).catch(() => {});
+  }
+}
+
+export async function savePersonal(
+  ref: DocumentReference,
+  name: string,
+  tracks: Track[],
+  progress?: (percent: number) => void,
+) {
+  const songs = tracks.map(trimSong);
+  const parts = packTracks(songs);
+  await publish(
+    ref,
+    parts.length > 1 ? parts : [],
+    (tx, current, ids) => {
+      // Reopening a checkpoint after a successful save must not duplicate or overwrite it.
+      if (current.exists()) return false;
+      tx.set(ref, ids.length ? { name, parts: ids } : { name, songs });
+      return true;
+    },
+    progress,
+  );
+}
+
+function unchanged(current: DocumentSnapshot, list: Playlist) {
+  const raw = current.data();
+  if (!raw) return false;
+  if (list.parts) return JSON.stringify(raw.parts) === JSON.stringify(list.parts.map((p) => p.id));
+  return (
+    !raw.parts &&
+    Array.isArray(raw.songs) &&
+    raw.songs.length === list.songs.length &&
+    list.songs.every((song, i) => sameTrack(raw.songs[i], song))
+  );
+}
+
+// Replace only the segment that changed. Validate against the live version to avoid
+// dropping edits made on another device while the new data was being written.
+async function replace(ref: DocumentReference, list: Playlist, index: number, songs: Track[]) {
+  return publish(ref, packTracks(songs), (tx, current, ids) => {
+    if (!unchanged(current, list)) return false;
+    const parts = list.parts?.map((p) => p.id) ?? [];
+    const [old] = parts.splice(index, 1, ...ids);
+    if (old) tx.delete(doc(ref, 'parts', old));
+    tx.update(ref, parts.length ? { parts, songs: deleteField() } : { parts: deleteField(), songs: [] });
+    return true;
+  });
+}
+
+export async function appendPersonal(ref: DocumentReference, list: Playlist, items: Track[]) {
+  const seen = new Set(list.songs.map(trackKey));
+  const fresh = items
+    .filter((song) => {
+      const key = trackKey(song);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .map(trimSong);
+  if (!fresh.length) return 0;
+  const last = list.parts?.at(-1);
+  const tail = last ? list.songs.slice(-last.count) : list.songs;
+  const next = [...tail, ...fresh];
+  const index = last ? (list.parts?.length ?? 1) - 1 : 0;
+  if (!(await replace(ref, list, index, next))) throw Error('Playlist changed');
+  return fresh.length;
+}
+
+export async function removePartSong(ref: DocumentReference, list: Playlist, song: Track, index: number) {
+  if (!list.parts || !sameTrack(list.songs[index], song)) return false;
+  let start = 0;
+  for (const [i, part] of list.parts.entries()) {
+    if (index < start + part.count) {
+      const next = list.songs.slice(start, start + part.count);
+      next.splice(index - start, 1);
+      return replace(ref, list, i, next);
+    }
+    start += part.count;
+  }
+  return false;
+}
+
+export async function deletePersonal(ref: DocumentReference) {
+  const ids: string[] = await runTransaction(ref.firestore, async (tx) => {
+    const list = (await tx.get(ref)).data();
+    tx.delete(ref);
+    return Array.isArray(list?.parts) ? list.parts : [];
+  });
+  await removeParts(ref, ids);
+}

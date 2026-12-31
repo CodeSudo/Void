@@ -8,6 +8,13 @@ service cloud.firestore {
       allow read, create, update: if mine(uid);
       match /playlists/{playlistId} {
         allow read, write: if mine(uid);
+        match /parts/{partId} {
+          allow read, delete: if mine(uid);
+          allow create: if mine(uid)
+            && request.resource.data.keys().hasOnly(['json'])
+            && request.resource.data.json is string
+            && request.resource.data.json.size() <= 409600;
+        }
       }
       match /sessions/current {
         allow get, delete: if mine(uid);
