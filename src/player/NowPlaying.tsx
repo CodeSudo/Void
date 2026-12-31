@@ -1,3 +1,4 @@
+import { SongButton } from '../actions/SongButton';
 import { useState, useRef, useEffect } from 'react';
 import { Ic } from '../ui/icons';
 import Wave from './Wave';
@@ -160,7 +161,7 @@ export function NowPlaying({
     <>
       {/* Dock */}
       {currentSong && (
-        <div className="dock">
+        <div className="dock" data-song>
           <span className={`sticker ${isPlaying ? 's-mint' : 's-peach'}`}>{isPlaying ? 'Playing' : 'Paused'}</span>
           <i className="dock-line" style={{ width: `${pct}%` }} />
           <button className="dock-track" onClick={() => setTheaterMode(true)} aria-label="Open now playing">
@@ -177,6 +178,7 @@ export function NowPlaying({
             {scrub}
           </div>
           <div className="dock-right">
+            <SongButton song={currentSong} />
             <button className={liveLiked ? 'on' : ''} aria-label="Like" onClick={() => toggleLike(currentSong)}>
               <Ic.heart s={19} fill={liveLiked} />
             </button>
@@ -206,6 +208,7 @@ export function NowPlaying({
             </button>
           </div>
           <div className="dock-m ctl">
+            <SongButton song={currentSong} />
             <button
               className={`play${busy ? ' busy' : ''}`}
               aria-busy={busy}
@@ -268,7 +271,7 @@ export function NowPlaying({
         </button>
         {currentSong && (
           <>
-            <div className="np-stage">
+            <div className="np-stage" data-song>
               <div className="np-art">
                 <img src={getImg(currentSong.image)} alt="" />
                 <span className={`sticker ${isPlaying ? 's-yellow' : 's-peach'}`}>
@@ -307,6 +310,7 @@ export function NowPlaying({
               {scrub}
               <div className="big">{ctl}</div>
               <div className="np-tools">
+                <SongButton song={currentSong} />
                 <button
                   aria-label="Playback speed"
                   onClick={() => applySpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])}
@@ -359,6 +363,22 @@ export function NowPlaying({
               </div>
               {panel === 'queue' && queue.length > 0 && (
                 <div className="queue-save">
+                  {player.edits.length > 0 && (
+                    <>
+                      <button className="chip" onClick={() => player.undoQueue()}>
+                        <Ic.undo s={15} />
+                        Undo
+                      </button>
+                      <details className="queue-history">
+                        <summary>Queue history</summary>
+                        {player.edits.map((edit, i) => (
+                          <button key={i} onClick={() => player.undoQueue(i)}>
+                            Undo {edit.label} · {edit.queue.length} tracks
+                          </button>
+                        ))}
+                      </details>
+                    </>
+                  )}
                   <span>
                     {qIndex + 1} of {queue.length}
                   </span>

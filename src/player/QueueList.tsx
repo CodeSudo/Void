@@ -1,3 +1,4 @@
+import { SongButton } from '../actions/SongButton';
 import type { Track, Artwork } from '../domain/music';
 import { useRef, useState } from 'react';
 import { Ic } from '../ui/icons';
@@ -57,6 +58,7 @@ export default function QueueList({
           const active = i === index;
           return (
             <li
+              data-song
               key={i}
               className={'row q' + (active ? ' on' : '') + (target === i ? ' drop' : '')}
               aria-current={active ? 'true' : undefined}
@@ -121,6 +123,7 @@ export default function QueueList({
                 <button aria-label={'Remove ' + title + ' from queue'} onClick={() => remove(i)}>
                   <Ic.x s={16} />
                 </button>
+                <SongButton song={song} queue={queue} index={i} />
               </div>
             </li>
           );

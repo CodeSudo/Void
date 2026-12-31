@@ -1,6 +1,12 @@
 // ---------- Icons (one path each, drawn on a 24px grid) ----------
 type IconProps = Omit<React.SVGProps<SVGSVGElement>, 'fill'> & { s?: number | string; fill?: boolean };
 const PATHS = {
+  more: 'M12 4v.2M12 11.9v.2M12 19.8v.2',
+  radio:
+    'M12 10a2 2 0 1 0 0 4 2 2 0 1 0 0-4 M7 7a7 7 0 0 0 0 10M17 7a7 7 0 0 1 0 10M4 4a11 11 0 0 0 0 16M20 4a11 11 0 0 1 0 16',
+  pin: 'M7 3h10l-2 3v5l4 4H5l4-4V6zM12 15v7',
+  undo: 'M4 5v7h7M4 12a9 9 0 1 1 3 7',
+  select: 'M3 3h18v18H3zM7 12l4 4 6-8',
   star: 'M12 2l3 6.4 7 .9-5.1 4.9 1.3 6.9L12 18l-6.2 3.1 1.3-6.9L2 9.3l7-.9z',
   home: 'M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm10 17-5-5',

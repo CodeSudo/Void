@@ -1,3 +1,7 @@
+import { SongContext, useSongActions } from '../actions/useSongActions';
+import { useSongGestures } from '../actions/SongButton';
+import { SongMenu } from '../actions/SongMenu';
+import { SelectionBar } from '../actions/SelectionBar';
 import { radioSongs } from '../library/discovery';
 import { usePersonal } from '../library/usePersonal';
 import { useState, useRef, useEffect } from 'react';
@@ -158,208 +162,237 @@ function Workspace({
 
   const back = () => setTab(lastMain.current);
   const row = createTrackRow(player, collection);
+  const actions = useSongActions();
+  const gestures = useSongGestures();
   return (
-    <div className="shell">
-      <Toaster position="top-center" toastOptions={TOAST} />
-      <a className="skip" href="#main">
-        Skip to content
-      </a>
-      <p className="sr" aria-live="polite">
-        {currentSong ? `${isPlaying ? 'Now playing' : 'Paused'}: ${getName(currentSong)}` : ''}
-      </p>
-      <div className="blobs" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-        <i />
-      </div>
-      <div className="yt-host" aria-hidden="true">
-        <div id="hidden-yt-player" />
-      </div>
-      {/* Rail (desktop) */}
-      <nav className="rail" aria-label="Main">
-        <div className="logo">void</div>
-        {NAV.map(([k, label, ic]) => {
-          const I = Ic[ic];
-          return (
-            <button
-              key={k}
-              className={navTab === k ? 'on' : ''}
-              aria-current={navTab === k ? 'page' : undefined}
-              onClick={() => setTab(k)}
-            >
-              <I />
-              <span>{label}</span>
-            </button>
-          );
-        })}
-        <div className="grow" />
-        <button onClick={() => setConfirmOut(true)}>
-          <Ic.logout />
-          <span>Sign out</span>
-        </button>
-      </nav>
-      <main className="main" id="main" tabIndex={-1} ref={containerRef}>
-        <header className="top">
-          <div className="m-logo">void</div>
-          <form
-            className="search"
-            role="search"
-            onSubmit={(e) => {
-              e.preventDefault();
-              doSearch();
-            }}
-          >
-            <input
-              ref={searchRef}
-              aria-label="Search music"
-              placeholder={`Search ${APIs[source].name}`}
-              value={searchQuery}
-              enterKeyHint="search"
-              onChange={(e) => changeSearch(e.target.value)}
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => {
-                  changeSearch('');
-                  searchRef.current?.focus();
-                }}
-              >
-                <Ic.x s={17} />
-              </button>
-            )}
-            <button type="submit" className="submit-search" aria-label="Submit search">
-              <Ic.search s={20} />
-            </button>
-          </form>
-          <button
-            className="mini-toggle"
-            aria-pressed={mini}
-            aria-label={mini ? 'Close mini player' : 'Open mini player'}
-            onClick={() => setMini((m) => !m)}
-          >
-            <Ic.disc s={20} />
-          </button>
-          <button className="avatar-btn" aria-label="Settings and account" onClick={() => setTab('profile')}>
-            {(user.email || '?')[0]}
-          </button>
-          {!online && (
-            <p className="offline" role="status">
-              <Ic.wifiOff s={16} />
-              You’re offline. Search, streaming and sign-in need a connection.
-            </p>
-          )}
-        </header>
-
-        {privateMode && (
-          <div className="session-bar" role="status">
-            Private session{' '}
-            <button className="link-btn" onClick={togglePrivate}>
-              End session
-            </button>
-          </div>
-        )}
-        {!currentSong && player.edits.length > 0 && (
-          <div className="session-bar">
-            Queue cleared{' '}
-            <button className="link-btn" onClick={() => player.undoQueue()}>
-              Undo
-            </button>
-          </div>
-        )}
-        <div className="page" key={`${tab}-${tab === 'details' ? selectedItem?.id : ''}`}>
-          {tab === 'home' && (
-            <HomePage user={user} feed={feed} account={account} player={player} selection={selection} row={row} />
-          )}
-          {tab === 'search' && <SearchPage search={search} selection={selection} row={row} />}
-          {tab === 'mood' && <MoodPage selection={selection} back={back} />}
-          {tab === 'details' && (
-            <DetailsPage
-              user={user}
-              collection={collection}
-              shares={shares}
-              selection={selection}
-              player={player}
-              row={row}
-              back={back}
-            />
-          )}
-          {tab === 'library' && (
-            <LibraryPage
-              user={user}
-              account={account}
-              collection={collection}
-              player={player}
-              selection={selection}
-              row={row}
-            />
-          )}
-          {tab === 'artist' && <ArtistPage selection={selection} player={player} row={row} back={back} />}
-          {tab === 'profile' && (
-            <SettingsPage
-              user={user}
-              install={install}
-              theme={theme}
-              account={account}
-              collection={collection}
-              player={player}
-              personal={personal}
-              privateMode={privateMode}
-              togglePrivate={togglePrivate}
-              setConfirmOut={setConfirmOut}
-            />
-          )}
+    <SongContext.Provider value={actions}>
+      <div className="shell" {...gestures}>
+        <Toaster position="top-center" toastOptions={TOAST} />
+        <a className="skip" href="#main">
+          Skip to content
+        </a>
+        <p className="sr" aria-live="polite">
+          {currentSong ? `${isPlaying ? 'Now playing' : 'Paused'}: ${getName(currentSong)}` : ''}
+        </p>
+        <div className="blobs" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
         </div>
-      </main>
-      <NowPlaying
-        player={player}
-        collection={collection}
-        selection={selection}
-        theaterMode={theaterMode}
-        setTheaterMode={setTheaterMode}
-        mini={mini}
-        setMini={setMini}
-        pop={pop}
-        setPop={setPop}
-      />{' '}
-      {/* Mobile nav */}
-      <nav className="bnav" aria-label="Main">
-        {NAV.map(([k, label, ic]) => {
-          const I = Ic[ic];
-          return (
-            <button
-              key={k}
-              className={navTab === k ? 'on' : ''}
-              aria-current={navTab === k ? 'page' : undefined}
-              onClick={() => setTab(k)}
+        <div className="yt-host" aria-hidden="true">
+          <div id="hidden-yt-player" />
+        </div>
+        {/* Rail (desktop) */}
+        <nav className="rail" aria-label="Main">
+          <div className="logo">void</div>
+          {NAV.map(([k, label, ic]) => {
+            const I = Ic[ic];
+            return (
+              <button
+                key={k}
+                className={navTab === k ? 'on' : ''}
+                aria-current={navTab === k ? 'page' : undefined}
+                onClick={() => setTab(k)}
+              >
+                <I />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+          <div className="grow" />
+          <button onClick={() => setConfirmOut(true)}>
+            <Ic.logout />
+            <span>Sign out</span>
+          </button>
+        </nav>
+        <main className="main" id="main" tabIndex={-1} ref={containerRef}>
+          <header className="top">
+            <div className="m-logo">void</div>
+            <form
+              className="search"
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                doSearch();
+              }}
             >
-              <I s={22} />
-              <span>{label}</span>
+              <input
+                ref={searchRef}
+                aria-label="Search music"
+                placeholder={`Search ${APIs[source].name}`}
+                value={searchQuery}
+                enterKeyHint="search"
+                onChange={(e) => changeSearch(e.target.value)}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    changeSearch('');
+                    searchRef.current?.focus();
+                  }}
+                >
+                  <Ic.x s={17} />
+                </button>
+              )}
+              <button type="submit" className="submit-search" aria-label="Submit search">
+                <Ic.search s={20} />
+              </button>
+            </form>
+            <button
+              className="mini-toggle"
+              aria-pressed={mini}
+              aria-label={mini ? 'Close mini player' : 'Open mini player'}
+              onClick={() => setMini((m) => !m)}
+            >
+              <Ic.disc s={20} />
             </button>
-          );
-        })}
-      </nav>
-      <PlaylistDialogs user={user} collection={collection} shares={shares} selection={selection} />{' '}
-      {confirmOut && (
-        <Modal titleId="modal-out-h" onClose={() => setConfirmOut(false)}>
-          <h2 id="modal-out-h">Sign out of Void?</h2>
-          <p className="sub">
-            Your music will stop. Your likes, playlists and history stay saved to your account.
-          </p>
-          <div className="acts">
-            <button className="btn" data-autofocus onClick={() => setConfirmOut(false)}>
-              Stay signed in
+            <button className="avatar-btn" aria-label="Settings and account" onClick={() => setTab('profile')}>
+              {(user.email || '?')[0]}
             </button>
-            <button className="btn danger" onClick={doSignOut}>
-              <Ic.logout s={18} />
-              Sign out
-            </button>
+            {!online && (
+              <p className="offline" role="status">
+                <Ic.wifiOff s={16} />
+                You’re offline. Search, streaming and sign-in need a connection.
+              </p>
+            )}
+          </header>
+
+          {privateMode && (
+            <div className="session-bar" role="status">
+              Private session{' '}
+              <button className="link-btn" onClick={togglePrivate}>
+                End session
+              </button>
+            </div>
+          )}
+          {!currentSong && player.edits.length > 0 && (
+            <div className="session-bar">
+              Queue cleared{' '}
+              <button className="link-btn" onClick={() => player.undoQueue()}>
+                Undo
+              </button>
+            </div>
+          )}
+          <SelectionBar player={player} collection={collection} />
+          <div className="page" key={`${tab}-${tab === 'details' ? selectedItem?.id : ''}`}>
+            {tab === 'home' && (
+              <HomePage
+                personal={personal}
+                user={user}
+                feed={feed}
+                account={account}
+                player={player}
+                selection={selection}
+                row={row}
+              />
+            )}
+            {tab === 'search' && <SearchPage search={search} selection={selection} row={row} />}
+            {tab === 'mood' && <MoodPage selection={selection} back={back} />}
+            {tab === 'details' && (
+              <DetailsPage
+                user={user}
+                collection={collection}
+                shares={shares}
+                selection={selection}
+                player={player}
+                row={row}
+                back={back}
+              />
+            )}
+            {tab === 'library' && (
+              <LibraryPage
+                personal={personal}
+                user={user}
+                account={account}
+                collection={collection}
+                player={player}
+                selection={selection}
+                row={row}
+              />
+            )}
+            {tab === 'artist' && <ArtistPage selection={selection} player={player} row={row} back={back} />}
+            {tab === 'profile' && (
+              <SettingsPage
+                user={user}
+                install={install}
+                theme={theme}
+                account={account}
+                collection={collection}
+                player={player}
+                personal={personal}
+                privateMode={privateMode}
+                togglePrivate={togglePrivate}
+                setConfirmOut={setConfirmOut}
+              />
+            )}
           </div>
-        </Modal>
-      )}
-      {ad && <AdBreak ad={ad} onDone={finishAd} />}
-    </div>
+        </main>
+        <NowPlaying
+          player={player}
+          collection={collection}
+          selection={selection}
+          theaterMode={theaterMode}
+          setTheaterMode={setTheaterMode}
+          mini={mini}
+          setMini={setMini}
+          pop={pop}
+          setPop={setPop}
+        />{' '}
+        {/* Mobile nav */}
+        <nav className="bnav" aria-label="Main">
+          {NAV.map(([k, label, ic]) => {
+            const I = Ic[ic];
+            return (
+              <button
+                key={k}
+                className={navTab === k ? 'on' : ''}
+                aria-current={navTab === k ? 'page' : undefined}
+                onClick={() => setTab(k)}
+              >
+                <I s={22} />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </nav>
+        {actions.target && (
+          <SongMenu
+            uid={user.uid}
+            target={actions.target}
+            search={search}
+            player={player}
+            selection={selection}
+            personal={personal}
+            collection={collection}
+            exitPlayer={() => {
+              setTheaterMode(false);
+              setPop(false);
+            }}
+          />
+        )}
+        <PlaylistDialogs user={user} collection={collection} shares={shares} selection={selection} />{' '}
+        {confirmOut && (
+          <Modal titleId="modal-out-h" onClose={() => setConfirmOut(false)}>
+            <h2 id="modal-out-h">Sign out of Void?</h2>
+            <p className="sub">
+              Your music will stop. Your likes, playlists and history stay saved to your account.
+            </p>
+            <div className="acts">
+              <button className="btn" data-autofocus onClick={() => setConfirmOut(false)}>
+                Stay signed in
+              </button>
+              <button className="btn danger" onClick={doSignOut}>
+                <Ic.logout s={18} />
+                Sign out
+              </button>
+            </div>
+          </Modal>
+        )}
+        {ad && <AdBreak ad={ad} onDone={finishAd} />}
+      </div>
+    </SongContext.Provider>
   );
 }

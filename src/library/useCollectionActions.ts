@@ -20,7 +20,7 @@ import { trimSong } from '../domain/userdata';
 import { useGroups, playlistRef } from './Groups';
 import type { Account } from '../account/useAccountLibrary';
 
-type LibraryTab = 'playlists' | 'liked' | 'recent' | 'artists' | 'recap' | 'stats';
+type LibraryTab = 'pinned' | 'smart' | 'hidden' | 'playlists' | 'liked' | 'recent' | 'artists' | 'recap' | 'stats';
 
 export function useCollectionActions(
   user: Pick<User, 'uid'>,
@@ -40,7 +40,7 @@ export function useCollectionActions(
   } | null>(null);
   const [savingPlaylist, setSavingPlaylist] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Playlist | null>(null);
-  const [songToAdd, setSongToAdd] = useState<Track | null>(null);
+  const [songsToAdd, setSongsToAdd] = useState<Track[] | null>(null);
   const [newPlaylistName, setNewPlaylistName] = useState('');
 
   const [libTab, setLibTab] = useState<LibraryTab>('playlists');
@@ -97,21 +97,24 @@ export function useCollectionActions(
   };
 
   const addToPlaylist = async (playlistId: string) => {
-    if (!songToAdd || savingPlaylist) return;
+    if (!songsToAdd || savingPlaylist) return;
     const target = userPlaylists.find((p) => p.id === playlistId);
     if (!target) return;
-    if (isGroup(target) && target.songs.length >= 200) return toast.error('This playlist already has 200 songs.');
-    if (target.songs?.some((song) => sameTrack(song, songToAdd))) {
-      toast('Already in this playlist');
-      return;
-    }
     setSavingPlaylist(true);
     try {
       const ref = playlistRef(user.uid, target);
-      const clean = trimSong(songToAdd);
-      await updateDoc(ref, { songs: arrayUnion(clean) });
-      toast.success('Added to Playlist');
-      setSongToAdd(null);
+      const added = await runTransaction(db, async (tx) => {
+        const previous = (await tx.get(ref)).data()?.songs;
+        if (!Array.isArray(previous)) throw Error('Missing playlist');
+        const fresh = songsToAdd.filter((item) => !previous.some((song) => sameTrack(song, item))).map(trimSong);
+        if (isGroup(target) && previous.length + fresh.length > 200) return -1;
+        if (fresh.length) tx.update(ref, { songs: [...previous, ...fresh] });
+        return fresh.length;
+      });
+      if (added < 0) return toast.error('Collaborative playlists can hold up to 200 songs.');
+      if (!added) return toast('Already in this playlist');
+      toast.success(added === 1 ? 'Added to Playlist' : added + ' songs added');
+      setSongsToAdd(null);
     } catch {
       toast.error('Couldn’t add the song. Please try again.');
     } finally {
@@ -176,8 +179,8 @@ export function useCollectionActions(
     savingPlaylist,
     deleteTarget,
     setDeleteTarget,
-    songToAdd,
-    setSongToAdd,
+    songsToAdd,
+    setSongsToAdd,
     newPlaylistName,
     setNewPlaylistName,
     libTab,

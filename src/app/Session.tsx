@@ -105,11 +105,15 @@ function App() {
       onSubmit={submitAuth}
       onReset={submitReset}
       notice={
-        window.location.hash.startsWith('#/join/')
-          ? 'Log in to review your collaborative playlist invitation.'
-          : parseShareHash(window.location.hash)
-            ? 'Log in to open the playlist someone shared with you.'
-            : ''
+        window.location.hash.startsWith('#/song?')
+          ? 'Log in to view this song.'
+          : window.location.hash.startsWith('#/room/')
+            ? 'Log in to review this listening room invitation.'
+            : window.location.hash.startsWith('#/join/')
+              ? 'Log in to review your collaborative playlist invitation.'
+              : parseShareHash(window.location.hash)
+                ? 'Log in to open the playlist someone shared with you.'
+                : ''
       }
     />
   );

@@ -1,3 +1,5 @@
+import type { Personal } from './usePersonal';
+import { SmartPlaylists, SavedItems } from './SavedItems';
 import { Ic } from '../ui/icons';
 import { decode, getName, getImg } from '../domain/display';
 import { topOf, fmtDuration } from '../domain/userdata';
@@ -14,6 +16,7 @@ const fmtDate = (ms: number) =>
   new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 interface Props {
+  personal: Personal;
   user: AppProps['user'];
   account: Account;
   collection: CollectionActions;
@@ -21,7 +24,7 @@ interface Props {
   selection: Selection;
   row: TrackRow;
 }
-export function LibraryPage({ user, account, collection, player, selection, row }: Props) {
+export function LibraryPage({ personal, user, account, collection, player, selection, row }: Props) {
   const { stats, likedSongs, history, followed } = account;
   const { rooms, userPlaylists, libTab, setLibTab, libraryQuery, setLibraryQuery, setImporting, openNewPlaylist } =
     collection;
@@ -41,11 +44,14 @@ export function LibraryPage({ user, account, collection, player, selection, row 
         {(
           [
             ['playlists', 'Playlists'],
+            ['pinned', 'Pinned'],
+            ['smart', 'Smart playlists'],
             ['liked', 'Liked songs'],
             ['recent', 'Recent'],
             ['artists', 'Artists'],
             ['recap', 'Year in review'],
             ['stats', 'Stats'],
+            ['hidden', 'Hidden'],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -65,10 +71,21 @@ export function LibraryPage({ user, account, collection, player, selection, row 
           Collaborative playlists are unavailable. Your personal playlists are still here.
         </p>
       )}
-      {libTab === 'recap' ? (
+      {libTab === 'smart' ? (
+        <SmartPlaylists
+          personal={personal}
+          account={account}
+          playlists={userPlaylists}
+          row={row}
+          player={player}
+        />
+      ) : libTab === 'hidden' || libTab === 'pinned' ? (
+        <SavedItems tab={libTab} personal={personal} playlists={userPlaylists} row={row} open={handleCardClick} />
+      ) : libTab === 'recap' ? (
         <Recap uid={user.uid} image={getImg} />
       ) : libTab !== 'stats' ? (
         <LibraryItems
+          personal={personal}
           tab={libTab}
           items={{ playlists: userPlaylists, liked: likedSongs, recent: history, artists: followed }[libTab]}
           query={libraryQuery}
