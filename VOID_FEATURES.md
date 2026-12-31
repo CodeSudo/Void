@@ -2,10 +2,10 @@
 
 ## Release checklist
 
-1. Keep the existing Firebase and catalog configuration from `.env.example`. The importer uses the same search providers as the app. It needs no Spotify credentials.
+1. Keep the existing Firebase and catalog configuration from `.env.example`. The importer uses the existing YouTube search service at `VITE_YT_API_BASE` for fallback. Check that it is configured in both preview and production before building. No Spotify credentials are needed.
 2. Compare `firestore.rules` with the rules in the target Firebase project. Preserve any unrelated project rules. Run the emulator checks below before publishing the combined rules.
 3. Publish the rules to the same project as `VITE_FIREBASE_PROJECT_ID` before releasing the app. In the Firebase console, use Firestore Database → Rules. The CLI alternative, after signing in and verifying the project, is `firebase deploy --only firestore:rules --project YOUR_PROJECT_ID`. That command replaces the project’s Firestore rules.
-4. Build and deploy the client through the existing Void hosting workflow. Verify device switching, listening rooms and collaborative invites on two test accounts. Deploying the web bundle alone leaves the new Firestore paths unavailable with the previous rules.
+4. Build and deploy the client through the existing Void hosting workflow. Verify device switching, listening rooms and collaborative invites on two test accounts. Test saving and reopening a playlist with more than 200 songs. The previous rules block the new `users/{uid}/playlists/{playlistId}/parts/{partId}` path.
 
 JioSaavn and YouTube are the supported music sources. Saved playlists skip entries from unsupported sources. Opening a library does not rewrite its playlist documents.
 
@@ -28,8 +28,16 @@ The new collections are created on first write. Existing personal playlists, sha
 | Daily mixes | Home → Daily mixes | Open a mix to review and save it, or use the play button. Suggestions use recent plays, likes, personal playlists, followed artists and the current catalog. The order rotates daily in local time. A new listener starts with catalog picks. |
 | Collaborative playlists | Library → New playlist → Collaborative playlist | The owner can enable a link, close invitations or remove all editors. Members can add and remove songs or leave. Personal playlists also offer **Collaborative copy**. The original stays private. |
 | Themes | Settings → Appearance | Choose Light, Dark or System and a preset or custom accent. Preferences are stored in this browser, including on the sign-in screen. |
-| Spotify playlist import | Library → Import from Spotify | Select an extracted `Playlist1.json` file or a CSV with track and artist names. Choose a playlist and a catalog, match songs, review or change choices, then save. |
+| Spotify playlist import | Library → Import from Spotify | Select an extracted `Playlist1.json` file or a CSV with track and artist names. Choose up to 10,000 tracks per playlist. Match, review and save one playlist. See [Spotify imports](#spotify-imports). |
 | Listening recap | Library → Year in review | Choose a year to see time listened, plays, monthly totals, top songs and artists. Only new qualifying listens are counted. Old lifetime totals have no per-play dates. |
+
+## Spotify imports
+
+1. In **Library → Import from Spotify**, select an extracted playlist JSON or CSV file of up to 20 MB. Choose one playlist and set its name. Void skips unsupported entries such as podcasts. If more than 10,000 valid tracks remain, reduce the playlist size or select another playlist. Direct Spotify links and Spotify sign-in are unsupported.
+2. The default **JioSaavn, then YouTube** searches YouTube only when JioSaavn has no playable title and artist match or its search fails. You can select either catalog alone. Matching sends title and artist queries to the selected services. The export file stays in your browser.
+3. Choose **Match**. Void searches up to three titles at once and saves progress after every 25 distinct title and artist pairs. Choose **Minimize** to browse while matching. Keep the tab open for work to continue. **Pause** also saves completed results from the current batch. If you close the tab, sign in to the same account in the same browser and choose **Resume import** to return to your last checkpoint.
+4. Check the source counts and the choices shown for each song. **Show unmatched** filters the review. Select an alternative, mark a song to skip, or choose **Retry unmatched** with either catalog or the default search. Retrying preserves your selections and explicit skips. Void skips repeats by default. Select **Keep repeated songs** to restore their original positions.
+5. **Save** creates one personal playlist in export order with only the selected tracks. The share link includes at most the first 200 tracks. The existing 200-song limit still applies to collaborative playlists.
 
 ## Storage and privacy
 
@@ -43,7 +51,8 @@ The new collections are created on first write. Existing personal playlists, sha
 - **Devices** uses `users/{uid}/sessions/current`. Sync starts enabled and can be switched off per account and browser in Settings → Devices. Turning it off stops sync on that device. The last saved session can still be available to the account on other devices.
 - The queue window holds up to 60 tracks around the current position, including duplicate entries, repeat and shuffle settings. Playback saves a checkpoint every 20 seconds and after actions such as seeking or pausing. A second device starts at the last saved position. Handoff requires a connection. The existing local resume queue is independent.
 - **Collaborative playlists** use `groups/{id}`. Each group holds up to 30 members including its owner and up to 200 songs. Invites start closed. Anyone signed in with the open link can read the playlist and member account IDs and choose to join. Closing the link preserves current members. Reopening reuses the same link. Removing all editors closes invitations. Only the owner can delete the group. Existing read-only links in `shares` remain separate.
-- **Import** reads a file of up to 20 MB locally. After you start matching, only title and artist queries are sent to the chosen search service. Void stores the tracks you approve in a personal playlist. The import accepts exported metadata, skips unsupported entries such as podcasts and splits lists into parts of up to 200 tracks. There is no direct Spotify URL or account connection.
+- **Import drafts** use IndexedDB for one draft per account in this browser. Drafts contain titles, artist names, search results and review choices. Saving or discarding clears the draft. When browser storage is unavailable, matching can continue in memory. Clearing site data removes saved progress.
+- **Personal playlists** keep their original document path. Large playlists use an ordered list of private part IDs on that document. Each part contains at most 200 tracks and 400 KiB of encoded metadata. Void stages the parts before publishing the playlist. Loading a large playlist incurs additional Firestore reads. Existing inline playlists need no backfill.
 - **Recaps** use `users/{uid}/years/{year}`. A play counts after 30 seconds or half the playable duration of a shorter track. Pauses and buffering do not advance the counter. Yearly writes use transactions to preserve updates from other devices. Artist and track rankings use the existing bounded counters. Skipped tracks and offline writes that fail to reach Firestore can leave gaps.
 - All sync, membership and recap operations use Firestore reads and writes. Check usage during rollout, especially the 20-second playback checkpoints and real-time listeners.
 
@@ -58,4 +67,4 @@ npm --prefix integration ci
 npm --prefix integration test
 ```
 
-The last command runs a local Firestore emulator with the `demo-void-qa` project. It checks invite and membership changes, real-time delivery, owner controls, account isolation, session handoff, concurrent recap updates, room broadcasts, stale room permissions, write-only reports and existing read-only shares. The test refuses to run without an emulator host.
+The last command runs a local Firestore emulator with the `demo-void-qa` project. It checks invite and membership changes, real-time delivery, owner controls, account isolation, session handoff, concurrent recap updates, room broadcasts, stale room permissions, write-only reports and existing read-only shares. It also saves and reloads 10,000 mixed-source tracks, checks edits and stale writes, and verifies cleanup and owner-only part access. The test refuses to run without an emulator host.

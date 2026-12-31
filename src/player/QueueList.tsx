@@ -1,3 +1,4 @@
+import { usePages } from '../ui/usePages';
 import { SongButton } from '../actions/SongButton';
 import type { Track, Artwork } from '../domain/music';
 import { useRef, useState } from 'react';
@@ -27,6 +28,7 @@ export default function QueueList({
   describe,
   image,
 }: QueueProps) {
+  const page = usePages(queue.length, 'Queue songs', 100, index);
   const drag = useRef<number | null>(null);
   const list = useRef<HTMLOListElement>(null);
   const [target, setTarget] = useState<number | null>(null);
@@ -39,12 +41,14 @@ export default function QueueList({
     if (from == null || from === to || !queue[to]) return;
     move(from, to);
     setAnnouncement(name(queue[from]) + ' moved to ' + (to + 1) + ' of ' + queue.length);
-    if (key)
+    if (key) {
+      page.show(to);
       requestAnimationFrame(() => {
-        const row = list.current?.children[to];
+        const row = list.current?.querySelector<HTMLElement>('[data-index="' + to + '"]');
         const button = row?.querySelector<HTMLButtonElement>('.' + key);
         (button?.disabled ? row?.querySelector<HTMLButtonElement>('.row-main') : button)?.focus();
       });
+    }
   }
 
   return (
@@ -52,13 +56,16 @@ export default function QueueList({
       <span className="sr" role="status">
         {announcement}
       </span>
-      <ol className="queue-list" aria-label="Play queue" ref={list}>
-        {queue.map((song, i) => {
+      {page.controls}
+      <ol start={page.start + 1} className="queue-list" aria-label="Play queue" ref={list}>
+        {queue.slice(page.start, page.end).map((song, offset) => {
+          const i = page.start + offset;
           const title = name(song);
           const active = i === index;
           return (
             <li
               data-song
+              data-index={i}
               key={i}
               className={'row q' + (active ? ' on' : '') + (target === i ? ' drop' : '')}
               aria-current={active ? 'true' : undefined}

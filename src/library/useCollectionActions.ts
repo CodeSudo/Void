@@ -1,3 +1,4 @@
+import { savePersonal, appendPersonal, deletePersonal, removePartSong } from './playlistStorage';
 import type { User } from 'firebase/auth';
 import { isGroup, type Track, type Playlist } from '../domain/music';
 import { trackKey } from '../domain/tracks';
@@ -12,7 +13,6 @@ import {
   arrayUnion,
   arrayRemove,
   collection,
-  addDoc,
 } from 'firebase/firestore';
 import { sameTrack } from '../domain/tracks';
 import { withoutOccurrence } from './library';
@@ -84,7 +84,7 @@ export function useCollectionActions(
     setSavingPlaylist(true);
     try {
       if (playlistDraft.collaborative) await rooms.create(name, playlistDraft.songs);
-      else await addDoc(collection(db, 'users', user.uid, 'playlists'), { name, songs: playlistDraft.songs });
+      else await savePersonal(doc(collection(db, 'users', user.uid, 'playlists')), name, playlistDraft.songs);
       if (!active.current) return;
       setPlaylistDraft(null);
       setLibraryQuery('');
@@ -103,14 +103,19 @@ export function useCollectionActions(
     setSavingPlaylist(true);
     try {
       const ref = playlistRef(user.uid, target);
-      const added = await runTransaction(db, async (tx) => {
-        const previous = (await tx.get(ref)).data()?.songs;
-        if (!Array.isArray(previous)) throw Error('Missing playlist');
-        const fresh = songsToAdd.filter((item) => !previous.some((song) => sameTrack(song, item))).map(trimSong);
-        if (isGroup(target) && previous.length + fresh.length > 200) return -1;
-        if (fresh.length) tx.update(ref, { songs: [...previous, ...fresh] });
-        return fresh.length;
-      });
+      const large = !isGroup(target) && (target.parts || target.songs.length + songsToAdd.length > 200);
+      const added = large
+        ? await appendPersonal(ref, target, songsToAdd)
+        : await runTransaction(db, async (tx) => {
+            const previous = (await tx.get(ref)).data()?.songs;
+            if (!Array.isArray(previous)) throw Error('Missing playlist');
+            const fresh = songsToAdd
+              .filter((item) => !previous.some((song) => sameTrack(song, item)))
+              .map(trimSong);
+            if (isGroup(target) && previous.length + fresh.length > 200) return -1;
+            if (fresh.length) tx.update(ref, { songs: [...previous, ...fresh] });
+            return fresh.length;
+          });
       if (added < 0) return toast.error('Collaborative playlists can hold up to 200 songs.');
       if (!added) return toast('Already in this playlist');
       toast.success(added === 1 ? 'Added to Playlist' : added + ' songs added');
@@ -126,7 +131,9 @@ export function useCollectionActions(
     if (savingPlaylist) return;
     setSavingPlaylist(true);
     try {
-      await deleteDoc(playlistRef(user.uid, pl));
+      const ref = playlistRef(user.uid, pl);
+      if (isGroup(pl)) await deleteDoc(ref);
+      else await deletePersonal(ref);
       setDeleteTarget(null);
       setLibraryQuery('');
       toast.success('Playlist deleted');
@@ -143,13 +150,15 @@ export function useCollectionActions(
     setSavingPlaylist(true);
     try {
       // arrayRemove would remove every identical entry from a saved queue.
-      const removed = await runTransaction(db, async (transaction) => {
-        const snapshot = await transaction.get(ref);
-        const songs = withoutOccurrence(snapshot.data()?.songs, index, song);
-        if (!songs) return false;
-        transaction.update(ref, { songs });
-        return true;
-      });
+      const removed = custom.parts
+        ? await removePartSong(ref, custom, song, index)
+        : await runTransaction(db, async (transaction) => {
+            const snapshot = await transaction.get(ref);
+            const songs = withoutOccurrence(snapshot.data()?.songs, index, song);
+            if (!songs) return false;
+            transaction.update(ref, { songs });
+            return true;
+          });
       if (removed) toast.success('Removed from playlist');
       else toast('The playlist changed. Check the song and try again.');
     } catch {
@@ -163,8 +172,9 @@ export function useCollectionActions(
     setLibTab('playlists');
     onDeleted();
   };
-  async function saveImport(name: string, tracks: Track[]) {
-    await addDoc(collection(db, 'users', user.uid, 'playlists'), { name, songs: tracks.map(trimSong) });
+  async function saveImport(id: string, name: string, tracks: Track[], progress: (percent: number) => void) {
+    await savePersonal(doc(db, 'users', user.uid, 'playlists', id), name, tracks, progress);
+    if (!active.current) return;
     setLibraryQuery('');
     setLibTab('playlists');
     toast.success('Playlist imported');

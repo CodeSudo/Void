@@ -57,9 +57,10 @@ export const APIs = {
   },
   youtube: {
     name: 'YouTube',
-    apiBase: import.meta.env.VITE_YT_API_BASE || 'http://localhost:3000',
+    apiBase: import.meta.env.VITE_YT_API_BASE?.trim() || (import.meta.env.DEV ? 'http://localhost:3000' : ''),
 
     search: async function (query: string, signal?: AbortSignal): Promise<Track[]> {
+      if (!this.apiBase) throw Error('YouTube search is not configured.');
       const base = this.apiBase.replace(/\/$/, '');
       const data = await fetchResults<Video[]>(`${base}/api/stream?query=${encodeURIComponent(query)}`, {
         signal,

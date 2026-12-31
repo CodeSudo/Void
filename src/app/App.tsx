@@ -1,3 +1,4 @@
+import SpotifyImport from '../library/SpotifyImport';
 import { useRoom, type Room } from '../player/useRoom';
 import { RoomBanner, RoomDialog } from '../player/RoomControls';
 import { SongContext, useSongActions } from '../actions/useSongActions';
@@ -285,6 +286,14 @@ function Workspace({
             </div>
           )}
           <RoomBanner controls={roomControls} />
+          <SpotifyImport
+            key={user.uid}
+            uid={user.uid}
+            visible={collection.importing}
+            open={() => collection.setImporting(true)}
+            close={() => collection.setImporting(false)}
+            save={collection.saveImport}
+          />
           <SelectionBar player={player} collection={collection} />
           <div className="page" key={`${tab}-${tab === 'details' ? selectedItem?.id : ''}`}>
             {tab === 'home' && (

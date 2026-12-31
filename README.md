@@ -18,6 +18,8 @@ If you already have `.env.local`, keep it. Set the Firebase client values for yo
 
 Void searches JioSaavn and YouTube. The JioSaavn search endpoint is configured in `src/catalog/api.ts`. Set `VITE_HOME_API` for the production home feed and `VITE_YT_API_BASE` to your YouTube search service. Local development uses the home proxy in `vite.config.ts`.
 
+The [Spotify importer](VOID_FEATURES.md#spotify-imports) accepts up to 10,000 tracks per playlist. The default search tries JioSaavn first and uses the YouTube service for missing matches. Make sure `VITE_YT_API_BASE` is set for each Vercel environment. Publish the updated Firestore rules before releasing large playlist storage.
+
 Keep private configuration on the server. The browser build exposes only the public configuration prefixes in `vite.config.ts`.
 
 ## Where to change the app
@@ -53,6 +55,6 @@ This checks formatting, runs the Node tests with `tsx`, checks the frontend with
 
 Every pull request and push to `main` runs the checks above with dummy private values. A second GitHub Actions job runs the Firestore emulator using a demo project. Neither job needs deployment credentials.
 
-For Firestore integration checks, run the [emulator suite](VOID_FEATURES.md#local-checks). The [release checklist](VOID_FEATURES.md#release-checklist) covers the new Firestore permissions for rooms and issue reports.
+For Firestore integration checks, run the [emulator suite](VOID_FEATURES.md#local-checks). The [release checklist](VOID_FEATURES.md#release-checklist) covers the new Firestore permissions for private playlist parts, rooms and issue reports.
 
 Before a release, check playback on desktop and mobile with a supported test source. Test native play and pause, switching tracks with a request in flight, a saved queue containing duplicates, and handoff between two devices. Check whether the host provides the manifest, service worker and icons referenced by the client. This repository does not bundle those assets.

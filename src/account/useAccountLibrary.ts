@@ -1,3 +1,4 @@
+import { personalReader } from '../library/playlistStorage';
 import type { User } from 'firebase/auth';
 import { trackList, type Track, type Playlist, type Artist } from '../domain/music';
 import type { Stats } from '../domain/userdata';
@@ -40,21 +41,18 @@ export default function useAccountLibrary(user: Pick<User, 'uid' | 'email'>) {
   useEffect(() => {
     let active = true;
     const profile = doc(db, 'users', uid);
+    const playlists = personalReader();
+    let version = 0;
     const unsubscribe = onSnapshot(
       collection(db, 'users', uid, 'playlists'),
-      (snapshot) => {
-        if (active)
-          setUserPlaylists(
-            snapshot.docs.map((d) => {
-              const data = d.data();
-              return {
-                id: d.id,
-                name: String(data.name || 'Untitled'),
-                songs: trackList(data.songs),
-                shareId: typeof data.shareId === 'string' ? data.shareId : undefined,
-              };
-            }),
-          );
+      async (snapshot) => {
+        const token = ++version;
+        playlists.prune(new Set(snapshot.docs.map((d) => d.id)));
+        const loaded = await Promise.all(snapshot.docs.map((d) => playlists.read(d).catch(() => null)));
+        if (!active || token !== version) return;
+        if (loaded.includes(null))
+          toast.error('A playlist couldn’t be loaded. Check your connection and refresh.');
+        setUserPlaylists(loaded.filter((list) => list !== null));
       },
       () => {
         if (active) toast.error('Couldn’t load your playlists.');
