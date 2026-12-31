@@ -1,0 +1,88 @@
+// Run from integration/firestore.mjs after loading the rules. Use the app's Firebase
+// dependency here so the actual storage module and the test share the same SDK.
+import assert from 'node:assert/strict';
+import { initializeApp, deleteApp } from 'firebase/app';
+import {
+  collection,
+  connectFirestoreEmulator,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  setDoc,
+} from 'firebase/firestore';
+import {
+  appendPersonal,
+  deletePersonal,
+  personalReader,
+  removePartSong,
+  savePersonal,
+} from '../src/library/playlistStorage.ts';
+
+const [host, port] = process.env.FIRESTORE_EMULATOR_HOST.split(':');
+const app = initializeApp({ projectId: 'demo-void-qa' }, 'playlist-storage');
+const db = getFirestore(app);
+connectFirestoreEmulator(db, host, Number(port), { mockUserToken: { sub: 'importer' } });
+const playlists = collection(db, 'users/importer/playlists');
+const ref = doc(playlists, 'large');
+const parts = collection(ref, 'parts');
+const reader = personalReader();
+const read = async () => reader.read(await getDoc(ref));
+const songs = Array.from({ length: 10000 }, (_, i) => ({
+  id: String(i),
+  name: 'Track ' + i,
+  primaryArtists: 'Artist ' + i,
+  ...(i % 2 ? { source: 'youtube' } : { source: 'saavn', downloadUrl: [{ url: 'fixture-' + i }] }),
+}));
+
+try {
+  const progress = [];
+  await savePersonal(ref, 'Full list', songs, (n) => progress.push(n));
+  assert.ok(progress.length > 2);
+  assert.equal(progress.at(-1), 100);
+  assert.equal((await getDocs(playlists)).size, 1);
+  const before = await read();
+  assert.equal(before.parts.length, 50);
+  assert.deepEqual(
+    before.songs.map((s) => s.id),
+    songs.map((s) => s.id),
+  );
+  assert.equal(before.songs[9999].source, 'youtube');
+  await savePersonal(ref, 'Replayed save', songs.slice(0, 203));
+  assert.equal((await read()).name, 'Full list');
+  assert.equal((await getDocs(parts)).size, 50);
+  assert.equal(await removePartSong(ref, before, songs[5000], 5000), true);
+  assert.equal(await removePartSong(ref, before, songs[5], 5), false, 'stale edit is rejected');
+  const updated = await read();
+  assert.equal(updated.songs.length, 9999);
+  assert.equal(updated.songs[5000].id, '5001');
+  assert.equal(updated.parts[0].id, before.parts[0].id);
+  assert.equal(await appendPersonal(ref, updated, [songs[0], songs[5000], songs[5000]]), 1);
+  assert.equal((await read()).songs.at(-1).id, '5000');
+  await deletePersonal(ref);
+  assert.equal((await getDocs(parts)).size, 0);
+  assert.equal((await getDocs(playlists)).size, 0);
+
+  await savePersonal(ref, 'Small', songs.slice(0, 200));
+  assert.equal((await read()).parts, undefined);
+  assert.equal(await appendPersonal(ref, await read(), [songs[200]]), 1);
+  const promoted = await read();
+  assert.equal(promoted.songs.length, 201);
+  assert.equal(promoted.parts.length, 2);
+  assert.equal(await removePartSong(ref, promoted, songs[200], 200), true);
+  assert.equal((await read()).parts.length, 1);
+  await deletePersonal(ref);
+
+  // Force a rejected header after staging several batches. No broken list or orphaned data.
+  await assert.rejects(savePersonal(ref, 'x'.repeat(1100000), songs.slice(0, 2000)));
+  assert.equal((await getDoc(ref)).exists(), false);
+  assert.equal((await getDocs(parts)).size, 0);
+  await setDoc(ref, { name: 'Missing segment', parts: ['missing'] });
+  await assert.rejects(read(), /Missing playlist part/);
+  await deletePersonal(ref);
+  console.log(
+    'PASS – 10,000 mixed-source tracks in one playlist, reload, deduplication, edits, conflict detection and cleanup',
+  );
+} finally {
+  await deleteApp(app);
+}

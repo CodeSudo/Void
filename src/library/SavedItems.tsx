@@ -1,5 +1,6 @@
+import { usePages } from '../ui/usePages';
 import { createPortal } from 'react-dom';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { providers, type Playlist } from '../domain/music';
 import { getImg } from '../domain/display';
 import { APIs } from '../catalog/api';
@@ -77,13 +78,17 @@ export function SmartPlaylists({
   const [draft, setDraft] = useState<SmartRule | null>(null);
   const [index, setIndex] = useState(-1);
   const [selected, setSelected] = useState(0);
-  const sources = {
-    liked: account.likedSongs,
-    recent: account.history,
-    playlists: playlists.flatMap((pl) => pl.songs),
-  };
+  const sources = useMemo(
+    () => ({
+      liked: account.likedSongs,
+      recent: account.history,
+      playlists: playlists.flatMap((pl) => pl.songs),
+    }),
+    [account.likedSongs, account.history, playlists],
+  );
   const current = rules[selected];
-  const songs = current ? smartSongs(current, sources) : [];
+  const songs = useMemo(() => (current ? smartSongs(current, sources) : []), [current, sources]);
+  const page = usePages(songs.length, 'Smart playlist songs');
   const dismiss = () => setDraft(null);
   function edit(i: number) {
     setIndex(i);
@@ -104,7 +109,10 @@ export function SmartPlaylists({
             className={'chip' + (i === selected ? ' on' : '')}
             key={i}
             aria-pressed={selected === i}
-            onClick={() => setSelected(i)}
+            onClick={() => {
+              setSelected(i);
+              page.show(0);
+            }}
           >
             {rule.name}
           </button>
@@ -128,7 +136,12 @@ export function SmartPlaylists({
             </button>
           </div>
           {songs.length ? (
-            <div className="rows one">{songs.map((s, i) => row(s, i, songs))}</div>
+            <>
+              {page.controls}
+              <div className="rows one">
+                {songs.slice(page.start, page.end).map((s, i) => row(s, page.start + i, songs))}
+              </div>
+            </>
           ) : (
             <p className="empty">No matches yet. Try fewer filters.</p>
           )}

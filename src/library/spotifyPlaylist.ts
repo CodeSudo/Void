@@ -10,11 +10,7 @@ export interface ImportList {
   songs: ImportTrack[];
   skipped: number;
 }
-export interface Match extends ImportTrack {
-  choices: Track[];
-  selected: number;
-  failed: boolean;
-}
+export const MAX_IMPORT = 10_000;
 
 // Playlist exports contain metadata. Keep only titles and credits, never audio or account details.
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
@@ -26,6 +22,11 @@ const clean = (value: unknown) =>
     .replace(/&amp;/g, '&')
     .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
     .trim();
+
+export function importKey(song: ImportTrack) {
+  // Keep punctuation-only names distinct, and don't collapse different artist credits.
+  return JSON.stringify([clean(song.title) || song.title, clean(song.artist) || song.artist]);
+}
 
 function entry(item: unknown): ImportTrack | null {
   if (!isRecord(item)) return null;
@@ -96,21 +97,19 @@ export function parseSpotify(source: string, fileName = 'Spotify playlist') {
     const items = list.items || (isRecord(list.tracks) ? list.tracks.items : list.tracks);
     if (!Array.isArray(items)) continue;
     const songs = items.map(entry).filter((song) => song !== null);
-    for (let i = 0; i < songs.length; i += 200) {
-      const part = songs.length > 200 ? ' · Part ' + (1 + i / 200) : '';
+    if (songs.length)
       result.push({
-        name: (text(list.name) || fallback) + part,
-        songs: songs.slice(i, i + 200),
+        name: text(list.name) || fallback,
+        songs,
         skipped: items.length - songs.length,
       });
-    }
   }
   if (!result.length)
     throw new Error('No tracks found. Choose Playlist1.json or a playlist CSV with titles and artists.');
   return result;
 }
 
-function playable(song: Track) {
+export function playable(song: Track) {
   return !!song?.id && typeof song.name === 'string' && !unavailable(song);
 }
 
@@ -119,37 +118,16 @@ export function bestMatch(input: ImportTrack, candidates: Track[]) {
   const artist = clean(input.artist.split(';')[0]);
   if (!title || !artist) return -1;
   return candidates.findIndex((song) => {
-    if (!playable(song) || clean(song.name) !== title) return false;
+    if (!playable(song)) return false;
     const performers = text(credit(song));
-    return clean(performers) === artist || performers.split(/[,;]/).some((name) => clean(name) === artist);
+    const matchesArtist =
+      clean(performers) === artist || performers.split(/[,;]/).some((name) => clean(name) === artist);
+    if (clean(song.name) === title && matchesArtist) return true;
+    if (song.source !== 'youtube') return false;
+    // YouTube Music artist channels and official uploads often wrap the same title.
+    // Leave covers, live versions, remixes and ambiguous credits for manual review.
+    const channel = clean(performers.replace(/\s*[-–—]\s*topic\s*$/i, ''));
+    const video = clean(song.name.replace(/\s*[\[(]official (?:music )?(?:video|audio)[\])]\s*$/i, ''));
+    return (channel === artist || matchesArtist) && (video === title || video === artist + ' ' + title);
   });
-}
-
-export async function matchNames(
-  songs: ImportTrack[],
-  search: (query: string, signal: AbortSignal) => Promise<Track[]>,
-  signal: AbortSignal,
-  progress: (count: number) => void,
-) {
-  const output: Match[] = [];
-  const cache = new Map<string, Track[]>();
-  for (const song of songs) {
-    if (signal.aborted) return null;
-    const query = song.title + ' ' + song.artist;
-    let choices = cache.get(query);
-    let failed = false;
-    if (!choices) {
-      try {
-        choices = (await search(query, signal)).filter(playable).slice(0, 5);
-        cache.set(query, choices);
-      } catch {
-        failed = true;
-        choices = [];
-      }
-    }
-    if (signal.aborted) return null;
-    output.push({ ...song, choices, selected: bestMatch(song, choices), failed });
-    progress(output.length);
-  }
-  return output;
 }

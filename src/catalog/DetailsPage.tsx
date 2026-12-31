@@ -1,3 +1,5 @@
+import { usePages } from '../ui/usePages';
+import { SHARE_MAX } from '../domain/userdata';
 import { isGroup } from '../domain/music';
 import { Ic } from '../ui/icons';
 import { getName, getDesc, getImg } from '../domain/display';
@@ -24,6 +26,7 @@ export function DetailsPage({ user, collection, shares, selection, player, row, 
   const { playSong, playShuffled } = player;
   const { rooms, openNewPlaylist, savingPlaylist, setDeleteTarget, removeFromPlaylist } = collection;
   const { sharing, sharePlaylist, saveShared } = shares;
+  const page = usePages(detailsSongs.length, 'Playlist songs');
   if (!selectedItem) return null;
   const isCustom = !!custom;
 
@@ -85,7 +88,7 @@ export function DetailsPage({ user, collection, shares, selection, player, row, 
                 onClick={() => sharePlaylist(custom)}
               >
                 <Ic.share s={18} />
-                Share
+                {detailsSongs.length > SHARE_MAX ? 'Share first ' + SHARE_MAX : 'Share'}
               </button>
             )}
             {selectedItem.mix && (
@@ -115,16 +118,22 @@ export function DetailsPage({ user, collection, shares, selection, player, row, 
           {loading && !isCustom && !selectedItem.mix ? (
             skeleton(4)
           ) : detailsSongs.length ? (
-            <div className="rows one">
-              {detailsSongs.map((s, i) =>
-                row(
-                  s,
-                  i,
-                  detailsSongs,
-                  isCustom ? { remove: (song, index) => removeFromPlaylist(custom, song, index) } : {},
-                ),
-              )}
-            </div>
+            <>
+              {page.controls}
+              <div className="rows one">
+                {detailsSongs
+                  .slice(page.start, page.end)
+                  .map((s, i) =>
+                    row(
+                      s,
+                      page.start + i,
+                      detailsSongs,
+                      isCustom ? { remove: (song, index) => removeFromPlaylist(custom, song, index) } : {},
+                    ),
+                  )}
+              </div>
+              {page.controls}
+            </>
           ) : (
             <p className="empty">No songs here yet. Use the plus button on any song to add it to this playlist.</p>
           )}

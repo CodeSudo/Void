@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { addYearPlay, calendarDay, countListen, dailyMixes, readSession, sessionData, SYNC_LIMIT } from '../src/library/listening.ts';
-import { bestMatch, matchNames, parseSpotify } from '../src/library/spotifyPlaylist.ts';
+import { bestMatch, parseSpotify } from '../src/library/spotifyPlaylist.ts';
 import { palette } from '../src/ui/themeColors.ts';
 
 const song = (n, fields = {}) => ({
@@ -122,9 +122,9 @@ test('CSV accepts quoted fields, escaped quotes, line breaks and BOM, and preser
   const [list] = parseSpotify('\ufeffTrack Name,Artist Name(s)\r\n"Hi, ""you""","A\nB"', 'Favorites.csv');
   assert.deepEqual(list.songs, [{ title: 'Hi, "you"', artist: 'A\nB' }]);
   assert.equal(list.name, 'Favorites');
-  const parts = parseSpotify('Title;Artist\n' + sample(201).map(s => s.name + ';' + s.primaryArtists).join('\n'));
-  assert.deepEqual(parts.map(p => p.songs.length), [200, 1]);
-  assert.equal(parts[1].songs[0].title, 'Track 201');
+  const playlists = parseSpotify('Title;Artist\n' + sample(201).map(s => s.name + ';' + s.primaryArtists).join('\n'));
+  assert.deepEqual(playlists.map(p => p.songs.length), [201]);
+  assert.equal(playlists[0].songs[200].title, 'Track 201');
   assert.throws(() => parseSpotify('Unknown,Header\nA,B'), /columns/);
   assert.throws(() => parseSpotify('Title,Artist\n"oops,A'), /quotation/);
 });
@@ -136,19 +136,4 @@ test('only an exact normalized title and artist are selected automatically', () 
     song(2, { name: 'Deja Vu', source: 'saavn', downloadUrl: [] })];
   assert.equal(bestMatch(request, result), -1);
   assert.equal(bestMatch(request, [...result, song(2, { name: 'Deja Vu!' })]), 4);
-});
-
-test('matching caches repeated songs, isolates provider errors and stops after cancellation', async () => {
-  const requests = sample(2).map(s => ({ title: s.name, artist: s.primaryArtists }));
-  const controller = new AbortController();
-  let calls = 0;
-  const search = async () => { if (++calls === 2) throw Error('offline'); return sample(2); };
-  const progress = [];
-  const rows = await matchNames([requests[0], ...requests], search, controller.signal, n => progress.push(n));
-  assert.equal(calls, 2);
-  assert.deepEqual(progress, [1, 2, 3]);
-  assert.deepEqual(rows.map(r => r.selected), [0, 0, -1]);
-  assert.equal(rows[2].failed, true);
-  assert.equal(await matchNames(requests, search, controller.signal, () => controller.abort()), null);
-  assert.equal(calls, 3);
 });

@@ -4,7 +4,6 @@ import Modal from '../ui/Modal';
 import { getImg } from '../domain/display';
 import { sameTrack } from '../domain/tracks';
 import { GroupDialogs } from './Groups';
-import SpotifyImport from './SpotifyImport';
 import type { AppProps } from '../app/types';
 import type { CollectionActions } from './useCollectionActions';
 import type { Sharing } from './useSharing';
@@ -20,8 +19,6 @@ export function PlaylistDialogs({ user, collection, shares, selection }: Props) 
   const {
     rooms,
     userPlaylists,
-    importing,
-    setImporting,
     playlistDraft,
     setPlaylistDraft,
     savingPlaylist,
@@ -36,7 +33,6 @@ export function PlaylistDialogs({ user, collection, shares, selection }: Props) 
     addToPlaylist,
     deletePlaylist,
     exitPlaylist,
-    saveImport,
   } = collection;
   const { shareModal, setShareModal, stopSharing, copyLink } = shares;
   const { handleCardClick } = selection;
@@ -51,7 +47,6 @@ export function PlaylistDialogs({ user, collection, shares, selection }: Props) 
 
         exit={exitPlaylist}
       />
-      {importing && <SpotifyImport close={() => setImporting(false)} save={saveImport} />}
       {playlistDraft && (
         <Modal
           as="form"

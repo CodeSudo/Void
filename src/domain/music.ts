@@ -63,6 +63,7 @@ export interface Playlist extends CatalogItem {
   id: string;
   songs: Track[];
   shareId?: string;
+  parts?: { id: string; count: number }[];
 }
 export interface Group extends Playlist {
   groupId: string;

@@ -77,9 +77,42 @@
   border-radius: 12px; padding: 6px 12px; background: var(--card); color: var(--ink); font-weight: 600;
 }
 .spotify-import progress { display: block; width: 100%; margin-top: 6px; accent-color: var(--accent); }
-.import-results { max-height: 34vh; overflow-y: auto; overscroll-behavior: contain; }
+.import-results { max-height: min(34dvh, 320px); overflow-y: auto; scroll-padding-block: 8px; }
 .import-results label { border-top: 1px dashed var(--line); padding: 12px 5px; font-size: .9rem; }
 .import-results select:disabled { color: var(--mute); border-color: var(--line); }
+
+.import-bar { background: var(--mint); font-weight: 700; }
+.spotify-import:has(.import-results) { gap: 10px; }
+.import-heading, .import-summary, .import-sources { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.import-heading, .import-summary { justify-content: space-between; }
+.import-heading .link-btn { min-height: 36px; }
+.import-title { font-size: 1.1rem; font-weight: 800; }
+.import-sources button { padding: 5px 9px; border: 2px solid transparent; border-radius: 10px; font-size: .82rem; font-weight: 750; background: var(--mint); }
+.import-sources button + button { background: var(--peach); }
+.import-sources button[aria-pressed="true"], .import-sources button:not(:disabled):hover { border-color: var(--ink); }
+.import-sources button:disabled { opacity: .65; cursor: default; }
+.spotify-import .import-footer { position: sticky; bottom: 0; justify-content: space-between; background: var(--card); border-top: 1px solid var(--line); padding-top: 10px; box-shadow: 0 20px 0 var(--card); }
+.spotify-import .import-footer .pri { margin-left: auto; }
+.spotify-import .track-pages { margin: 0; }
+.spotify-import .group-toggle { display: flex; min-height: 32px; margin: 0; }
+.import-filter, .import-retry, .track-pages { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.import-retry { align-items: flex-end; padding: 12px; background: var(--bg); border-radius: 14px; }
+.import-retry > * { flex: 1 1 160px; }
+.import-retry .btn { white-space: normal; min-height: 44px; height: auto; padding-block: 8px; }
+.track-pages { gap: 4px; margin-block: 8px; }
+.track-pages select { flex: 1; min-width: 0; max-width: 220px; border: var(--bw) solid var(--ink); border-radius: 12px; padding: 6px; background: var(--card); font-weight: 700; min-height: 40px; }
+.track-pages .chip { padding-inline: 10px; min-height: 40px; }
+.track-pages .chip:disabled { opacity: .5; cursor: default; }
+@media (max-width: 520px) {
+  .modal-box:has(.spotify-import) { padding: 16px; }
+  .spotify-import .import-heading h2 { font-size: 1rem; }
+  .spotify-import .import-footer .btn { padding-inline: 12px; }
+  .spotify-import .import-heading .link-btn { padding-inline: 0; font-size: .86rem; }
+  .spotify-import:has(.import-results) { gap: 8px; }
+  .track-pages { font-size: .82rem; }
+  .track-pages .chip { padding-inline: 6px; }
+  .spotify-import .track-pages select { padding-inline: 4px; }
+}
 
 /* Yearly listening summary */
 .year-review { padding: 28px 0; }
