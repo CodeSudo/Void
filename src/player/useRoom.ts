@@ -32,7 +32,7 @@ function align(player: Player, song: Track, state: Broadcast, force = false) {
     return;
   }
   if (force || Math.abs(player.progress - target) > (state.playing ? 1.5 : 0.3)) player.seekTo(target, true);
-  if (state.playing !== player.isPlaying || force) player.requestPlayback(state.playing, true);
+  if (!state.playing || !player.isPlaying || force) player.requestPlayback(state.playing, true);
 }
 
 export function useRoom(

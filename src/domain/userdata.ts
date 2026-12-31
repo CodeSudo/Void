@@ -1,6 +1,6 @@
 import { songMetadata } from './metadata';
 import type { FieldValue } from 'firebase/firestore';
-import { isRecord, isTrack, type Artwork, type PlaybackSnapshot, type Track } from './music';
+import { isRecord, supportedQueue, type Artwork, type PlaybackSnapshot, type Track } from './music';
 import { credit, playableTime } from './tracks';
 
 export interface Rank {
@@ -50,7 +50,6 @@ export function trimSong(s: Track) {
     image: Array.isArray(s.image) ? s.image.slice(-2) : s.image || '',
     downloadUrl: Array.isArray(s.downloadUrl) ? s.downloadUrl : [],
     duration: s.duration || 0,
-    previewDuration: s.previewDuration || 0,
     source: s.source || 'saavn',
   };
 }
@@ -98,19 +97,16 @@ export function loadResume(
 ): (Omit<PlaybackSnapshot, 'isPlaying'> & { savedAt: number }) | null {
   try {
     const r = JSON.parse(store.getItem(RKEY(uid)) || 'null');
-    if (
-      !r ||
-      r.v !== 1 ||
-      !Array.isArray(r.queue) ||
-      !Number.isInteger(r.qIndex) ||
-      !r.queue[r.qIndex]?.id ||
-      !r.queue.every(isTrack)
-    )
-      return null;
-    const dur = playableTime(r.queue[r.qIndex]);
-    const position = dur && r.position > dur - 3 ? 0 : +r.position || 0; // finished already: start the track over
+    if (!r || r.v !== 1) return null;
+    const restored = supportedQueue(r.queue, r.qIndex);
+    if (!restored) return null;
+    const { queue, qIndex, retained } = restored;
+    const dur = playableTime(queue[qIndex]);
+    const position = !retained || (dur && r.position > dur - 3) ? 0 : +r.position || 0;
     return {
       ...r,
+      queue,
+      qIndex,
       position: Math.max(0, position),
       volume: Number.isFinite(r.volume) ? Math.min(1, Math.max(0, r.volume)) : 1,
       repeatMode: ['none', 'all', 'one'].includes(r.repeatMode) ? r.repeatMode : 'none',

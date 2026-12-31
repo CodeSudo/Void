@@ -1,6 +1,13 @@
 import type { FieldValue } from 'firebase/firestore';
 import type { Stats } from '../domain/userdata';
-import { isRecord, isTrack, type Track, type Artist, type Playlist, type PlaybackSnapshot } from '../domain/music';
+import {
+  isRecord,
+  supportedQueue,
+  type Track,
+  type Artist,
+  type Playlist,
+  type PlaybackSnapshot,
+} from '../domain/music';
 import { trackKey as key, sameTrack, unavailable, playableTime } from '../domain/tracks';
 import { firstArtistName, trimSong, mergeStats } from '../domain/userdata';
 
@@ -131,20 +138,19 @@ export function readSession(data: unknown, writer: string): RemoteSession | null
     typeof data.writer !== 'string' ||
     data.writer === writer ||
     !Array.isArray(data.queue) ||
-    typeof data.qIndex !== 'number' ||
-    !Number.isInteger(data.qIndex) ||
-    !data.queue[data.qIndex] ||
-    data.queue.length > SYNC_LIMIT ||
-    !data.queue.every(isTrack)
+    data.queue.length > SYNC_LIMIT
   )
     return null;
-  const song = data.queue[data.qIndex];
+  const restored = supportedQueue(data.queue, data.qIndex);
+  if (!restored?.retained) return null;
+  const { queue, qIndex } = restored;
+  const song = queue[qIndex];
   const duration = playableTime(song);
   const position =
     typeof data.position === 'number' && Number.isFinite(data.position) ? Math.max(0, data.position) : 0;
   return {
-    queue: data.queue,
-    qIndex: data.qIndex,
+    queue,
+    qIndex,
     song,
     position: duration && position >= duration - 2 ? 0 : position,
     playing: data.playing === true,

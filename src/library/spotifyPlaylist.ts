@@ -111,8 +111,7 @@ export function parseSpotify(source: string, fileName = 'Spotify playlist') {
 }
 
 function playable(song: Track) {
-  if (!song?.id || typeof song.name !== 'string' || unavailable(song)) return false;
-  return song.source === 'youtube' || song.downloadUrl?.some((item) => item?.url);
+  return !!song?.id && typeof song.name === 'string' && !unavailable(song);
 }
 
 export function bestMatch(input: ImportTrack, candidates: Track[]) {

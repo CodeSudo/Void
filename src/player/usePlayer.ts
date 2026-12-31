@@ -1,3 +1,4 @@
+import { pauseSources } from './controls';
 import { QUALITIES, network } from '../domain/quality';
 import { useEffect, useRef, useState, useReducer } from 'react';
 import toast from 'react-hot-toast';
@@ -6,9 +7,7 @@ import type { Track, Repeat } from '../domain/music';
 import type { Stats } from '../domain/userdata';
 import { clearResume, saveResume, loadResume } from '../domain/userdata';
 import { getName } from '../domain/display';
-import { APIs } from '../catalog/api';
-import { attachStream } from './soundCloudStream';
-import { audioSource, playableTime, sameTrack, unavailable, preview } from '../domain/tracks';
+import { audioSource, playableTime, sameTrack, unavailable } from '../domain/tracks';
 import { readSetting, writeSetting } from '../library/library';
 import { createEq, fadeVolume, cancelFade, EQ_PRESETS } from './audioFx';
 import { useHandoff } from './useHandoff';
@@ -70,12 +69,6 @@ export function usePlayer({
   const altAudioRef = useAudioElement();
 
   const playbackRequest = useRef(0);
-  const soundCloud = useRef<AbortController | null>(null);
-  const disconnectStream = () => {
-    soundCloud.current?.abort();
-    soundCloud.current = null;
-  };
-
   // Player State
   const [isPlaying, setIsPlaying] = useState(false);
   const [buffering, setBuffering] = useState(false);
@@ -113,7 +106,7 @@ export function usePlayer({
   const { volume, speed, muted, sleepMin, applySleep, applySpeed, toggleMute, changeVol } = usePlaybackControls(
     audioRef,
     ytPlayerRef,
-    setIsPlaying,
+    () => requestPlayback(false),
   );
   const ads = useAdBreak<PlayRequest>(user.uid, () => {
     ++playbackRequest.current;
@@ -144,8 +137,7 @@ export function usePlayer({
 
   const playSong = async (list: Track[], idx: number, opts: PlayOptions = {}) => {
     if (!active.current || !list?.[idx]) return;
-    if (unavailable(list[idx])) return toast.error('No preview available for this track.');
-    // Never queue an unplayable preview alongside selectable results.
+    if (unavailable(list[idx])) return toast.error('This track is unavailable.');
     if (list.some(unavailable)) {
       idx = list.slice(0, idx).filter((song) => !unavailable(song)).length;
       list = list.filter((song) => !unavailable(song));
@@ -153,8 +145,7 @@ export function usePlayer({
 
     if (following && !opts.fromRoom && !opts.afterAd) detachGuest();
     if (!opts.afterAd && ads.defer({ list, idx, opts })) return;
-    const request = ++playbackRequest.current;
-    disconnectStream();
+    ++playbackRequest.current;
     setPlayError(false);
     dispatch({ type: 'select', queue: list, index: idx });
     const s = list[idx];
@@ -184,41 +175,6 @@ export function usePlayer({
       ytPlayerRef.current.pauseVideo();
     }
 
-    if (s.source === 'soundcloud') {
-      audioRef.current.pause();
-      ensureElement(s);
-      const element = audioRef.current;
-      const controller = new AbortController();
-      soundCloud.current = controller;
-      const { signal } = controller;
-      const isCurrent = () => !signal.aborted && active.current && request === playbackRequest.current;
-      const failed = () => {
-        if (!isCurrent()) return;
-        disconnectStream();
-        element.pause();
-        setPlayError(true);
-        setIsPlaying(false);
-        setBuffering(false);
-        toast.error('SoundCloud could not play this track.');
-      };
-      setIsPlaying(false);
-      setBuffering(true);
-      const notice = toast.loading('Loading SoundCloud stream…');
-      try {
-        const url = await APIs.soundcloud.getStreamUrl(s.id, signal);
-        if (!isCurrent()) return;
-        await attachStream(element, url, signal, failed);
-        if (!isCurrent()) return;
-        element.volume = volumeRef.current;
-        if (resumeAt > 0) seekWhenReady(element, resumeAt);
-        playAudio(element, s);
-      } catch {
-        failed();
-      } finally {
-        toast.dismiss(notice);
-      }
-      return;
-    }
     const url = audioSource(s, quality)?.url || '';
 
     if (url) {
@@ -279,14 +235,19 @@ export function usePlayer({
 
   // Send explicit commands to the engine. A second OS event can arrive before React has rendered the first.
   const requestPlayback = (playing: boolean, fromRoom = false) => {
-    if (!currentSong || ads.isOpen()) return;
     if (!playing) {
-      if (following && !fromRoom) detachGuest();
-      if (currentSong.source === 'youtube') ytPlayerRef.current?.pauseVideo?.();
-      else audioRef.current.pause();
+      pauseSources({
+        audio: audioRef.current,
+        alternate: altAudioRef.current,
+        video: ytPlayerRef.current,
+        following,
+        fromRoom,
+        detachGuest,
+      });
       setIsPlaying(false);
       return;
     }
+    if (!currentSong || ads.isOpen()) return;
     if (pendingLoad.current || playError) {
       playSong(queue, qIndex, { fromRoom });
       return;
@@ -318,7 +279,6 @@ export function usePlayer({
   const loadPaused = (list: Track[], index: number, position: number) => {
     if (!list[index]) return;
     ++playbackRequest.current;
-    disconnectStream();
     audioRef.current.pause();
     altAudioRef.current.pause();
     ytPlayerRef.current?.pauseVideo?.();
@@ -354,7 +314,6 @@ export function usePlayer({
     const next = queue.filter((_, i) => i !== idx);
     if (idx !== qIndex) return;
     ++playbackRequest.current;
-    disconnectStream();
     audioRef.current.pause();
     altAudioRef.current.pause();
     ytPlayerRef.current?.pauseVideo?.();
@@ -407,7 +366,7 @@ export function usePlayer({
   useEffect(() => {
     if (qIndex >= 0 && qIndex < queue.length - 1) {
       const nextSong = queue[qIndex + 1];
-      if (nextSong.source !== 'youtube' && nextSong.source !== 'soundcloud') {
+      if (nextSong.source !== 'youtube') {
         const nextUrl = audioSource(nextSong, quality)?.url;
         if (nextUrl) {
           preloaderRef.current.src = nextUrl;
@@ -563,14 +522,6 @@ export function usePlayer({
       }
     };
     const evts = {
-      loadedmetadata: () => {
-        const track = latest.current.song;
-        const seconds = a.duration;
-        if (!live() || pendingLoad.current || !preview(track) || !Number.isFinite(seconds) || seconds <= 0) return;
-        if (!track.downloadUrl?.some((item) => item.url === a.currentSrc || item.url === a.src)) return;
-        setDuration(seconds);
-        dispatch({ type: 'preview', song: track, seconds });
-      },
       timeupdate: onTime,
       ended: () => {
         if (live()) onTrackEndRef.current();
@@ -717,7 +668,6 @@ export function usePlayer({
       n != null &&
       next &&
       next.source !== 'youtube' &&
-      next.source !== 'soundcloud' &&
       Array.isArray(next.downloadUrl) &&
       next.downloadUrl.length
     )
@@ -845,7 +795,6 @@ export function usePlayer({
       active.current = false;
       ++playbackRequest.current;
       persist();
-      disconnectStream();
       for (const element of [audioRef.current, altAudioRef.current, preloaderRef.current]) retire(element);
       eqRef.current.engine?.close();
       toast.remove();

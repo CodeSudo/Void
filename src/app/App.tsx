@@ -93,7 +93,7 @@ function Workspace({
     following,
     detachGuest: () => {
       setRoom(null);
-      toast('Left the room for local playback.');
+      toast('Left the listening room.');
     },
     autoplay: personal.autoplay,
     recommend: (seed, skip) =>

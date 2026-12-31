@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react';
+import { scheduleSleep } from './controls';
+import { useState, useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
 
 export function usePlaybackControls(
   audioRef: React.MutableRefObject<HTMLAudioElement>,
   ytPlayerRef: React.RefObject<YT.Player>,
-  setIsPlaying: (playing: boolean) => void,
+  onSleep: () => void,
 ) {
   const [volume, setVolume] = useState(1);
 
@@ -12,17 +13,14 @@ export function usePlaybackControls(
   const [muted, setMuted] = useState(false);
   const [sleepMin, setSleepMin] = useState(0);
 
-  // Sleep timer
+  const expire = useRef(onSleep);
+  expire.current = () => {
+    onSleep();
+    setSleepMin(0);
+    toast('Sleep timer ended. Playback paused.');
+  };
   useEffect(() => {
-    if (!sleepMin) return;
-    const t = setTimeout(() => {
-      audioRef.current.pause();
-      ytPlayerRef.current?.pauseVideo?.();
-      setIsPlaying(false);
-      setSleepMin(0);
-      toast('Sleep timer ended. Playback paused.');
-    }, sleepMin * 60000);
-    return () => clearTimeout(t);
+    if (sleepMin) return scheduleSleep(sleepMin, expire);
   }, [sleepMin]);
 
   const applySleep = (m: number) => {

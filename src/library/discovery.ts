@@ -1,4 +1,4 @@
-import { isRecord, type Track } from '../domain/music';
+import { isProvider, isRecord, type Track } from '../domain/music';
 import { trackKey, unavailable } from '../domain/tracks';
 import { creditsOf, albumOf } from '../domain/metadata';
 
@@ -12,7 +12,9 @@ export interface SmartRule {
 export function isRule(value: unknown): value is SmartRule {
   return (
     isRecord(value) &&
-    ['all', 'liked', 'recent', 'playlists'].includes(String(value.from)) &&
+    typeof value.from === 'string' &&
+    ['all', 'liked', 'recent', 'playlists'].includes(value.from) &&
+    (value.provider === '' || isProvider(value.provider)) &&
     ['name', 'artist', 'language', 'provider'].every((field) => typeof value[field] === 'string')
   );
 }

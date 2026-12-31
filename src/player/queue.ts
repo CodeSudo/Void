@@ -1,5 +1,5 @@
 import type { Track } from '../domain/music';
-import { reorder, sameTrack } from '../domain/tracks';
+import { reorder } from '../domain/tracks';
 
 export interface PlayQueue {
   queue: Track[];
@@ -9,8 +9,7 @@ type Action =
   | { type: 'select'; queue: Track[]; index: number }
   | { type: 'move'; from: number; to: number }
   | { type: 'remove'; index: number }
-  | { type: 'insert'; song: Track; next: boolean }
-  | { type: 'preview'; song: Track; seconds: number };
+  | { type: 'insert'; song: Track; next: boolean };
 
 export const emptyQueue: PlayQueue = { queue: [], qIndex: -1 };
 export function queueReducer(state: PlayQueue, action: Action): PlayQueue {
@@ -34,13 +33,5 @@ export function queueReducer(state: PlayQueue, action: Action): PlayQueue {
       next.splice(action.next ? qIndex + 1 : next.length, 0, action.song);
       return { queue: next, qIndex: Math.max(0, qIndex) };
     }
-    case 'preview':
-      if (!Number.isFinite(action.seconds) || action.seconds <= 0) return state;
-      return {
-        qIndex,
-        queue: queue.map((item) =>
-          sameTrack(item, action.song) ? { ...item, previewDuration: action.seconds } : item,
-        ),
-      };
   }
 }

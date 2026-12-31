@@ -27,7 +27,7 @@ function rate(item: Resource) {
 
 export function audioSource(song: Track, preference: string, info = network()) {
   const options = Array.isArray(song?.downloadUrl) ? song.downloadUrl.filter((item) => item?.url) : [];
-  if (song.source && song.source !== 'saavn') return options.at(-1);
+  if (song.source && song.source !== 'saavn') return undefined;
   const desired = preferredQuality(preference, info);
   const exact = options.find((item) => item.quality === desired);
   if (exact) return exact;

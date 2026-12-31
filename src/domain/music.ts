@@ -1,4 +1,4 @@
-export const providers = ['saavn', 'itunes', 'soundcloud', 'qobuz', 'youtube'] as const;
+export const providers = ['saavn', 'youtube'] as const;
 export type Provider = (typeof providers)[number];
 export type Repeat = 'none' | 'one' | 'all';
 export type TrackId = string | number;
@@ -32,7 +32,6 @@ export interface Track extends TrackIdentity, Credits {
   primaryArtistsId?: TrackId;
   downloadUrl?: Resource[];
   duration?: number | string;
-  previewDuration?: number;
   language?: string;
   year?: string | number;
   album?: unknown;
@@ -104,4 +103,21 @@ export function isTrack(value: unknown): value is Track {
 }
 export function trackList(value: unknown): Track[] {
   return Array.isArray(value) ? value.filter(isTrack) : [];
+}
+
+// Preserve the selected occurrence after removing unsupported entries. Do not substitute a
+// different recording when a user asks to resume an active device session.
+export function supportedQueue(raw: unknown, index: unknown) {
+  if (
+    !Array.isArray(raw) ||
+    typeof index !== 'number' ||
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index >= raw.length
+  )
+    return null;
+  const queue = trackList(raw);
+  if (!queue.length) return null;
+  const qIndex = Math.min(trackList(raw.slice(0, index)).length, queue.length - 1);
+  return { queue, qIndex, retained: isTrack(raw[index]) };
 }

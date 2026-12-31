@@ -29,7 +29,7 @@ service cloud.firestore {
     }
 
     function songIdentity(d) {
-      return d.source in ['saavn','itunes','soundcloud','qobuz','youtube']
+      return d.source in ['saavn','youtube']
         && d.id is string && d.id.matches('[a-zA-Z0-9_.:-]{1,128}')
         && d.name is string && d.name.size() > 0 && d.name.size() <= 180;
     }

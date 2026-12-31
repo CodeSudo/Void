@@ -90,7 +90,7 @@ export function SearchPage({ search, selection, row }: Props) {
         <p className="search-summary" role="status">
           {results.state === 'loading'
             ? 'Searching'
-            : results.state === 'error' || results.state === 'disabled'
+            : results.state === 'error'
               ? 'Search failed on'
               : 'Results from'}{' '}
           {APIs[source].name} for “{searched}”
@@ -102,11 +102,6 @@ export function SearchPage({ search, selection, row }: Props) {
             <div key={i} className="sk" />
           ))}
         </div>
-      )}
-      {results.state === 'disabled' && (
-        <p className="notice" role="alert">
-          {APIs[source].name} isn’t configured on this server. Choose another source.
-        </p>
       )}
       {(results.state === 'error' || !!results.missing?.length) && (
         <div className="notice" role="alert">

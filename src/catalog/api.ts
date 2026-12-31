@@ -1,29 +1,9 @@
 import { songMetadata } from '../domain/metadata';
-import { auth } from '../platform/firebase';
-import { providerClient } from './providerClient';
 import { artistIdOf } from '../domain/userdata';
-import {
-  isRecord,
-  type CatalogItem,
-  type Credits,
-  type Resource,
-  type Track,
-  type TrackId,
-} from '../domain/music';
+import { isRecord, type CatalogItem, type Credits, type Resource, type Track } from '../domain/music';
 import { credit } from '../domain/tracks';
 import { fetchResults, list } from './catalog';
 
-interface AppleTrack {
-  trackId: TrackId;
-  trackName: string;
-  artistName: string;
-  artistId?: TrackId;
-  collectionId?: TrackId;
-  collectionName?: string;
-  artworkUrl100?: string;
-  previewUrl?: string;
-  trackTimeMillis?: number;
-}
 interface Video extends Credits {
   videoId: string;
   name?: string;
@@ -75,27 +55,6 @@ export const APIs = {
       }));
     },
   },
-  itunes: {
-    name: 'Apple Music',
-    search: async (query: string, signal?: AbortSignal): Promise<Track[]> => {
-      const data = await fetchResults<{ results: AppleTrack[] }>(
-        `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=25`,
-        { signal },
-      );
-      return list(data.results).map((item) => ({
-        id: String(item.trackId),
-        name: item.trackName,
-        primaryArtists: item.artistName,
-        artistId: item.artistId,
-        album: { id: item.collectionId, name: item.collectionName },
-        image: [{ url: item.artworkUrl100 ? item.artworkUrl100.replace('100x100bb', '500x500bb') : '' }],
-        downloadUrl: item.previewUrl ? [{ url: item.previewUrl, quality: 'preview' }] : [],
-        duration: Math.floor((item.trackTimeMillis || 0) / 1000),
-        source: 'itunes',
-      }));
-    },
-  },
-  ...providerClient(() => auth.currentUser?.getIdToken()),
   youtube: {
     name: 'YouTube',
     apiBase: import.meta.env.VITE_YT_API_BASE || 'http://localhost:3000',

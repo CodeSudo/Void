@@ -1,4 +1,4 @@
-import { isProvider, type Track, type Provider } from '../domain/music';
+import { providers, isProvider, type Track, type Provider } from '../domain/music';
 import type { ImportList, Match } from './spotifyPlaylist';
 import { useEffect, useRef, useState } from 'react';
 import { APIs } from '../catalog/api';
@@ -136,10 +136,9 @@ export default function SpotifyImport({
                   setReview(null);
                 }}
               >
-                {(['saavn', 'youtube', 'itunes'] as const).map((p) => (
+                {providers.map((p) => (
                   <option key={p} value={p}>
                     {APIs[p].name}
-                    {p === 'itunes' ? ' · previews' : ''}
                   </option>
                 ))}
               </select>

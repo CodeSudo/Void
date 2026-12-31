@@ -27,16 +27,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
-        # Dummy values exercise both the current and retired environment names.
+        # Exercise the boundary between public endpoints and server configuration.
         env:
-          SOUNDCLOUD_CLIENT_ID: fixture-sc-client-id
-          SOUNDCLOUD_CLIENT_SECRET: fixture-sc-client-secret
-          QOBUZ_TOKEN: fixture-qb-private-token
-          QOBUZ_USER_ID: fixture-qb-user-id
-          VITE_SOUNDCLOUD_CLIENT_ID: fixture-old-sc-id
-          VITE_SOUNDCLOUD_CLIENT_SECRET: fixture-old-sc-secret
-          VITE_QOBUZ_TOKEN: fixture-old-qb-token
-          VITE_QOBUZ_USER_ID: fixture-old-qb-uid
+          VITE_PRIVATE_CANARY: fixture-private-canary
+          RAZORPAY_KEY_SECRET: fixture-payment-secret
+          FIREBASE_SERVICE_ACCOUNT: fixture-service-account
 
   firestore:
     name: Firestore rules and account isolation

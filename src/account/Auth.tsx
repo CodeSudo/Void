@@ -3,7 +3,7 @@ import { Ic } from '../ui/icons';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PERKS = [
-  'One search across JioSaavn, Apple Music, SoundCloud, Qobuz and YouTube.',
+  'Search JioSaavn and YouTube in one place.',
   'Likes, playlists and history stay with your account on every device.',
   'Synced lyrics, crossfade, an equalizer and a sleep timer built into the player.',
 ];
