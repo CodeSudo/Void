@@ -50,13 +50,20 @@ export function summary({ plan, rows }: ImportJob) {
   const unmatched: number[] = [];
   const pending: number[] = [];
   const selected: Track[] = [];
+  const sources: Record<Provider, { count: number; indexes: number[] }> = {
+    saavn: { count: 0, indexes: [] },
+    youtube: { count: 0, indexes: [] },
+  };
+  const reviewed = new Set<number>();
   const seen = new Set<string>();
   let failed = 0,
     duplicates = 0;
   rows.forEach((row, i) => {
     if (!row || (row.selected === UNMATCHED && row.attempt < plan.attempt)) pending.push(i);
-    if (row?.selected === UNMATCHED) unmatched.push(i);
-    if (row?.failed) failed++;
+    if (row?.selected === UNMATCHED) {
+      unmatched.push(i);
+      if (row.failed) failed++;
+    }
   });
   for (const i of plan.order) {
     const row = rows[i];
@@ -69,8 +76,12 @@ export function summary({ plan, rows }: ImportJob) {
     }
     seen.add(key);
     selected.push(track);
+    const source = sources[track.source ?? 'saavn'];
+    source.count++;
+    if (!reviewed.has(i)) source.indexes.push(i);
+    reviewed.add(i);
   }
-  return { unmatched, pending, selected, failed, duplicates };
+  return { unmatched, pending, selected, failed, duplicates, sources };
 }
 
 type Search = (source: Provider, query: string, signal: AbortSignal) => Promise<Track[]>;

@@ -87,8 +87,10 @@
 .import-heading, .import-summary { justify-content: space-between; }
 .import-heading .link-btn { min-height: 36px; }
 .import-title { font-size: 1.1rem; font-weight: 800; }
-.import-sources span { padding: 3px 9px; border-radius: 8px; font-size: .82rem; font-weight: 750; background: var(--mint); }
-.import-sources span + span { background: var(--peach); }
+.import-sources button { padding: 5px 9px; border: 2px solid transparent; border-radius: 10px; font-size: .82rem; font-weight: 750; background: var(--mint); }
+.import-sources button + button { background: var(--peach); }
+.import-sources button[aria-pressed="true"], .import-sources button:not(:disabled):hover { border-color: var(--ink); }
+.import-sources button:disabled { opacity: .65; cursor: default; }
 .spotify-import .import-footer { position: sticky; bottom: 0; justify-content: space-between; background: var(--card); border-top: 1px solid var(--line); padding-top: 10px; box-shadow: 0 20px 0 var(--card); }
 .spotify-import .import-footer .pri { margin-left: auto; }
 .spotify-import .track-pages { margin: 0; }

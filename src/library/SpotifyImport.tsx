@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { providers, isProvider } from '../domain/music';
+import { providers, isProvider, type Provider } from '../domain/music';
 import { APIs } from '../catalog/api';
 import { credit } from '../domain/tracks';
 import Modal from '../ui/Modal';
@@ -151,22 +151,35 @@ function Review({
   actions: ReturnType<typeof useSpotifyImport>;
 }) {
   const [provider, setProvider] = useState(job.plan.provider);
-  const [unmatchedOnly, setFilter] = useState(false);
-  const { unmatched, selected, failed, duplicates } = results;
+  const [view, setView] = useState<Provider | 'unmatched' | 'all'>('all');
+  const { unmatched, selected, failed, duplicates, sources } = results;
   const { plan, rows } = job;
-  const videos = selected.filter((track) => track.source === 'youtube').length;
-  const filter = unmatchedOnly && unmatched.length > 0;
-  const page = usePages(filter ? unmatched.length : rows.length, 'Review songs', 25);
+  const indexes = view === 'all' ? null : view === 'unmatched' ? unmatched : sources[view].indexes;
+  const filter = indexes?.length ? view : 'all';
+  const page = usePages(indexes?.length || rows.length, 'Review songs', 25);
+  function switchView(next: typeof view) {
+    setView(next === filter ? 'all' : next);
+    page.show(0);
+  }
   return (
     <>
-      <div className="import-summary" role="status">
-        <p>
+      <div className="import-summary">
+        <p role="status">
           <b>{count(selected.length)} selected</b> · {unmatched.length} unmatched
           {failed > 0 && ' (' + failed + ' searches failed)'}
         </p>
-        <div className="import-sources">
-          <span>{selected.length - videos} JioSaavn</span>
-          <span>{videos} YouTube</span>
+        <div className="import-sources" role="group" aria-label="Filter by source">
+          {providers.map((source) => (
+            <button
+              type="button"
+              key={source}
+              aria-pressed={filter === source}
+              disabled={!sources[source].count}
+              onClick={() => switchView(source)}
+            >
+              {sources[source].count} {APIs[source].name}
+            </button>
+          ))}
         </div>
       </div>
       {duplicates > 0 && (
@@ -188,23 +201,23 @@ function Review({
         </div>
       )}
       <div className="import-filter">
-        <b>Review matches</b>
-        {unmatched.length > 0 && (
-          <button
-            className="link-btn"
-            onClick={() => {
-              setFilter(!filter);
-              page.show(0);
-            }}
-          >
-            {filter ? 'Show all' : 'Show unmatched'}
+        <b>
+          {filter === 'all'
+            ? 'Review matches'
+            : filter === 'unmatched'
+              ? 'Unmatched songs'
+              : APIs[filter].name + ' matches'}
+        </b>
+        {(filter !== 'all' || unmatched.length > 0) && (
+          <button className="link-btn" onClick={() => switchView(filter === 'all' ? 'unmatched' : 'all')}>
+            {filter === 'all' ? 'Show unmatched' : 'Show all'}
           </button>
         )}
       </div>
       {page.controls}
       <div className="import-results" key={String(filter) + page.start}>
         {Array.from({ length: page.end - page.start }, (_, n) => {
-          const index = filter ? unmatched[page.start + n] : page.start + n;
+          const index = indexes?.[page.start + n] ?? page.start + n;
           const row = rows[index];
           if (!row) return null;
           const song = plan.songs[index];

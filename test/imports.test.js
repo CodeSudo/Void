@@ -86,6 +86,8 @@ test('JioSaavn wins on exact playable hits, otherwise YouTube fills gaps in plac
     result.job.rows[2].choices.map((s) => s.source),
     ['saavn', 'youtube'],
   );
+  assert.deepEqual(result.sources.youtube, { count: 3, indexes: [1, 2, 3] });
+  assert.deepEqual(result.sources.saavn, { count: 2, indexes: [0, 5] });
   assert.deepEqual(result.unmatched, [4]);
   assert.equal(result.failed, 0);
 });
@@ -118,7 +120,9 @@ test('repeats cost one search and can be restored in order, including duplicate 
     ['0', '1'],
   );
   assert.equal(result.duplicates, 2);
+  assert.deepEqual(result.sources.saavn, { count: 2, indexes: [0, 1] });
   result.job.plan.keepRepeats = true;
+  assert.deepEqual(summary(result.job).sources.saavn, { count: 4, indexes: [0, 1, 2] });
   assert.deepEqual(
     summary(result.job).selected.map((s) => s.id),
     ['0', '1', '0', '0'],
