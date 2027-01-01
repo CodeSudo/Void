@@ -1,12 +1,8 @@
 import type { Repeat, Track } from '../domain/music';
 import { audioSource } from '../domain/quality';
 
-export function advanceIndex(size: number, index: number, repeat: Repeat, shuffle: boolean, random = Math.random) {
+export function advanceIndex(size: number, index: number, repeat: Repeat) {
   if (index < 0 || index >= size || repeat === 'one') return null;
-  if (shuffle && size > 1) {
-    const choice = Math.floor(random() * (size - 1));
-    return choice >= index ? choice + 1 : choice;
-  }
   if (index + 1 < size) return index + 1;
   return repeat === 'all' ? 0 : null;
 }

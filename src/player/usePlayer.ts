@@ -1,14 +1,15 @@
+import { shuffledQueue, restoreUpcoming } from './shuffle';
 import { advanceIndex, overlapMs, preloadURL } from './transitions';
 import { pauseSources } from './controls';
 import { QUALITIES, network } from '../domain/quality';
-import { useEffect, useMemo, useRef, useState, useReducer } from 'react';
+import { useEffect, useRef, useState, useReducer } from 'react';
 import toast from 'react-hot-toast';
 import type { User } from 'firebase/auth';
 import type { Track, Repeat } from '../domain/music';
 import type { Stats } from '../domain/userdata';
 import { clearResume, saveResume, loadResume } from '../domain/userdata';
 import { getName } from '../domain/display';
-import { audioSource, playableTime, sameTrack, unavailable } from '../domain/tracks';
+import { audioSource, playableTime, sameTrack, unavailable, trackKey } from '../domain/tracks';
 import { readSetting, writeSetting } from '../library/library';
 import { createEq, fadeVolume, cancelFade, EQ_PRESETS } from './audioFx';
 import { useHandoff } from './useHandoff';
@@ -23,6 +24,7 @@ type PlayOptions = {
   resumeAt?: number;
   afterAd?: boolean;
   advance?: boolean;
+  order?: 'shuffle' | 'keep' | 'sequential';
   fadeMs?: number;
 };
 type PlayRequest = { list: Track[]; idx: number; opts: PlayOptions };
@@ -73,6 +75,18 @@ export function usePlayer({
   const [playError, setPlayError] = useState(false);
   const [{ queue, qIndex }, dispatch] = useReducer(queueReducer, emptyQueue);
   const currentSong = queue[qIndex] ?? null;
+  const [failedTracks, setFailedTracks] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => {
+    if (!currentSong || (!playError && !isPlaying)) return;
+    const key = trackKey(currentSong);
+    setFailedTracks((old) => {
+      if (old.has(key) === playError) return old;
+      const next = new Set(old);
+      if (playError) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }, [currentSong, playError, isPlaying]);
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState(0);
 
@@ -82,10 +96,8 @@ export function usePlayer({
   });
   const [isShuffle, setIsShuffle] = useState(false);
   const [repeatMode, setRepeatMode] = useState<Repeat>('none');
-  const nextIndex = useMemo(
-    () => advanceIndex(queue.length, qIndex, repeatMode, isShuffle),
-    [queue, qIndex, repeatMode, isShuffle],
-  );
+  const shufflePlan = useRef<ReturnType<typeof shuffledQueue> | null>(null);
+  const nextIndex = advanceIndex(queue.length, qIndex, repeatMode);
 
   const currentSongRef = useRef<Track | null>(null);
   useEffect(() => {
@@ -156,7 +168,20 @@ export function usePlayer({
     stopBlend();
     ++playbackRequest.current;
     setPlayError(false);
+    // Every transport, including the preloader and lock screen, reads the
+    // same materialized queue. Don't roll again on a skip, ad or retry.
+    if (
+      opts.order === 'shuffle' ||
+      (isShuffle && !opts.order && list !== queue && !opts.fromRoom && opts.resumeAt == null)
+    ) {
+      const start = opts.order === 'shuffle' ? -1 : idx;
+      const plan = shuffledQueue(list, start);
+      shufflePlan.current = plan;
+      list = plan.queue;
+      setIsShuffle(true);
+    } else if (opts.order === 'sequential') setIsShuffle(false);
     dispatch({ type: 'select', queue: list, index: idx });
+    if (shufflePlan.current?.queue !== list) shufflePlan.current = null;
     const s = list[idx];
     const resumeAt =
       opts.resumeAt ?? (pendingLoad.current && sameTrack(s, currentSongRef.current) ? pendingSeek.current : 0);
@@ -301,6 +326,16 @@ export function usePlayer({
   };
 
   const toggleShuffle = () => {
+    if (!currentSong) return;
+    const plan = shufflePlan.current;
+    if (!isShuffle) {
+      const next = shuffledQueue(queue, qIndex);
+      shufflePlan.current = next;
+      dispatch({ type: 'select', queue: next.queue, index: qIndex });
+    } else {
+      if (plan?.queue === queue) dispatch({ type: 'select', queue: restoreUpcoming(plan, qIndex), index: qIndex });
+      shufflePlan.current = null;
+    }
     setIsShuffle(!isShuffle);
     toast(!isShuffle ? 'Shuffle On' : 'Shuffle Off');
   };
@@ -367,7 +402,7 @@ export function usePlayer({
       setDuration(0);
       if (!privateMode) clearResume(user?.uid);
     } else if (isPlaying) {
-      playSong(next, at);
+      playSong(next, at, { order: 'keep' });
     } else {
       pendingLoad.current = true;
       setPlayError(false);
@@ -446,17 +481,12 @@ export function usePlayer({
       return toast('No suggestions yet. Add more songs to your library or try again when Home loads.');
     remember('Started song radio');
     setRepeatMode('none');
-    setIsShuffle(false);
-    playSong([seed, ...matches], 0);
+    playSong([seed, ...matches], 0, { order: 'sequential' });
     toast.success('Song radio · ' + matches.length + ' recommendations');
   };
   const playShuffled = (list: Track[]) => {
     const playable = list.filter((song) => !unavailable(song));
-    for (let i = playable.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [playable[i], playable[j]] = [playable[j], playable[i]];
-    }
-    if (playable.length) playSong(playable, 0);
+    if (playable.length) playSong(playable, 0, { order: 'shuffle' });
     else toast.error('No playable tracks in this list.');
   };
 
@@ -886,6 +916,7 @@ export function usePlayer({
     currentSong,
     isPlaying,
     playError,
+    failedTracks,
     buffering,
     progress,
     duration,

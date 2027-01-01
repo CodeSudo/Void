@@ -201,19 +201,11 @@ test('late favorites enter monthly song and artist rankings after reload, even a
   assert.equal(after.plays, 223);
   assert.equal(after.days[1], 223);
 });
-test('preparation follows repeat and shuffle without choosing the active occurrence', () => {
-  assert.equal(advanceIndex(4, 1, 'none', false), 2);
-  assert.equal(advanceIndex(4, 3, 'all', false), 0);
-  assert.equal(advanceIndex(4, 3, 'none', false), null);
-  assert.equal(advanceIndex(4, 1, 'one', true), null);
-  assert.equal(
-    advanceIndex(4, 1, 'none', true, () => 0.49),
-    2,
-  );
-  assert.equal(
-    advanceIndex(4, 1, 'none', true, () => 0),
-    0,
-  );
+test('preparation follows the visible queue and repeat mode', () => {
+  assert.equal(advanceIndex(4, 1, 'none'), 2);
+  assert.equal(advanceIndex(4, 3, 'all'), 0);
+  assert.equal(advanceIndex(4, 3, 'none'), null);
+  assert.equal(advanceIndex(4, 1, 'one'), null);
   const prefs = { gapless: true, online: true, following: false, saveData: false, crossfade: 0 };
   const url = (override = {}) => preloadURL(a, b, 'Auto', { ...prefs, ...override });
   assert.equal(url(), 'fixture-2');
