@@ -71,6 +71,13 @@ try {
   assert.equal(restored.details[11].plays, 24);
   assert.equal(restored.details[0].days[24], 1);
   assert.equal(restored.plays, 288);
+  assert.equal(restored.details[0].otherSongs.youtube_23, 1);
+  const promotedRecap = addYearPlay(restored, songs[23], 30, new Date(2027, 0, 25));
+  await setDoc(recapRef, promotedRecap);
+  const afterReplay = (await getDoc(recapRef)).data();
+  assert.equal(afterReplay.details[0].songs.youtube_23.n, 2);
+  assert.equal(afterReplay.details[0].artists.artist_23.n, 2);
+  assert.equal(afterReplay.details[0].days[25], 1);
   console.log('PASS – monthly rankings and listening dates in the existing private year document');
 
   const progress = [];

@@ -1,5 +1,6 @@
 import { isRecord, isTrack, type Artist, type CatalogItem, type Playlist, type Track } from '../domain/music';
 import { trackKey, unavailable, credit } from '../domain/tracks';
+import { albumOf } from '../domain/metadata';
 import { firstArtistName } from '../domain/userdata';
 import { uniqueTracks } from '../library/discovery';
 import { rotate } from '../library/listening';
@@ -36,6 +37,16 @@ export interface Release {
   order: number;
 }
 
+// Some catalog versions return singles as albums, while others return
+// playable songs. A track ID and its parent album ID are not interchangeable.
+export function singleRelease(item: CatalogItem): CatalogItem | null {
+  if (item.type === 'album') return item;
+  if (!unavailable(item)) return { ...item, type: 'song' };
+  const album = albumOf(item);
+  if (album?.id) return { ...item, id: album.id, name: album.name || item.name, type: 'album' };
+  return item.type === 'song' ? null : { ...item, type: 'album' };
+}
+
 // The artist API includes popular back-catalog entries even in a latest-first response.
 // Only use recent dated recordings, or current-year items where only a year is known.
 export function recentReleases(data: unknown, artist: Artist, today: Date): Release[] {
@@ -47,8 +58,9 @@ export function recentReleases(data: unknown, artist: Artist, today: Date): Rele
     if (!Array.isArray(rows)) continue;
     for (const raw of rows) {
       if (!isRecord(raw) || !isTrack(raw) || !raw.name || !raw.id) continue;
-      const album = field === 'topAlbums';
-      if (!album && unavailable(raw)) continue;
+      const item =
+        field === 'singles' ? singleRelease(raw) : { ...raw, type: field === 'topAlbums' ? 'album' : 'song' };
+      if (!item || (item.type === 'song' && unavailable(item))) continue;
       const text = String(raw.releaseDate || '').trim();
       const date = text.slice(0, 10);
       let order: number;
@@ -67,7 +79,7 @@ export function recentReleases(data: unknown, artist: Artist, today: Date): Rele
         order = 0;
       }
       output.push({
-        item: { ...raw, type: album ? 'album' : 'song' },
+        item,
         artist,
         date: order ? date : String(today.getFullYear()),
         order,

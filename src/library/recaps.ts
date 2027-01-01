@@ -4,6 +4,8 @@ import type { Year } from './listening';
 
 export interface Month extends Stats {
   days: Record<string, number>;
+  otherSongs?: Record<string, number>;
+  otherArtists?: Record<string, number>;
 }
 export function getMonth(year: Year | undefined, index: number): Month | undefined {
   const entry = year?.details?.[index];
@@ -19,12 +21,33 @@ export function getMonth(year: Year | undefined, index: number): Month | undefin
   return entry;
 }
 
-// Keep the annual document bounded. Monthly rankings need names and counts,
-// but don't need another twelve copies of artist images and recording URLs.
-function compact(items: Stats['songs']) {
-  return Object.fromEntries(
-    topOf(items, 20).map(({ key, n, name, artist }) => [key, artist ? { n, name, artist } : { n, name }]),
+// Keep names for 20 leaders. Store only counts for other candidates up to
+// the annual track/artist limits. A repeat play can then promote a new favorite.
+function rank(items: Stats['songs'], counts: Record<string, number> | undefined, capacity: number) {
+  const others = { ...counts };
+  const candidates = { ...items };
+  for (const [key, entry] of Object.entries(items)) {
+    if (!Object.hasOwn(others, key)) continue;
+    const previous = others[key];
+    if (Number.isSafeInteger(previous) && previous > 0) candidates[key] = { ...entry, n: entry.n + previous };
+    delete others[key];
+  }
+  const sorted = topOf(candidates, 21);
+  const top = Object.fromEntries(
+    sorted.slice(0, 20).map(({ key, n, name, artist }) => [key, artist ? { n, name, artist } : { n, name }]),
   );
+  const dropped = sorted[20];
+  if (dropped) {
+    // Make room before inserting. Evicting the new entry on a tie would
+    // permanently prevent a late arrival from accumulating a second listen.
+    const keys = Object.keys(others);
+    if (keys.length >= capacity) {
+      const least = keys.reduce((a, b) => (others[a] <= others[b] ? a : b));
+      delete others[least];
+    }
+    others[dropped.key] = dropped.n;
+  }
+  return { top, others };
 }
 export function addMonthPlay(
   previous: Month | undefined,
@@ -42,7 +65,16 @@ export function addMonthPlay(
   const stats = mergeStats(previous, song, seconds, date.getTime());
   const day = date.getDate();
   days[day] = (days[day] || 0) + 1;
-  return { ...stats, days, songs: compact(stats.songs), artists: compact(stats.artists) };
+  const songs = rank(stats.songs, previous?.otherSongs, 130);
+  const artists = rank(stats.artists, previous?.otherArtists, 80);
+  return {
+    ...stats,
+    days,
+    songs: songs.top,
+    artists: artists.top,
+    otherSongs: songs.others,
+    otherArtists: artists.others,
+  };
 }
 
 const serial = (year: number, month: number, day: number) => Date.UTC(year, month, day) / 86400000;

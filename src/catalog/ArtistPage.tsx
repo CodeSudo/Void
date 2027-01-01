@@ -1,3 +1,4 @@
+import { singleRelease } from './personalize';
 import { Ic } from '../ui/icons';
 import { decode, getImg } from '../domain/display';
 import type { Player } from '../player/usePlayer';
@@ -16,8 +17,10 @@ interface Props {
 export function ArtistPage({ selection, player, row, back }: Props) {
   const { artist, openArtist, isFollowing, toggleFollow, handleCardClick } = selection;
   const { playSong, playShuffled } = player;
-  const { shelf } = createCards(handleCardClick);
+  const { shelf, card } = createCards(handleCardClick);
   if (!artist) return null;
+  const singles =
+    artist.status === 'ready' ? artist.singles.map(singleRelease).filter((item) => item !== null) : [];
 
   return (
     <>
@@ -96,9 +99,16 @@ export function ArtistPage({ selection, player, row, back }: Props) {
             </section>
           )}
           {shelf('Albums', artist.albums, 'album')}
-          {shelf('Singles', artist.singles, 'album')}
+          {singles.length > 0 && (
+            <section className="shelf">
+              <h2>Singles</h2>
+              <div className="scroller">
+                {singles.map((item) => card(item, item.type === 'song' ? 'song' : 'album'))}
+              </div>
+            </section>
+          )}
           {shelf('Fans also like', artist.similar, 'artist')}
-          {!artist.songs.length && !artist.albums.length && !artist.singles.length && (
+          {!artist.songs.length && !artist.albums.length && !singles.length && (
             <p className="empty">There’s nothing to show for this artist yet.</p>
           )}
         </>

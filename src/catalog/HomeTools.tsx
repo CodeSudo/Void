@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { getImg, getName, decode } from '../domain/display';
 import type { Artist, Track } from '../domain/music';
 import { calendarDay } from '../library/listening';
@@ -125,14 +125,19 @@ export function Releases({ followed, player, selection, visible }: Actions & { f
       ctrl.abort();
     };
   }, [followed, limit, retry]);
+  const day = calendarDay(new Date());
+  const { list, songs } = useMemo(() => {
+    const subscribed = new Set(followed.map((a) => a.id));
+    const today = new Date();
+    const list = releaseShelf(
+      results
+        .filter((r) => subscribed.has(r.artist.id))
+        .flatMap(({ artist, data }) => recentReleases(data, artist, today)),
+      visible,
+    );
+    return { list, songs: list.filter((x) => x.item.type === 'song').map((x) => x.item) };
+  }, [followed, results, day, visible]);
   if (!followed.length) return null;
-  const list = releaseShelf(
-    results
-      .filter((r) => followed.some((a) => a.id === r.artist.id))
-      .flatMap(({ artist, data }) => recentReleases(data, artist, new Date())),
-    visible,
-  );
-  const songs = list.filter((x) => x.item.type === 'song').map((x) => x.item);
   return (
     <section className="shelf releases">
       <div className="home-section-title">
@@ -232,10 +237,14 @@ export function MoodMix({
     };
   }, [language, mood, retry]);
   const name = capitalize(language) + ' ' + (mood?.name || '') + ' mix';
-  const picks =
-    mood && (status === 'done' || status === 'error')
-      ? moodSongs(taste, results, language, mood.name, uid + calendarDay(new Date()), visible)
-      : [];
+  const seed = uid + calendarDay(new Date());
+  const picks = useMemo(
+    () =>
+      mood && (status === 'done' || status === 'error')
+        ? moodSongs(taste, results, language, mood.name, seed, visible)
+        : [],
+    [mood, status, results, language, seed, visible, taste.liked, taste.history, taste.playlists, taste.followed],
+  );
   return (
     <section className="shelf mood-builder">
       <div className="home-section-title">
