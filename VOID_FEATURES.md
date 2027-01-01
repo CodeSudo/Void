@@ -16,6 +16,11 @@ The new collections are created on first write. Existing personal playlists, sha
 | Feature | Where to find it | Behavior |
 | --- | --- | --- |
 | Home | For you and Explore | Jump back into recent plays, open a saved collection or try a daily mix. Explore shows moods and the full catalog feed in groups of three sections. |
+| Customize Home | For you → Customize Home | Show, hide and reorder six sections. Reset restores the defaults. The offline shortcuts and Explore remain available. |
+| New releases | For you → New from artists you follow | Check recent songs and albums for the last four artists you followed. Select Check more artists to include four more. Play a song or open an album. |
+| Mood mixes | Explore → Mood mixes | Pick a language and mood. Play the mix or open it to review and save it. You can also browse related playlists. Add Mood mixes to For you in Customize Home. |
+| Playlist folders | Library → Playlists | Choose New folder and assign playlists with the menu below each cover. Open a folder to rename or remove it. Removing a folder keeps its playlists. Choose By language, By artist or By source to group playlists automatically. |
+| Track transitions | Settings → Track transitions | Gapless playback prepares the next compatible track. Set crossfade from 0 to 12 seconds. A nonzero value blends automatically advanced tracks when the next one is ready. |
 | Offline audio | Library → On this device | Add, search, play and remove local audio files. Previous and next follow the list order. |
 | Storage | Settings → Offline & storage | Check startup readiness, last library save, sync status and estimated browser usage. Manage local copies and request persistent storage where supported. |
 | Song actions | ⋮ on a track, right-click or touch and hold | Save to Liked songs, pick a playlist, play next, append to queue, share, pin, hide or report a song. From a queue or playlist, remove just that occurrence. Use the arrow keys to move, Escape to return and swipe down on the mobile header to close. |
@@ -32,7 +37,15 @@ The new collections are created on first write. Existing personal playlists, sha
 | Collaborative playlists | Library → New playlist → Collaborative playlist | The owner can enable a link, close invitations or remove all editors. Members can add and remove songs or leave. Personal playlists also offer **Collaborative copy**. The original stays private. |
 | Themes | Settings → Appearance | Choose Light, Dark or System and a preset or custom accent. Preferences are stored in this browser, including on the sign-in screen. |
 | Spotify playlist import | Library → Import from Spotify | Select an extracted `Playlist1.json` file or a CSV with track and artist names. Choose up to 10,000 tracks per playlist. Match, review and save one playlist. See [Spotify imports](#spotify-imports). |
-| Listening recap | Library → Year in review | Choose a year to see time listened, plays, monthly totals, top songs and artists. Only new qualifying listens are counted. Old lifetime totals have no per-play dates. |
+| Listening recap | Library → Recaps | Choose a year and either Full year or a month. See time listened, plays, top songs, artists and active days. The current and longest streaks span all recorded years. |
+
+## Personalization and playback
+
+- Home preferences and folder assignments are private to the account in this browser. They work offline. Other collaborators do not see your folders. Automatic groups update as playlists change. A label must cover more than half of the songs. Ties fall under Mixed. Playlists without matching metadata appear under Unknown.
+- New releases uses the artist catalog's latest-first results. Dated songs are limited to the last 90 days. When the catalog supplies only a year, Void includes the current year and displays that year. Unreleased, undated and duplicate items are skipped. Results depend on the catalog’s coverage.
+- Mood mixes filter out hidden, unavailable and wrong-language songs. They combine a language and mood search with matching named playlists, favor familiar artists and include discoveries. The catalog receives the language and mood query. Personal ranking happens locally.
+- Streaks use qualifying listening days on the local calendar. A streak carries through today if you listened yesterday. Previous monthly totals remain visible. Dates and rankings begin with newly counted plays. Monthly rankings keep up to 20 song and artist entries each. Private sessions and local device files stay out of recaps.
+- Gapless mode is enabled by default. Crossfade is off by default. These features reuse a prepared JioSaavn audio element when available. Browsers may introduce a gap due to network conditions, codec padding or playback restrictions. Data-saving connections can skip preparation. Room guests, YouTube and device files keep normal transitions. Pause, seek or skip to interrupt a blend.
 
 ## Offline startup and storage
 

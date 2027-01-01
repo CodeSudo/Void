@@ -22,6 +22,8 @@ The [Spotify importer](VOID_FEATURES.md#spotify-imports) accepts up to 10,000 tr
 
 Keep private configuration on the server. The browser build exposes only the public configuration prefixes in `vite.config.ts`.
 
+[Personalization and playback](VOID_FEATURES.md#personalization-and-playback) covers artist releases, language and mood mixes, Home customization, folders, monthly recaps, streaks and track transitions. These use the existing catalog and private annual Firestore records.
+
 ## Where to change the app
 
 | Directory | Responsibility |

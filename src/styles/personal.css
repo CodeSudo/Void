@@ -34,7 +34,7 @@
 .mood-builder .hint { margin-top:12px; }
 .folder-bar { margin-top:18px; }
 .folder-tools small, .folder-bar form small { margin:0; }
-.folder-strip { display:flex; gap:8px; overflow-x:auto; padding:6px 4px 10px; margin:8px -4px 0; }
+.folder-strip { display:flex; gap:8px; overflow-x:auto; padding:6px 0 10px; margin:8px 0 0; }
 .folder-strip .chip { white-space:nowrap; flex:none; }
 .folder-bar form { background:var(--mint); border-radius: var(--r-art); margin-top: 10px; padding:14px; }
 .folder-bar form small { flex-basis:100%; }
