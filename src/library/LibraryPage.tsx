@@ -1,3 +1,4 @@
+import { DeviceFiles, type DeviceAudio } from '../offline/DeviceAudio';
 import type { Personal } from './usePersonal';
 import { SmartPlaylists, SavedItems } from './SavedItems';
 import { Ic } from '../ui/icons';
@@ -16,6 +17,7 @@ const fmtDate = (ms: number) =>
   new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 interface Props {
+  audio: DeviceAudio;
   personal: Personal;
   user: AppProps['user'];
   account: Account;
@@ -24,7 +26,7 @@ interface Props {
   selection: Selection;
   row: TrackRow;
 }
-export function LibraryPage({ personal, user, account, collection, player, selection, row }: Props) {
+export function LibraryPage({ audio, personal, user, account, collection, player, selection, row }: Props) {
   const { stats, likedSongs, history, followed } = account;
   const { rooms, userPlaylists, libTab, setLibTab, libraryQuery, setLibraryQuery, setImporting, openNewPlaylist } =
     collection;
@@ -44,6 +46,7 @@ export function LibraryPage({ personal, user, account, collection, player, selec
         {(
           [
             ['playlists', 'Playlists'],
+            ['device', 'On this device'],
             ['pinned', 'Pinned'],
             ['smart', 'Smart playlists'],
             ['liked', 'Liked songs'],
@@ -71,7 +74,9 @@ export function LibraryPage({ personal, user, account, collection, player, selec
           Collaborative playlists are unavailable. Your personal playlists are still here.
         </p>
       )}
-      {libTab === 'smart' ? (
+      {libTab === 'device' ? (
+        <DeviceFiles device={audio} />
+      ) : libTab === 'smart' ? (
         <SmartPlaylists
           personal={personal}
           account={account}

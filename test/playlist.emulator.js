@@ -1,6 +1,7 @@
 // Run from integration/firestore.mjs after loading the rules. Use the app's Firebase
 // dependency here so the actual storage module and the test share the same SDK.
 import assert from 'node:assert/strict';
+import { replay, EditConflict } from '../src/offline/replay.ts';
 import { initializeApp, deleteApp } from 'firebase/app';
 import {
   collection,
@@ -36,6 +37,30 @@ const songs = Array.from({ length: 10000 }, (_, i) => ({
 }));
 
 try {
+  const user = doc(db, 'users/importer');
+  const sync = (edit) => replay(db, 'importer', edit);
+  const like = { kind: 'like', track: songs[1], liked: true };
+  await sync(like);
+  await sync(like);
+  assert.equal((await getDoc(user)).data().likedSongs.length, 1);
+  await sync({ ...like, liked: false });
+  assert.deepEqual((await getDoc(user)).data().likedSongs, []);
+  await sync({ kind: 'create', id: ref.id, name: 'Offline', songs: songs.slice(0, 3) });
+  await sync({ kind: 'add', id: ref.id, songs: [songs[3], songs[3]] });
+  await assert.rejects(
+    sync({ kind: 'remove', id: ref.id, index: 0, track: songs[1], occurrences: 1 }),
+    EditConflict,
+  );
+  const removal = { kind: 'remove', id: ref.id, index: 1, track: songs[1], occurrences: 1 };
+  await sync(removal);
+  await sync(removal);
+  assert.deepEqual(
+    (await read()).songs.map((s) => s.id),
+    ['0', '2', '3'],
+  );
+  await deletePersonal(ref);
+  console.log('PASS – offline likes, playlist creation, appends, retries and conflicts');
+
   const progress = [];
   await savePersonal(ref, 'Full list', songs, (n) => progress.push(n));
   assert.ok(progress.length > 2);

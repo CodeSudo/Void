@@ -17,28 +17,35 @@ declare global {
   }
 }
 
-// Registers the service worker (production only, so dev hot-reload isn't cached) and hands it the files this page
-// already loaded, so the app shell opens offline from the next visit on.
+let failed = false;
 export function registerSW() {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
-  const go = () =>
-    navigator.serviceWorker
-      .register(`${import.meta.env.BASE_URL}sw.js`)
-      .then(async (reg) => {
-        await navigator.serviceWorker.ready;
-        const urls = [
-          ...new Set(
-            performance
-              .getEntriesByType('resource')
-              .map((r) => r.name)
-              .filter((u) => u.startsWith(window.location.origin)),
-          ),
-        ];
-        (reg.active || navigator.serviceWorker.controller)?.postMessage({ type: 'CACHE_URLS', urls });
-      })
-      .catch(() => {});
-  if (document.readyState === 'complete') go();
-  else window.addEventListener('load', go, { once: true });
+  void navigator.serviceWorker
+    .register(`${import.meta.env.BASE_URL}sw.js`, { updateViaCache: 'none' })
+    .catch(() => {
+      failed = true;
+      window.dispatchEvent(new Event('void:offline-failed'));
+    });
+}
+
+export function useOfflineReady() {
+  const [ready, setReady] = useState(false);
+  const [unavailable, setUnavailable] = useState(() => failed || !('serviceWorker' in navigator));
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    let active = true;
+    const failure = () => setUnavailable(true);
+    window.addEventListener('void:offline-failed', failure);
+    if (failed) failure();
+    void navigator.serviceWorker.ready.then((registration) => {
+      if (active && registration.active?.scriptURL.endsWith('/sw.js')) setReady(true);
+    });
+    return () => {
+      active = false;
+      window.removeEventListener('void:offline-failed', failure);
+    };
+  }, []);
+  return ready ? 'Ready' : unavailable ? 'Unavailable' : 'Waiting for installation';
 }
 
 export function useOnline() {

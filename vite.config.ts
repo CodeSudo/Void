@@ -1,8 +1,41 @@
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: 'void-offline',
+      apply: 'build',
+      enforce: 'post',
+      generateBundle(_, bundle) {
+        const worker = readFileSync('scripts/sw.js', 'utf8');
+        const staticFiles = [
+          'manifest.webmanifest',
+          'icons/icon-192.png',
+          'icons/icon-512.png',
+          'icons/maskable-512.png',
+          'icons/apple-touch-icon.png',
+        ];
+        const assets = [
+          ...new Set([
+            'index.html',
+            ...staticFiles,
+            ...Object.keys(bundle).filter((file) => /\.(?:css|js|woff2)$/.test(file)),
+          ]),
+        ];
+        const hash = createHash('sha256')
+          .update(worker)
+          .update(JSON.stringify(assets))
+          .update(readFileSync('index.html'));
+        for (const file of staticFiles) hash.update(readFileSync('public/' + file));
+        const header = `const revision = '${hash.digest('hex').slice(0, 16)}', assets = ${JSON.stringify(assets)};\n`;
+        this.emitFile({ type: 'asset', fileName: 'sw.js', source: header + worker });
+      },
+    },
+  ],
   // Only explicitly public configuration may reach the client.
   envPrefix: [
     'VITE_FIREBASE_',

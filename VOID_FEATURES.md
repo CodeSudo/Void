@@ -15,6 +15,9 @@ The new collections are created on first write. Existing personal playlists, sha
 
 | Feature | Where to find it | Behavior |
 | --- | --- | --- |
+| Home | For you and Explore | Jump back into recent plays, open a saved collection or try a daily mix. Explore shows moods and the full catalog feed in groups of three sections. |
+| Offline audio | Library → On this device | Add, search, play and remove local audio files. Previous and next follow the list order. |
+| Storage | Settings → Offline & storage | Check startup readiness, last library save, sync status and estimated browser usage. Manage local copies and request persistent storage where supported. |
 | Song actions | ⋮ on a track, right-click or touch and hold | Save to Liked songs, pick a playlist, play next, append to queue, share, pin, hide or report a song. From a queue or playlist, remove just that occurrence. Use the arrow keys to move, Escape to return and swipe down on the mobile header to close. |
 | Song details & lyrics | Song menu | Preview details without changing playback. Timed lines can seek only when that recording is active. Album and contributor links use available catalog IDs or a search. Older saves may lack full credits. |
 | Quality | Song menu or Settings → Playback | A device preference for tracks with selectable sources. Auto uses browser connection hints and defaults to 160 kbps without them. Data Saver targets 48 kbps. Best available picks the highest supplied rate. |
@@ -30,6 +33,15 @@ The new collections are created on first write. Existing personal playlists, sha
 | Themes | Settings → Appearance | Choose Light, Dark or System and a preset or custom accent. Preferences are stored in this browser, including on the sign-in screen. |
 | Spotify playlist import | Library → Import from Spotify | Select an extracted `Playlist1.json` file or a CSV with track and artist names. Choose up to 10,000 tracks per playlist. Match, review and save one playlist. See [Spotify imports](#spotify-imports). |
 | Listening recap | Library → Year in review | Choose a year to see time listened, plays, monthly totals, top songs and artists. Only new qualifying listens are counted. Old lifetime totals have no per-play dates. |
+
+## Offline startup and storage
+
+1. Sign in online and open Settings on the device you want to use. Wait for **Offline startup → Ready** and a library save timestamp. Use the browser's install action or Add to Home Screen. If the installed app has separate storage, sign in and wait for the first save there too.
+2. In **Library → On this device**, choose files you own or have permission to download and play offline. Void copies them into this browser. Audio format support depends on the browser. Keep your original files.
+3. Stay signed in, disconnect, close Void and open it again. Try a saved file. Browse liked songs, followed artists and personal playlists. The cover cache holds up to 80 images from supported public artwork hosts. Streaming, search, collaboration and deleting entire playlists need a connection.
+4. Like or unlike a song, create a personal playlist or change its tracks. Edits are saved by account. Reconnection triggers replay while Void is open. If the app is closed, it syncs the next time you open it online. Conflicting edits pause the queue. Review them under **Offline & storage** before retrying or discarding a change.
+
+The player never downloads streaming audio for offline listening. Local files and filenames stay on this device. Library copies remain in the browser after sign-out. On shared devices, let pending edits sync, turn off **Keep a library copy** and remove saved audio before signing out. Artwork is shared within the browser and can be cleared separately. Clearing site data or browser storage eviction can remove unsynced edits and files.
 
 ## Spotify imports
 

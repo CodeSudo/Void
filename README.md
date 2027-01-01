@@ -31,6 +31,7 @@ Keep private configuration on the server. The browser build exposes only the pub
 | `src/domain` | Shared music types, track identity, credits, durations, display helpers and saved account data |
 | `src/catalog` | Provider adapters, search, home feed, artist, mood and detail screens |
 | `src/library` | Library tabs, playlists, collaboration, sharing, imports, mixes and recaps |
+| `src/offline` | Account-specific IndexedDB storage, edit replay, local audio and storage controls |
 | `src/player` | Queue reducer, playback engine, native controls, lyrics, handoff and listening counters |
 | `src/account` | Sign-in UI, settings, plans and account subscriptions |
 | `src/platform` | Firebase initialization, browser installation and payment integrations |
@@ -57,4 +58,6 @@ Every pull request and push to `main` runs the checks above with dummy private v
 
 For Firestore integration checks, run the [emulator suite](VOID_FEATURES.md#local-checks). The [release checklist](VOID_FEATURES.md#release-checklist) covers the new Firestore permissions for private playlist parts, rooms and issue reports.
 
-Before a release, check playback on desktop and mobile with a supported test source. Test native play and pause, switching tracks with a request in flight, a saved queue containing duplicates, and handoff between two devices. Check whether the host provides the manifest, service worker and icons referenced by the client. This repository does not bundle those assets.
+Before a release, check playback on desktop and mobile with a supported test source. Test native play and pause, switching tracks with a request in flight, a saved queue containing duplicates, and handoff between two devices. Test an [offline restart](VOID_FEATURES.md#offline-startup-and-storage) on the same HTTPS origin used to install the app. The production build generates `dist/sw.js` from `scripts/sw.js` and bundles the web manifest and install icons. No separate PWA hosting settings or environment variables are needed.
+
+For the disconnected browser test, set `CHROME_BIN` to your Chrome executable and run `npm run check`. GitHub Actions runs this automatically on Linux. The test uses a signed-in fixture, a silent audio file and the built service worker. The Firestore emulator tests exercise the real sync transactions separately.
