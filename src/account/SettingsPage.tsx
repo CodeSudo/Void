@@ -191,6 +191,8 @@ export function SettingsPage({
           </div>
         </section>
         <Sound
+          gapless={sound.gapless}
+          onGapless={(gapless) => setSound((x) => ({ ...x, gapless }))}
           crossfade={sound.crossfade}
           onCrossfade={(secs) => setSound((x) => ({ ...x, crossfade: secs }))}
           eq={sound.eq}

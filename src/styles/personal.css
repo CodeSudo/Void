@@ -54,3 +54,6 @@
   .recap-filters select { max-width: 52%; }
   .home-page .home-section-title h2 { font-size: 1.17rem; }
 }
+.fade-setting { display:flex; align-items:center; gap:10px; max-width:100%; }
+.fade-setting input { width:clamp(100px,27vw,240px); accent-color:var(--accent); }
+.fade-setting output { text-align:right; min-width:36px; font-weight:700; font-variant-numeric:tabular-nums; }

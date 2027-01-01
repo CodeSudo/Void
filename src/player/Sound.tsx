@@ -1,12 +1,13 @@
 import { EQ_BANDS, EQ_PRESETS } from './audioFx';
 
-const CROSS = [0, 3, 6, 9, 12];
 const hz = (f: number) => (f >= 1000 ? `${f / 1000} kHz` : `${f} Hz`);
 const db = (v: number) => `${v > 0 ? '+' : ''}${v} dB`;
 const same = (a: number[], b: number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 // Settings section for crossfade and the equalizer.
 export default function Sound({
+  gapless,
+  onGapless,
   crossfade,
   onCrossfade,
   eq,
@@ -15,6 +16,8 @@ export default function Sound({
   onEqGain,
   onEqPreset,
 }: {
+  gapless: boolean;
+  onGapless(value: boolean): void;
   crossfade: number;
   onCrossfade(s: number): void;
   eq: { on: boolean; gains: number[] };
@@ -26,23 +29,40 @@ export default function Sound({
   return (
     <>
       <section>
-        <h2>Crossfade</h2>
+        <h2>Track transitions</h2>
         <div className="set-row">
-          <span>Blend the end of a track into the next</span>
-          <div className="chips" role="group" aria-label="Crossfade length">
-            {CROSS.map((s) => (
-              <button
-                key={s}
-                aria-pressed={crossfade === s}
-                className={`chip${crossfade === s ? ' on' : ''}`}
-                onClick={() => onCrossfade(s)}
-              >
-                {s ? `${s} s` : 'Off'}
-              </button>
-            ))}
+          <span>Gapless playback</span>
+          <button
+            className={'switch' + (gapless ? ' on' : '')}
+            role="switch"
+            aria-label="Gapless playback"
+            aria-checked={gapless}
+            onClick={() => onGapless(!gapless)}
+          >
+            <i />
+          </button>
+        </div>
+        <p className="hint">Prepare the next track to minimize gaps when crossfade is off.</p>
+        <div className="set-row">
+          <label htmlFor="fade-seconds">Crossfade</label>
+          <div className="fade-setting">
+            <input
+              id="fade-seconds"
+              type="range"
+              min={0}
+              max={12}
+              step={1}
+              value={crossfade}
+              aria-valuetext={crossfade ? crossfade + ' seconds' : 'Off'}
+              onChange={(e) => onCrossfade(Number(e.target.value))}
+            />
+            <output htmlFor="fade-seconds">{crossfade ? crossfade + ' s' : 'Off'}</output>
           </div>
         </div>
-        <p className="hint">Used when a track ends on its own. YouTube tracks play without it.</p>
+        <p className="hint">
+          Crossfade blends the end of a song into the next and shortens for brief tracks. Both settings work with
+          compatible JioSaavn tracks. YouTube, device files and room guests use normal transitions.
+        </p>
       </section>
 
       <section>

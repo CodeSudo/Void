@@ -16,8 +16,9 @@ export function fadeVolume(
   {
     shape = 'in',
     now = () => performance.now(),
-    raf = (f: FrameRequestCallback) => requestAnimationFrame(f),
-    caf = (h: number) => cancelAnimationFrame(h),
+    // requestAnimationFrame stops in background tabs, even while audio plays.
+    raf = (f: FrameRequestCallback) => window.setTimeout(() => f(performance.now()), 16),
+    caf = (h: number) => window.clearTimeout(h),
   } = {},
 ) {
   cancelFade(el);
