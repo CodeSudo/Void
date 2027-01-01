@@ -36,7 +36,7 @@ window.Audio = new Proxy(window.Audio, {
   },
 });
 const year = new Date().getFullYear();
-const songs = ['First', 'Second'].map((name, i) => ({
+export const songs = ['First', 'Second'].map((name, i) => ({
   id: 'r' + i,
   name,
   year,
@@ -47,6 +47,17 @@ const songs = ['First', 'Second'].map((name, i) => ({
   downloadUrl: [{ url: URL.createObjectURL(new Blob([silence(6)], { type: 'audio/wav' })) }],
 }));
 export async function fixtures(url) {
+  if (String(url).includes('lrclib.net/'))
+    return Response.json([
+      {
+        duration: 6,
+        syncedLyrics: '[00:00]Test line one\n[00:01]Test line two\n[00:03]Test line three\n[00:05]Test line four',
+      },
+    ]);
+  if (String(url).includes('fixture.invalid/api/stream?query=Backup'))
+    return Response.json([{ videoId: 'yt-fix', name: 'Backup', channelName: 'Sample', duration: 6 }]);
+  if (String(url).includes('/search/songs?query=Missing'))
+    return Response.json({ data: { results: [{ ...songs[1], id: 'fixed', name: 'Missing' }] } });
   if (String(url).includes('/artists?id=artist&sortBy=latest'))
     return Response.json({
       data: {
@@ -60,7 +71,7 @@ export async function fixtures(url) {
     return Response.json({ data: { results: [songs[0], { ...songs[1], language: 'tamil' }] } });
   return Response.json({ data: { results: [] }, ads: [] });
 }
-function change(selector, value) {
+export function change(selector, value) {
   const el = document.querySelector(selector);
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, value);
   el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));

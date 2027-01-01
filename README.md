@@ -18,6 +18,8 @@ If you already have `.env.local`, keep it. Set the Firebase client values for yo
 
 Void searches JioSaavn and YouTube. The JioSaavn search endpoint is configured in `src/catalog/api.ts`. Set `VITE_HOME_API` for the production home feed and `VITE_YT_API_BASE` to your YouTube search service. Local development uses the home proxy in `vite.config.ts`.
 
+See [playlist search, cleanup, customization and recovery](VOID_FEATURES.md#playlist-tools-and-recovery) and [player controls and shortcuts](VOID_FEATURES.md#player-and-keyboard-controls). Deploy the updated Firestore rules before rolling out 30-day recovery and collaborative playlist customization.
+
 The [Spotify importer](VOID_FEATURES.md#spotify-imports) accepts up to 10,000 tracks per playlist. The default search tries JioSaavn first and uses the YouTube service for missing matches. Make sure `VITE_YT_API_BASE` is set for each Vercel environment. Publish the updated Firestore rules before releasing large playlist storage.
 
 Keep private configuration on the server. The browser build exposes only the public configuration prefixes in `vite.config.ts`.
