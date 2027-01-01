@@ -1,8 +1,35 @@
+import { trackKey } from '../domain/tracks';
 import { providers, trackList, type Provider, type Track } from '../domain/music';
 import { catalogList, fetchResults, list, searchCatalog, type Catalog, type SearchResults } from './catalog';
 import { matchesFilters, mixQuery, moods, type MixFilters } from './mixFilters';
 
 export type SearchSource = Provider | 'all';
+// A second spelling supplements the user's exact query. Source identities keep
+// alternate versions distinct, and each catalog ID occurs at most once per section.
+export async function searchSpellings(
+  term: string,
+  alternate: string,
+  lookup: (q: string) => Promise<Combined>,
+): Promise<Combined> {
+  if (!alternate || alternate === term) return lookup(term);
+  const replies = await Promise.allSettled([lookup(term), lookup(alternate)]);
+  const valid = replies.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+  if (!valid.length) throw Error('Search unavailable');
+  if (valid.length === 1) return valid[0];
+  const result: Combined = { missing: valid[0].missing.filter((key) => valid[1].missing.includes(key)) };
+  for (const section of ['songs', 'albums', 'artists', 'playlists'] as const) {
+    const seen = new Set<string>();
+    result[section] = valid
+      .flatMap((v) => v[section] ?? [])
+      .filter((item) => {
+        const id = trackKey(item);
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
+  }
+  return result;
+}
 type Config = { APIs: Record<Provider, Catalog>; API_BASE: string };
 export type Combined = Omit<SearchResults, 'missing'> & { missing: string[] };
 

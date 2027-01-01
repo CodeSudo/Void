@@ -68,3 +68,49 @@ test('weekly picks use only playable fresh tracks, rotate and retain available p
   assert.deepEqual(picks('next', ['saavn:20', 'saavn:15']).slice(0, 2), [songs[20], songs[15]]);
   assert.deepEqual(weeklySongs([], [], [], [], 'seed'), []);
 });
+
+import { searchKey, alternateSpelling } from '../src/catalog/searchWords.ts';
+import { hintIndex, rankHints, correction } from '../src/catalog/suggestions.ts';
+import { searchSpellings } from '../src/catalog/searchSources.ts';
+test('regional and mixed script search produces an alternate spelling while preserving ordinary queries', () => {
+  for (const [native, roman] of [
+    ['कुमार सानू', 'kumar sanu'],
+    ['अरिजीत सिंह', 'arijit singh'],
+    ['தமிழ்', 'tamizh'],
+    ['ਪੰਜਾਬੀ', 'panjabi'],
+    ['ગીત', 'git'],
+    ['పాట', 'pata'],
+    ['ഗാനം', 'ganam'],
+    ['শ্রেয়া ঘোষাল', 'shreya ghoshal'],
+    ['ಹಾಡು', 'hadu'],
+    ['दिल Mix', 'dil mix'],
+  ]) {
+    assert.equal(searchKey(native), roman);
+  }
+  assert.equal(alternateSpelling('regular text'), '');
+});
+test('suggestions prefer exact matches and offer edits only on request', () => {
+  const hints = hintIndex({
+    recent: ['Arjit Sing'],
+    songs: [{ name: 'पहला', id: 'test', primaryArtists: 'Mercury' }],
+    people: [{ name: 'Arijit Singh', id: 'a', image: 'img' }],
+    initial: true,
+  });
+  assert.equal(correction('Arjit Sing', hints), 'Arijit Singh');
+  assert.equal(correction('अरिजीत सिंह', hints), '');
+  assert.equal(correction('xyz', hints), '');
+  assert.equal(correction('Merrcury', hints), 'Mercury');
+  assert.equal(rankHints('arijit', hints)[0].image, 'img');
+  assert.equal(rankHints('kumar sanu', hints)[0].title, 'Kumar Sanu');
+  assert.equal(rankHints('अरिजीत', hints)[0].title, 'Arijit Singh');
+});
+test('native and Roman spellings merge without repeats, retaining successful results on failure', async () => {
+  const lookup = async (q) => ({ songs: q === 'native' ? [song(1)] : [song(1), song(2)], missing: [] });
+  const merged = await searchSpellings('native', 'roman', lookup);
+  assert.deepEqual(merged.songs, [song(1), song(2)]);
+  const partial = await searchSpellings('native', 'roman', async (q) => {
+    if (q === 'native') throw Error('missing');
+    return lookup(q);
+  });
+  assert.deepEqual(partial.songs, merged.songs);
+});

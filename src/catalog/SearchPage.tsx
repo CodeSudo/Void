@@ -7,7 +7,7 @@ import { FilterBuilder } from './FilterBuilder';
 import type { Player } from '../player/usePlayer';
 import type { CollectionActions } from '../library/useCollectionActions';
 import { MOODS } from './api';
-import type { Search } from './useSearch';
+import { categories, type Search } from './useSearch';
 import type { Selection } from './useSelection';
 import type { TrackRow } from '../library/TrackRow';
 import { createCards } from './Cards';
@@ -24,6 +24,9 @@ export function SearchPage({ search, selection, row, player, collection, weekly 
   const { handleCardClick } = selection;
   const { shelf } = createCards(handleCardClick);
   const {
+    category,
+    setCategory,
+    suggestion,
     filters,
     groups,
     searchQuery,
@@ -38,12 +41,13 @@ export function SearchPage({ search, selection, row, player, collection, weekly 
     doSearch,
   } = search;
   const playable = resSongs.filter((song) => !unavailable(song));
+  const show = (label: string) => category === 'All' || category === label;
   const noResults =
     results.state === 'ready' &&
-    !resSongs.length &&
-    !resAlbums.length &&
-    !resArtists.length &&
-    !resPlaylists.length;
+    !(show('Songs') && resSongs.length) &&
+    !(show('Albums') && resAlbums.length) &&
+    !(show('Artists') && resArtists.length) &&
+    !(show('Playlists') && resPlaylists.length);
 
   return (
     <>
@@ -101,6 +105,26 @@ export function SearchPage({ search, selection, row, player, collection, weekly 
           “{searched}”
         </p>
       )}
+      {!!searched && !filters && (
+        <>
+          <div className="search-categories" role="group" aria-label="Search categories">
+            {categories.map((name) => (
+              <button key={name} type="button" aria-pressed={category === name} onClick={() => setCategory(name)}>
+                {name}
+              </button>
+            ))}
+          </div>
+          {suggestion && results.state !== 'loading' && (
+            <p className="spelling">
+              Did you mean{' '}
+              <button className="link-btn" onClick={() => doSearch(suggestion)}>
+                {suggestion}
+              </button>
+              ?
+            </p>
+          )}
+        </>
+      )}
       {results.state === 'loading' && !resSongs.length && (
         <div className="result-skeleton" aria-hidden="true">
           {[0, 1, 2, 3].map((i) => (
@@ -120,7 +144,7 @@ export function SearchPage({ search, selection, row, player, collection, weekly 
           </button>
         </div>
       )}
-      {resSongs.length > 0 && (
+      {show('Songs') && resSongs.length > 0 && (
         <section className="shelf">
           <div className="mix-actions">
             <h2>{filters ? 'Your mix' : 'Songs'}</h2>
@@ -164,12 +188,19 @@ export function SearchPage({ search, selection, row, player, collection, weekly 
           </div>
         </section>
       )}
-      {shelf('Albums', resAlbums, 'album')}
-      {shelf('Artists', resArtists, 'artist')}
-      {shelf('Playlists', resPlaylists, 'playlist')}
+      {show('Albums') && shelf('Albums', resAlbums, 'album')}
+      {show('Artists') && shelf('Artists', resArtists, 'artist')}
+      {show('Playlists') && shelf('Playlists', resPlaylists, 'playlist')}
       {noResults && (
         <p className="empty" role="status">
-          {filters ? (
+          {category !== 'All' ? (
+            <>
+              No matching {category.toLowerCase()}.{' '}
+              <button className="link-btn" onClick={() => setCategory('All')}>
+                See all results
+              </button>
+            </>
+          ) : filters ? (
             'No matching songs here. Try removing a credit, language or decade.'
           ) : (
             <>Nothing found for “{searched}”. Try a different spelling or artist.</>

@@ -48,6 +48,18 @@ export const songs = ['First', 'Second'].map((name, i) => ({
 }));
 export async function fixtures(url) {
   const path = String(url);
+  if (path.includes('/search/artists?query=Nova'))
+    return Response.json({
+      data: {
+        results: [
+          { id: 'a', name: 'Nova Artist', image: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=' },
+        ],
+      },
+    });
+  if (path.includes('/search/') && path.includes('query=kumar%20sanu')) {
+    const kind = path.split('/search/')[1].split('?')[0];
+    return Response.json({ data: { results: [{ ...songs[0], name: 'Result ' + kind, id: 'kumar-' + kind }] } });
+  }
   if (path.includes('/search/songs?') && path.includes('&limit=30'))
     return Response.json({
       data: {

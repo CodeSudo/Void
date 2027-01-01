@@ -42,6 +42,38 @@ export async function checkDiscovery({ until, checkLayout, click }) {
       'search results',
     );
   };
+  const field = label('Search music');
+  field.focus();
+  change('[aria-label="Search music"]', 'Nova');
+  await until(
+    () => find('#search-suggestions img') && find('#search-suggestions').textContent.includes('Nova Artist'),
+    'live suggestions',
+  );
+  checkLayout('#search-suggestions');
+  const key = (k) =>
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  key('ArrowDown');
+  await until(() => field.getAttribute('aria-activedescendant') === 'hint-0', 'keyboard suggestion');
+  key('Escape');
+  await until(() => !find('#search-suggestions'), 'close suggestions');
+  await submit('Arjit Sing');
+  await until(() => find('.spelling button')?.textContent === 'Arijit Singh', 'spelling correction');
+  find('.spelling button').click();
+  await until(() => field.value === 'Arijit Singh', 'confirm spelling');
+  await submit('कुमार सानू');
+  await until(() => find('.search-recordings')?.textContent.includes('Result songs'), 'search across scripts');
+  checkLayout('.search-categories');
+  for (const name of ['Artists', 'Albums', 'Playlists', 'Songs']) {
+    const target = [...document.querySelectorAll('.search-categories button')].find((b) => b.textContent === name);
+    target.click();
+    await until(
+      () =>
+        target.getAttribute('aria-pressed') === 'true' &&
+        document.querySelectorAll('.page .shelf').length === 1 &&
+        find('.page .shelf').textContent.includes('Result ' + name.toLowerCase()),
+      'category ' + name,
+    );
+  }
   await submit('Outage');
   await until(
     () =>
