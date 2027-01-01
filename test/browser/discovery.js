@@ -42,6 +42,21 @@ export async function checkDiscovery({ until, checkLayout, click }) {
       'search results',
     );
   };
+  find('.find-lyrics').click();
+  await until(() => find('.lyric-finder input'), 'lyric finder');
+  change('.lyric-finder input', 'Test line two');
+  await until(() => find('.lyric-match')?.textContent.includes('First'), 'session lyric match');
+  await click('Find songs');
+  await until(
+    () => find('.lyric-finder [role=status]').textContent.includes('Only lyrics'),
+    'unconfigured lyric index',
+  );
+  change('.lyric-finder input', 'Fictional words');
+  await click('Find songs');
+  await until(() => find('.lyric-match')?.textContent.includes('Window'), 'online lyric results');
+  checkLayout('.lyric-finder');
+  find('.lyric-match').click();
+  await until(() => find('.search-summary')?.textContent.includes('Window Sample'), 'search from lyric result');
   const field = label('Search music');
   field.focus();
   change('[aria-label="Search music"]', 'Nova');

@@ -1,5 +1,5 @@
 .search-shortcuts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0 8px}
-.weekly,.find-lyrics {display:flex;align-items:center;gap:14px;width:100%;min-height:86px;text-align:left;padding:12px 18px 12px 12px;border-radius:18px;background:var(--lav);color:#19182b;transition:filter .18s}
+.weekly,.find-lyrics {display:flex;align-items:center;gap:14px;width:100%;min-height:86px;text-align:left;padding:12px 18px 12px 12px;border-radius:18px;background:var(--lav);color:var(--ink);transition:filter .18s}
 .weekly:hover,.find-lyrics:hover {filter:brightness(.95)}
 .search-shortcuts b,.search-shortcuts small {display:block}
 .search-shortcuts b {font:800 1.03rem var(--font);letter-spacing:-.03em}
@@ -22,18 +22,30 @@
 #search-suggestions [role=option]:is(:hover,[aria-selected=true]) {background:color-mix(in srgb,var(--accent) 13%,var(--card))}
 #search-suggestions img,.hint-cover {width:40px;height:40px;object-fit:cover;border-radius:9px;flex:none}
 #search-suggestions img.round,.hint-cover{border-radius:50%}
-.hint-cover {background:var(--lav);color:#201635;display:grid;place-items:center}
+.hint-cover {background:var(--lav);color:var(--ink);display:grid;place-items:center}
 .hint-text {flex:1;min-width:0}
 .hint-text b,.hint-text small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hint-text small {font-size:.81rem;color:var(--mute);margin-top:3px}
 .search-categories {display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
 .search-categories button {font-weight:750;background:var(--card);border:1px solid var(--line);padding:0 16px;border-radius:40px;min-height:39px}
 .search-categories button[aria-pressed=true]{background:var(--ink);color:var(--card)}
-.spelling {font-size:.92rem}
-.spelling .link-btn {text-decoration:underline}
+.search-overview {display:flex;align-items:center;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;margin:10px 0 14px}
+.search-overview .search-summary {margin:0;min-width:0}
+.spelling {font-size:.92rem;margin:-6px 0 12px}
+.spelling .link-btn {text-decoration:underline;padding:0;min-height:34px;overflow-wrap:anywhere;max-width:100%}
 @media(max-width:600px){
 #search-suggestions{width:calc(100vw - 26px)}
 .search-categories{gap:4px}
 .search-categories button{font-size:.79rem;padding:0 9px;flex-grow:1}
 }
 @media(max-width:360px){.search-categories button{padding:0 6px;font-size:.73rem}}
+.find-lyrics {background:var(--peach)}
+.lyrics-art {color:#ffdbc8;background:repeating-radial-gradient(circle at center, #822e4a 0 7px, #a4465b 8px 9px)}
+.lyric-finder {display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.lyric-finder label {display:grid;gap:8px;font-size:.9rem;font-weight:720}
+.lyric-finder input {background:var(--card);color:var(--ink)}
+.lyric-finder .hint {margin:0}
+.lyric-finder .hint:empty {display:none}
+.lyric-finder .lyric-match {display:flex;text-align:left;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:10px}
+.lyric-finder .lyric-match:hover,.lyric-again:hover {text-decoration:underline}
+.lyric-again {display:inline-flex;align-items:center;gap:5px;font-size:.85rem;min-height:36px;padding-inline:0}

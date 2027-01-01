@@ -46,7 +46,16 @@ export const songs = ['First', 'Second'].map((name, i) => ({
   duration: 6,
   downloadUrl: [{ url: URL.createObjectURL(new Blob([silence(6)], { type: 'audio/wav' })) }],
 }));
-export async function fixtures(url) {
+export async function fixtures(url, init) {
+  if (url === '/api/lyric-search') {
+    const term = JSON.parse(init.body).phrase;
+    if (init.headers.Authorization !== 'Bearer fixture-token') return new Response('', { status: 401 });
+    return Response.json(
+      term === 'Fictional words'
+        ? { available: true, tracks: [{ name: 'Window', artist: 'Sample' }] }
+        : { available: false },
+    );
+  }
   const path = String(url);
   if (path.includes('/search/artists?query=Nova'))
     return Response.json({

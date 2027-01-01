@@ -1,3 +1,4 @@
+import { LyricIndex, LyricsContext } from '../catalog/lyricIndex';
 import { SearchBox } from '../catalog/SearchBox';
 import { hintIndex } from '../catalog/suggestions';
 import { CommandPalette } from './CommandPalette';
@@ -59,13 +60,16 @@ const TOAST = {
 
 export default function App(props: AppProps) {
   const [privateMode, setPrivateMode] = useState(false);
+  const lyricIndex = useMemo(() => new LyricIndex(), [privateMode, props.user.uid]);
   return (
-    <Workspace
-      key={String(privateMode)}
-      {...props}
-      privateMode={privateMode}
-      togglePrivate={() => setPrivateMode(!privateMode)}
-    />
+    <LyricsContext.Provider value={lyricIndex}>
+      <Workspace
+        key={String(privateMode)}
+        {...props}
+        privateMode={privateMode}
+        togglePrivate={() => setPrivateMode(!privateMode)}
+      />
+    </LyricsContext.Provider>
   );
 }
 

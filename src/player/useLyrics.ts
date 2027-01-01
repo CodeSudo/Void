@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { LyricsContext } from '../catalog/lyricIndex';
+import { useEffect, useRef, useState, useContext } from 'react';
 import { getName, getDesc } from '../domain/display';
 import type { Track } from '../domain/music';
 import { trackKey } from '../domain/tracks';
@@ -41,6 +42,7 @@ async function lookup(song: Track): Promise<LyricsState> {
 }
 
 export function useLyrics(song: Track | null, visible: boolean) {
+  const index = useContext(LyricsContext);
   const cache = useRef(new Map<string, LyricsState>());
   const [result, setResult] = useState<{ key: string; data: LyricsState } | null>(null);
   const [attempt, retry] = useState(0);
@@ -57,7 +59,11 @@ export function useLyrics(song: Track | null, visible: boolean) {
     lookup(song)
       .then((data) => {
         if (!active) return;
-        if (data.status !== 'error') cache.current.set(key, data);
+        if (data.status !== 'error') {
+          index?.remember(song, data);
+          cache.current.set(key, data);
+          if (cache.current.size > 40) cache.current.delete(cache.current.keys().next().value!);
+        }
         setResult({ key, data });
       })
       .catch(() => {
@@ -66,7 +72,7 @@ export function useLyrics(song: Track | null, visible: boolean) {
     return () => {
       active = false;
     };
-  }, [key, visible, attempt, song]);
+  }, [key, visible, attempt, song, index]);
   const data: LyricsState = result?.key === key ? result.data : { status: 'loading' };
   return { lyricsData: data, retryLyrics: () => retry((n) => n + 1) };
 }

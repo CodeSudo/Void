@@ -1,5 +1,7 @@
 import DiscoverWeekly from './DiscoverWeekly';
-import type { ComponentProps } from 'react';
+import LyricFinder from './LyricFinder';
+import { Ic } from '../ui/icons';
+import { useState, type ComponentProps } from 'react';
 import { MoodArt } from './MoodArt';
 import { trackKey, unavailable } from '../domain/tracks';
 import { recording } from './versions';
@@ -21,6 +23,7 @@ interface Props {
   weekly: Omit<ComponentProps<typeof DiscoverWeekly>, 'selection'>;
 }
 export function SearchPage({ search, selection, row, player, collection, weekly }: Props) {
+  const [lyrics, setLyrics] = useState(false);
   const { handleCardClick } = selection;
   const { shelf } = createCards(handleCardClick);
   const {
@@ -55,10 +58,23 @@ export function SearchPage({ search, selection, row, player, collection, weekly 
         <h1 className="h1">Search</h1>
         <FilterBuilder key={searched} search={search} />
       </div>
+      {lyrics && (
+        <LyricFinder initial={searchQuery} close={() => setLyrics(false)} search={(term) => void doSearch(term)} />
+      )}
       {!searched && (
         <>
           <div className="search-shortcuts">
             <DiscoverWeekly {...weekly} selection={selection} />
+            <button className="find-lyrics" onClick={() => setLyrics(true)}>
+              <span className="lyrics-art">
+                <Ic.mic s={28} />
+              </span>
+              <span>
+                <b>Find by lyrics</b>
+                <small>Start with a line you know</small>
+              </span>
+              <Ic.back s={21} />
+            </button>
           </div>
           {recent.length > 0 && (
             <section className="shelf">
@@ -96,14 +112,21 @@ export function SearchPage({ search, selection, row, player, collection, weekly 
         </>
       )}
       {searched && (
-        <p className="search-summary" role="status">
-          {results.state === 'loading'
-            ? 'Searching for'
-            : results.state === 'error'
-              ? 'Couldn’t search for'
-              : 'Results for'}{' '}
-          “{searched}”
-        </p>
+        <div className="search-overview">
+          <p className="search-summary" role="status">
+            {results.state === 'loading'
+              ? 'Searching for'
+              : results.state === 'error'
+                ? 'Couldn’t search for'
+                : 'Results for'}{' '}
+            “{searched}”
+          </p>
+          {!filters && (
+            <button className="link-btn lyric-again" onClick={() => setLyrics(true)}>
+              <Ic.mic s={17} /> Find by lyrics
+            </button>
+          )}
+        </div>
       )}
       {!!searched && !filters && (
         <>
@@ -191,7 +214,7 @@ export function SearchPage({ search, selection, row, player, collection, weekly 
       {show('Albums') && shelf('Albums', resAlbums, 'album')}
       {show('Artists') && shelf('Artists', resArtists, 'artist')}
       {show('Playlists') && shelf('Playlists', resPlaylists, 'playlist')}
-      {noResults && (
+      {noResults && !(category === 'All' && results.missing?.length) && (
         <p className="empty" role="status">
           {category !== 'All' ? (
             <>
