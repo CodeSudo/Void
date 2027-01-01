@@ -83,6 +83,29 @@ export async function checkRoomQueue(env, owner, guest, second, anon) {
   await assertSucceeds(edit(owner, 'owner', { type: 'disable' }));
   assert.equal((await read()).social, undefined);
   await assertFails(change(guest, 'requests.editor', { ...song, at: serverTimestamp() }));
+  // Seed a full board in one emulator write, then exercise the rules as real participants.
+  const full = (count, value) => Object.fromEntries(Array.from({ length: count }, (_, i) => ['user' + i, value]));
+  const date = new Date();
+  const target = { target: 'user0', at: date };
+  const reaction = { track: 'youtube:b', code: 'heart' };
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await updateDoc(here(ctx.firestore()), {
+      social: {
+        ...board,
+        requests: full(30, { ...request, at: date }),
+        votes: { ...full(99, target), editor: target },
+        reactions: { ...full(99, reaction), editor: reaction },
+      },
+    });
+  });
+  await assertFails(change(second, 'requests.visitor', { ...song, at: serverTimestamp() }));
+  await assertFails(change(second, 'votes.visitor', target));
+  await assertFails(change(second, 'reactions.visitor', reaction));
+  await assertSucceeds(change(guest, 'votes.editor', { ...target, target: 'user1' }));
+  await assertSucceeds(change(guest, 'reactions.editor', { ...reaction, code: 'dance' }));
+  await assertSucceeds(change(owner, 'requests.user2', deleteField()));
+  await assertSucceeds(change(second, 'requests.visitor', { ...song, at: serverTimestamp() }));
+
   await env.withSecurityRulesDisabled(async (ctx) => {
     await updateDoc(here(ctx.firestore()), { social: board, updatedAt: new Date(Date.now() - 180000) });
   });

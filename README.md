@@ -16,7 +16,9 @@ If you already have `.env.local`, keep it. Set the Firebase client values for yo
 
 ## Configure music sources
 
-Void searches JioSaavn and YouTube. The JioSaavn search endpoint is configured in `src/catalog/api.ts`. Set `VITE_HOME_API` for the production home feed and `VITE_YT_API_BASE` to your YouTube search service. Local development uses the home proxy in `vite.config.ts`.
+Void presents JioSaavn and YouTube as [one catalog](VOID_FEATURES.md#search-and-discovery). The JioSaavn search endpoint is configured in `src/catalog/api.ts`. Set `VITE_HOME_API` for the production home feed and `VITE_YT_API_BASE` to your YouTube search service. Local development uses the home proxy in `vite.config.ts`.
+
+To use [shared listening queues](VOID_FEATURES.md#shared-queues), publish the updated `listeningRooms` rules following the [release checklist](VOID_FEATURES.md#release-checklist). See the [working roadmap](VOID_FEATURES.md#working-roadmap) for the current phases.
 
 See [playlist search, cleanup, customization and recovery](VOID_FEATURES.md#playlist-tools-and-recovery) and [player controls and shortcuts](VOID_FEATURES.md#player-and-keyboard-controls). Deploy the updated Firestore rules before rolling out 30-day recovery and collaborative playlist customization.
 
