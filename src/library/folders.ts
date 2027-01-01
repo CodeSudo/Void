@@ -6,7 +6,7 @@ export interface Folder {
   name: string;
   lists: string[];
 }
-export const modes = { manual: 'My folders', language: 'By language', artist: 'By artist', source: 'By source' };
+export const modes = { manual: 'My folders', language: 'By language', artist: 'By artist', decade: 'By decade' };
 export type FolderMode = keyof typeof modes;
 export function parseMode(value: unknown): FolderMode {
   return typeof value === 'string' && Object.hasOwn(modes, value) ? (value as FolderMode) : 'manual';
@@ -59,9 +59,9 @@ function autoLabel(list: CatalogItem, mode: FolderMode) {
             .toLowerCase()
         : mode === 'artist'
           ? firstArtistName(s)
-          : s.source === 'youtube'
-            ? 'YouTube'
-            : 'JioSaavn';
+          : /^\d{4}$/.test(String(s.year))
+            ? String(s.year).slice(0, 3) + '0s'
+            : '';
     if (!label) continue;
     const k = label.toLowerCase();
     counts.set(k, 1 + (counts.get(k) ?? 0));

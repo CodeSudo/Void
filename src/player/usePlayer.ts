@@ -263,7 +263,7 @@ export function usePlayer({
     if (next !== 'Premium' && next !== 'Auto' && source.quality !== next) {
       toast(
         'That quality isn’t available for this song. Using ' +
-          (source.quality || 'the provider default') +
+          (source.quality || 'automatic quality') +
           ' instead.',
       );
     }

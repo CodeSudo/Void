@@ -3,7 +3,7 @@ import { sameTrack, unavailable, playableTime } from '../domain/tracks';
 import { creditsOf, albumOf } from '../domain/metadata';
 import type { Track } from '../domain/music';
 import type { Player } from '../player/usePlayer';
-import { sourceName, trackNote } from '../catalog/labels';
+import { trackNote } from '../catalog/labels';
 import Lyrics from '../player/Lyrics';
 import { useLyrics } from '../player/useLyrics';
 import { Ic } from '../ui/icons';
@@ -19,7 +19,6 @@ export function SongDetails({ player, song }: { player: Player; song: Track }) {
           decode(albumOf(song)?.name || ''),
           song.year,
           song.language,
-          sourceName(song),
           trackNote(song),
           time ? formatTime(time) : '',
         ]

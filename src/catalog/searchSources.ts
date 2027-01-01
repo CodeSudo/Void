@@ -81,22 +81,29 @@ export async function searchSources(
       const data = {
         ...result,
         songs,
-        missing: (result.missing || []).map((section) => config.APIs[provider].name + ' ' + section),
+        missing: (result.missing || []).map((section) => provider + ':' + section),
       };
       if (selected.length > 1 && !signal.aborted) onPartial?.(data);
       return data;
     }),
   );
   if (responses.every((r) => r.status === 'rejected')) throw Error('Search unavailable');
-  const result: Combined = { songs: [], missing: [] };
+  const result: Combined = { missing: [] };
+  const ranked: Track[][] = [];
   responses.forEach((r, i) => {
-    if (r.status === 'rejected') result.missing.push(config.APIs[selected[i]].name);
+    if (r.status === 'rejected') result.missing.push(selected[i]);
     else {
       const { songs, missing, ...sections } = r.value;
       Object.assign(result, sections);
-      result.songs!.push(...songs);
+      ranked.push(songs);
       result.missing.push(...missing);
     }
   });
+  // Keep each catalog's relevance order. A strong second-catalog match should
+  // be near the top even when the first catalog returns a full page.
+  result.songs = [];
+  for (let rank = 0; rank < Math.max(...ranked.map((list) => list.length)); rank++) {
+    for (const list of ranked) if (list[rank]) result.songs.push(list[rank]);
+  }
   return result;
 }

@@ -169,8 +169,6 @@ export function DetailsPage({ personal, user, collection, shares, selection, pla
                   }}
                 >
                   <option value="all">All songs</option>
-                  <option value="saavn">JioSaavn</option>
-                  <option value="youtube">YouTube</option>
                   <option value="issues">Playback issues ({issues.length})</option>
                   {languages.map((lang) => (
                     <option key={lang} value={'lang:' + lang}>

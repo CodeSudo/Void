@@ -1,3 +1,4 @@
+import type { SharedQueue } from '../player/useRoomQueue';
 import { recording } from '../catalog/versions';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Ic, type IconName } from '../ui/icons';
@@ -6,7 +7,6 @@ import { decode, getName, getImg, getDesc } from '../domain/display';
 import { sameTrack, unavailable } from '../domain/tracks';
 import { creditsOf, albumOf } from '../domain/metadata';
 import { hasQualityOptions, audioSource } from '../domain/quality';
-import { sourceName } from '../catalog/labels';
 import type { Selection } from '../catalog/useSelection';
 import type { Search } from '../catalog/useSearch';
 import type { CollectionActions } from '../library/useCollectionActions';
@@ -19,6 +19,7 @@ import { ReportSong } from './ReportSong';
 import { useActions, type SongTarget } from './useSongActions';
 
 interface Props {
+  shared: SharedQueue;
   uid: string;
   target: SongTarget;
   selection: Selection;
@@ -28,7 +29,17 @@ interface Props {
   player: Player;
   exitPlayer(): void;
 }
-export function SongMenu({ uid, target, selection, search, collection, personal, player, exitPlayer }: Props) {
+export function SongMenu({
+  shared,
+  uid,
+  target,
+  selection,
+  search,
+  collection,
+  personal,
+  player,
+  exitPlayer,
+}: Props) {
   const { song, anchor, queue, index, remove } = target;
   const { open, toggle, selected } = useActions();
   const [page, setPage] = useState(target.details ? 'Song details & lyrics' : '');
@@ -146,7 +157,7 @@ export function SongMenu({ uid, target, selection, search, collection, personal,
           )}
           <span className="meta">
             <b id="song-heading">{page || getName(song)}</b>
-            <small>{page ? getName(song) : getDesc(song) || sourceName(song)}</small>
+            <small>{page ? getName(song) : getDesc(song) || 'Song'}</small>
           </span>
           <button aria-label="Close song menu" onClick={close}>
             <Ic.x s={19} />
@@ -187,6 +198,8 @@ export function SongMenu({ uid, target, selection, search, collection, personal,
                 hint: 'Liked songs',
               })}
               {act('plus', 'Add to playlist', () => collection.setSongsToAdd([song]))}
+              {shared.board?.accepting &&
+                act('radio', 'Request in room', () => shared.request(song), { disabled: shared.busy })}
               {act('next', 'Play next', () => player.playNext(song), { disabled })}
               {act('queue', 'Add to queue', () => player.addToQueue(song), { disabled })}
               {sub('share', 'Share')}
@@ -202,7 +215,7 @@ export function SongMenu({ uid, target, selection, search, collection, personal,
               {sub('mic', 'Song details & lyrics')}
               {act('search', 'Find other versions', () => {
                 exitPlayer();
-                void search.findVersions(recording(getName(song)).name);
+                void search.doSearch(recording(getName(song)).name);
               })}
               {album &&
                 act(
@@ -215,7 +228,7 @@ export function SongMenu({ uid, target, selection, search, collection, personal,
                         { id: album.id, name: album.name || 'Album', image: song.image },
                         'album',
                       );
-                    else search.doSearch(decode(album.name || song.name), song.source);
+                    else search.doSearch(decode(album.name || song.name));
                   },
                   { hint: decode(album.name) },
                 )}
@@ -226,7 +239,7 @@ export function SongMenu({ uid, target, selection, search, collection, personal,
                   () => {
                     exitPlayer();
                     if (saavn) selection.openArtist({ id: person.id, name: decode(person.name) });
-                    else search.doSearch(decode(person.name), song.source);
+                    else search.doSearch(decode(person.name));
                   },
                   { hint: person.role === 'Artist' ? '' : person.role },
                 ),
@@ -238,7 +251,7 @@ export function SongMenu({ uid, target, selection, search, collection, personal,
               ) : (
                 <p className="fixed-quality">
                   <Ic.volume s={17} />
-                  Quality set by {sourceName(song)}
+                  Automatic quality
                 </p>
               )}
               {act('pin', pinned ? 'Unpin song' : 'Pin song', () => personal.togglePin(song))}

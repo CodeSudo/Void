@@ -1,4 +1,4 @@
-import { credit, trackKey, unavailable } from '../domain/tracks';
+import { credit, trackKey, unavailable, playableTime } from '../domain/tracks';
 import type { Track } from '../domain/music';
 import { fold } from '../library/library';
 
@@ -75,7 +75,28 @@ export function groupRecordings(songs: Track[]) {
   }
   const rank = (song: Track) =>
     (unavailable(song) ? 4 : 0) +
-    (song.source === 'youtube' ? 2 : 0) +
-    (recording(song.name).version === 'Original' ? 0 : 1);
+    (recording(song.name).version === 'Original' ? 0 : 2) +
+    (song.source === 'youtube' ? 1 : 0);
   return order.map((group) => group.sort((a, b) => rank(a) - rank(b)));
+}
+
+// Keep different takes and alternate cuts. Avoid a second row for a mirror
+// when titles, credits, version labels and reported lengths agree.
+export function catalogGroups(songs: Track[]) {
+  return groupRecordings(songs).map((group) => {
+    const kept: Track[] = [];
+    for (const song of group) {
+      const version = recording(song.name).version;
+      const seconds = playableTime(song);
+      const mirror = kept.some((other) => {
+        if ((song.source || 'saavn') === (other.source || 'saavn')) return false;
+        const length = playableTime(other);
+        return (
+          recording(other.name).version === version && (!seconds || !length || Math.abs(seconds - length) <= 3)
+        );
+      });
+      if (!mirror) kept.push(song);
+    }
+    return kept;
+  });
 }

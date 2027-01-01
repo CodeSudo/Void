@@ -61,7 +61,7 @@ export default function Sound({
         </div>
         <p className="hint">
           Crossfade blends the end of a song into the next and shortens for brief tracks. Both settings work with
-          compatible JioSaavn tracks. YouTube, device files and room guests use normal transitions.
+          compatible tracks. Device files and room guests use normal transitions.
         </p>
       </section>
 
@@ -80,7 +80,7 @@ export default function Sound({
           </button>
         </div>
         {eqSupported === false && (
-          <p className="hint warn">Your browser or the audio source blocks the equalizer, so it’s switched off.</p>
+          <p className="hint warn">The equalizer is unavailable for this track or browser.</p>
         )}
         <div className={`eqbox${eq.on ? '' : ' off'}`}>
           <div className="chips" role="group" aria-label="Equalizer presets">
@@ -120,7 +120,7 @@ export default function Sound({
             ))}
           </div>
         </div>
-        <p className="hint">Works with JioSaavn tracks. Other sources play without it.</p>
+        <p className="hint">The equalizer applies to compatible tracks only.</p>
       </section>
     </>
   );

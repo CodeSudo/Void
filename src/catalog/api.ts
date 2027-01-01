@@ -2,7 +2,6 @@ import { songMetadata } from '../domain/metadata';
 import { artistIdOf } from '../domain/userdata';
 import { isRecord, type CatalogItem, type Credits, type Resource, type Track } from '../domain/music';
 import { credit } from '../domain/tracks';
-import type { SearchSource } from './searchSources';
 import { fetchResults, list } from './catalog';
 
 interface Video extends Credits {
@@ -37,7 +36,6 @@ export const API_BASE = 'https://jio-codesudo.vercel.app/api';
 // --- MULTI-SOURCE API ENGINE ---
 export const APIs = {
   saavn: {
-    name: 'JioSaavn',
     search: async (query: string, signal?: AbortSignal): Promise<Track[]> => {
       const data = await fetchResults<{ data?: { results?: Track[] } }>(
         `${API_BASE}/search/songs?query=${encodeURIComponent(query)}`,
@@ -57,15 +55,17 @@ export const APIs = {
     },
   },
   youtube: {
-    name: 'YouTube',
     apiBase: import.meta.env.VITE_YT_API_BASE?.trim() || (import.meta.env.DEV ? 'http://localhost:3000' : ''),
 
     search: async function (query: string, signal?: AbortSignal): Promise<Track[]> {
-      if (!this.apiBase) throw Error('YouTube search is not configured.');
+      if (!this.apiBase) throw Error('Search is unavailable.');
       const base = this.apiBase.replace(/\/$/, '');
-      const data = await fetchResults<Video[]>(`${base}/api/stream?query=${encodeURIComponent(query)}`, {
-        signal,
-      });
+      const data = await fetchResults<Video[]>(
+        `${base}/api/stream?query=${encodeURIComponent(query.slice(0, 200))}`,
+        {
+          signal,
+        },
+      );
       return list(data).map((item) => ({
         id: item.videoId,
         name: item.name || item.title || 'Unknown',
@@ -77,12 +77,6 @@ export const APIs = {
     },
   },
 };
-
-export const searchOptions: { id: SearchSource; name: string }[] = [{ id: 'saavn', name: APIs.saavn.name }];
-if (APIs.youtube.apiBase) {
-  searchOptions.unshift({ id: 'all', name: 'All' });
-  searchOptions.push({ id: 'youtube', name: APIs.youtube.name });
-}
 
 export const MOODS = [
   { id: 'm1', name: 'Party', color: '#e57373', query: 'Party Hits' },

@@ -48,6 +48,9 @@ export const songs = ['First', 'Second'].map((name, i) => ({
 }));
 export async function fixtures(url) {
   const path = String(url);
+  if (path.includes('/songs?id=window'))
+    return Response.json({ data: [{ ...songs[0], id: 'window', name: 'Window' }] });
+  if (path.includes('/songs?id=r0')) return Response.json({ data: [songs[0]] });
   if (
     path.includes('/search/playlists?query=Hindi%20Daily') ||
     path.includes('/search/playlists?query=Tamil%20Weekly')
@@ -70,6 +73,8 @@ export async function fixtures(url) {
   )
     return Response.json([
       { videoId: 'yt-live', name: 'Window (Live)', channelName: 'Sample - Topic', duration: 6 },
+      { videoId: 'yt-only', name: 'B Side', channelName: 'Sample - Topic', duration: 6 },
+      { videoId: 'yt-mirror', name: 'Window (Official Audio)', channelName: 'Sample - Topic', duration: 6 },
     ]);
   if (path.includes('/search/songs?query=Outage')) return Response.json({ data: { results: [songs[0]] } });
 
@@ -135,8 +140,8 @@ export async function checkPersonalization({ until, checkLayout, click, actions 
   if (!id) throw Error('No folder');
   change('.folder-select', id);
   await click('Commute · 1');
-  change('[aria-label="Organize playlists"]', 'source');
-  await click('YouTube · 1');
+  change('[aria-label="Organize playlists"]', 'decade');
+  await click('Unknown · 1');
   checkLayout('.folder-bar');
   change('[aria-label="Organize playlists"]', 'manual');
   await click('Recaps');

@@ -1,0 +1,76 @@
+/* Keep shared controls in the listening room, away from the main navigation. */
+.modal-box:has(#room-title) {
+  width: min(510px,94vw);
+  max-height: min(92vh, 92dvh);
+  padding: clamp(14px, 4vw, 24px);
+  overscroll-behavior: contain;
+}
+.room-count {
+  display:inline-block;
+  background:var(--accent);
+  color:var(--on-accent);
+  padding:1px 7px;
+  font-size:.78rem;
+  border-radius:999px;
+  margin-left:4px;
+}
+.room-enable { margin-top: 20px; padding: 16px; border-radius: 16px; background: var(--mint); border: var(--bw) solid var(--ink); }
+.room-enable h3 { font-size:1rem; }
+.room-enable p { margin:6px 0 12px; font-size:.9rem; }
+.room-enable .btn { width: 100%; padding:0 8px; }
+.room-current { display:flex; align-items:center; gap:12px; background:var(--lav); border:var(--bw) solid var(--ink); border-radius:16px; padding:12px 16px; }
+.room-current small { color:var(--ink); }
+.room-current b { font-size:1.06rem; }
+.room-current svg { flex:none; }
+.room-reactions, .room-views { display:grid; gap:8px; }
+.room-reactions { grid-template-columns:repeat(4,minmax(0,1fr)); margin:12px 0 20px; }
+.room-reactions button,.room-vote,.room-pick-actions button {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  background:var(--bg);
+  border:1.5px solid var(--ink);
+  border-radius:13px;
+  min-height:42px;
+  font-weight:800;
+  font-size:.88rem;
+}
+.room-reactions span { font-size:1.14rem; line-height:1; }
+.room-queue button[aria-pressed=true] { background:var(--mint); }
+.room-reactions button:enabled:hover,.room-pick-actions button:enabled:hover,.room-vote:enabled:hover { box-shadow:2px 2px 0 var(--ink); }
+.room-queue button:disabled { opacity:.6; cursor:wait; }
+.room-views { grid-template-columns:1fr 1fr; gap:3px; padding:3px; border-radius:999px; border:var(--bw) solid var(--ink); }
+.room-views button { border-radius:999px; background:transparent; font-weight:800; font-size:.9rem; padding:9px 0; }
+.room-views button[aria-pressed=true] { background:var(--ink); color:var(--card); }
+.room-picks,.room-upcoming { padding:0; list-style:none; margin:10px 0 0; }
+.room-picks li { padding:10px 0; border-top:1px solid var(--line); }
+.room-pick,.room-upcoming li { display:flex; align-items:center; gap:12px; }
+.room-vote { min-width:48px; padding:0 6px; }
+.room-vote svg { transform:rotate(180deg); }
+.room-pick-actions,.room-moderation { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.room-pick-actions { margin-top:8px; }
+.room-pick-actions button { padding:4px 12px; font-size:.82rem; min-height:38px; }
+.room-pick-actions button:first-child:not(:only-child) { background:var(--accent); color:var(--on-accent); }
+.room-pick-actions button:last-child,.room-moderation>button:last-child { color:var(--danger); }
+.room-find { display:flex; align-items:center; gap:12px; margin:14px 0; padding:12px; background:var(--bg); border-radius:16px; font-size:.85rem; }
+.room-find .btn { flex:none; padding:0 14px; font-size:.88rem; background:var(--card); }
+.room-upcoming li { padding:8px 0; }
+.room-upcoming li > span:first-child { font-size:.84rem; font-weight:800; padding:4px 10px; background:var(--bg); border-radius:9px; }
+.room-moderation { border-top:1px solid var(--line); padding:8px 0 0; margin-top:10px; justify-content:space-between; }
+.room-moderation button,.room-invite summary { padding:10px 0; font-weight:750; font-size:.88rem; cursor:pointer; }
+.room-invite { margin-top:6px; border-top:1px solid var(--line); }
+.room-warning { color:var(--danger); margin:10px 0; font-weight:700; }
+.room-queue + .sub { margin:14px 0 0; font-size:.86rem; }
+.room-footer { border-top:1px solid var(--line); padding-top:14px; }
+@media (max-width: 480px) {
+  .room-find { align-items:flex-start; flex-direction:column; gap:8px; }
+  .room-pick-actions,.room-moderation,.room-reactions { gap:5px; }
+  .room-pick-actions button { flex:1; padding:4px 7px; min-height:42px; }
+  .room-footer .btn { padding-inline:12px; flex:1; }
+}
+@media (max-width:360px) {
+  .room-reactions button { font-size:.79rem; gap:3px; padding:0 1px; }
+  .room-reactions span { font-size:1rem; }
+  .room-pick-actions button,.room-footer .btn,.room-moderation button { font-size:.77rem; }
+}

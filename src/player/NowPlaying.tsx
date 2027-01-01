@@ -16,7 +16,7 @@ import QueueList from './QueueList';
 import type { Player } from './usePlayer';
 import type { CollectionActions } from '../library/useCollectionActions';
 import type { Selection } from '../catalog/useSelection';
-import { subtitle, sourceName, trackNote } from '../catalog/labels';
+import { subtitle, trackNote } from '../catalog/labels';
 import { SPEEDS, SLEEP } from './controls';
 
 export type PlayerPanel = 'queue' | 'lyrics' | 'full';
@@ -344,9 +344,11 @@ export function NowPlaying({
                     </button>
                   )}
                 </p>
-                <span className="source-tag">
-                  {[sourceName(currentSong), trackNote(currentSong)].filter(Boolean).join(' · ')}
-                </span>
+                {(currentSong.language || currentSong.year || trackNote(currentSong)) && (
+                  <span className="source-tag">
+                    {[currentSong.language, currentSong.year, trackNote(currentSong)].filter(Boolean).join(' · ')}
+                  </span>
+                )}
               </div>
               {playError && (
                 <p className="np-err" role="alert">

@@ -133,7 +133,7 @@ for (const width of [390, 1280]) {
     await run(restarted);
     console.log(
       width,
-      'PASS – combined search, filtered mixes, versions, charts, taste controls, playlist tools, recovery, gestures, commands, fullscreen lyrics, personalized Home, mood filters, folders, month view, gapless promotion, interrupted fades, offline browser restart, local playback, private library, account isolation, reload and reconnect sync.',
+      'PASS – shared queue, guest requests, host moderation, combined search, filtered mixes, versions, charts, taste controls, playlist tools, recovery, gestures, commands, fullscreen lyrics, personalized Home, mood filters, folders, month view, gapless promotion, interrupted fades, offline browser restart, local playback, private library, account isolation, reload and reconnect sync.',
     );
   } finally {
     server.closeAllConnections();

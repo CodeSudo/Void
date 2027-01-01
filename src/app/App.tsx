@@ -12,7 +12,6 @@ import { radioSongs, uniqueTracks } from '../library/discovery';
 import { usePersonal } from '../library/usePersonal';
 import { useState, useRef, useEffect } from 'react';
 import toast, { Toaster } from 'react-hot-toast';
-import { APIs } from '../catalog/api';
 import { Ic } from '../ui/icons';
 import Modal from '../ui/Modal';
 import useAccountLibrary from '../account/useAccountLibrary';
@@ -144,7 +143,7 @@ function Workspace({
     privateMode,
   );
 
-  const { source, searchQuery, searchRef, changeSearch, doSearch } = search;
+  const { searchQuery, searchRef, changeSearch, doSearch } = search;
   const commands = useShortcuts(
     player,
     deviceAudio,
@@ -251,7 +250,7 @@ function Workspace({
               <input
                 ref={searchRef}
                 aria-label="Search music"
-                placeholder={source === 'all' ? 'Search songs, artists, albums' : `Search ${APIs[source].name}`}
+                placeholder="Search for music"
                 value={searchQuery}
                 enterKeyHint="search"
                 onChange={(e) => changeSearch(e.target.value)}
@@ -451,6 +450,7 @@ function Workspace({
         </nav>
         {actions.target && (
           <SongMenu
+            shared={roomControls.shared}
             uid={user.uid}
             target={actions.target}
             search={search}
@@ -464,7 +464,16 @@ function Workspace({
             }}
           />
         )}
-        <RoomDialog controls={roomControls} />
+        <RoomDialog
+          controls={roomControls}
+          findSong={() => {
+            dismissPlayer();
+            setTab('search');
+            changeSearch('');
+            containerRef.current?.scrollTo({ top: 0 });
+            requestAnimationFrame(() => searchRef.current?.focus());
+          }}
+        />
         <PlaylistDialogs user={user} collection={collection} shares={shares} selection={selection} />{' '}
         {palette && (
           <CommandPalette
@@ -504,9 +513,9 @@ function Workspace({
               dismissPlayer();
               void selection.handleCardClick(list, 'playlist_custom');
             }}
-            search={(term, provider) => {
+            search={(term) => {
               dismissPlayer();
-              void doSearch(term, provider);
+              void doSearch(term);
             }}
             close={() => setPalette(false)}
           />

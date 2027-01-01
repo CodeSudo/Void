@@ -1,5 +1,6 @@
+import { useRoomQueue, roomRef as ref } from './useRoomQueue';
 import { useEffect, useRef, useState } from 'react';
-import { addDoc, collection, deleteDoc, doc, onSnapshot, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, onSnapshot, serverTimestamp, updateDoc } from 'firebase/firestore';
 import toast from 'react-hot-toast';
 import { db } from '../platform/database';
 import { parseBroadcast, positionAt, roomLifetime, type Broadcast } from '../domain/room';
@@ -11,7 +12,6 @@ import type { Player } from './usePlayer';
 
 export type Room = { role: 'host' | 'guest'; id: string };
 const path = 'listeningRooms';
-const ref = (id: string) => doc(db, path, id);
 const publishState = (uid: string, player: Player, song: Track) => ({
   ownerUid: uid,
   ...songRef(song),
@@ -42,6 +42,7 @@ export function useRoom(
   setRoom: (next: Room | null) => void,
   privateMode: boolean,
 ) {
+  const shared = useRoomQueue(uid, room, player);
   const [visible, show] = useState(false);
   const [invite, setInvite] = useState('');
   const [busy, setBusy] = useState(false);
@@ -176,11 +177,15 @@ export function useRoom(
       ref(guest),
       async (snap) => {
         if (!live) return;
-        const event = parseBroadcast(snap.data());
+        const data = snap.data();
+        const event = parseBroadcast(data);
         if (!event) {
           end();
           return;
         }
+        shared.receive(guest, data);
+        // Votes and reactions do not extend room lifetime or issue player commands.
+        if (last && last.updatedAt === event.updatedAt && sameTrack(last, event)) return;
         last = event;
         lastSignal = Date.now();
         if (remote.current && sameTrack(remote.current.song, event)) {
@@ -224,12 +229,25 @@ export function useRoom(
         setProblem('');
       }
     };
-  }, [guest]);
+  }, [guest, shared.receive]);
   function sync() {
     const current = remote.current;
     if (current) align(latest.current, current.song, current.event, true);
     else toast('Waiting for a playable track from the host.');
   }
-  return { room, open: () => show(true), visible, invite, busy, problem, create, join, leave, close, sync };
+  return {
+    room,
+    shared,
+    open: () => show(true),
+    visible,
+    invite,
+    busy,
+    problem,
+    create,
+    join,
+    leave,
+    close,
+    sync,
+  };
 }
 export type RoomControls = ReturnType<typeof useRoom>;

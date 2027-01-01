@@ -41,7 +41,7 @@ export function ShareLink({ title, url }: { title: string; url: string }) {
 export function ShareSong({ song }: { song: Track }) {
   return (
     <>
-      <p className="sub">Opens the song in Void after sign-in. Availability depends on the original provider.</p>
+      <p className="sub">Opens the song in Void after sign-in. Availability may vary by region.</p>
       <ShareLink
         title={[getName(song), getDesc(song)].filter(Boolean).join(' · ')}
         url={location.origin + location.pathname + songHash(song)}

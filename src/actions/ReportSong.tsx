@@ -45,7 +45,9 @@ export function ReportSong({ song, uid, close }: { song: Track; uid: string; clo
         Details (optional)
         <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
       </label>
-      <p className="hint">Your report includes the song, provider and account ID. Only Void’s team can read it.</p>
+      <p className="hint">
+        Your report includes the recording details and your account ID. Only Void’s team can read it.
+      </p>
       <button className="btn pri" disabled={busy}>
         {busy ? 'Submitting…' : 'Submit report'}
       </button>

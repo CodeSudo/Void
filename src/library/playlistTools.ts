@@ -31,7 +31,6 @@ export function indexPlaylist(songs: Track[]) {
       fold(albumOf(song)?.name),
       language,
       song.year,
-      song.source === 'youtube' ? 'youtube' : 'jiosaavn',
     ].join(' ');
     return { song, index, first, key, title, artist, language, duration, text };
   });
@@ -48,7 +47,6 @@ export function playlistView(
   const matches = rows.filter((row) => {
     if (filter === 'issues' && !(unavailable(row.song) || errors.has(row.key))) return false;
     if (filter.startsWith('lang:') && row.language !== filter.slice(5)) return false;
-    if ((filter === 'saavn' || filter === 'youtube') && (row.song.source || 'saavn') !== filter) return false;
     return terms.every((term) => row.text.includes(term));
   });
   if (sort === 'recent') matches.reverse();

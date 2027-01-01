@@ -47,13 +47,14 @@ test('shuffle preserves played prefix, skips repeated identities and restores up
   assert.deepEqual(shuffledQueue([]).queue, []);
   assert.deepEqual(shuffledQueue([a], 0).queue, [a]);
 });
-test('playlist search uses multilingual credits, album, source and language and does not mutate order', () => {
+test('playlist search uses multilingual credits, album and language and does not mutate order', () => {
   const rows = indexPlaylist(songs);
   const find = (query, sort = 'saved', filter) => playlistView(rows, query, sort, filter).map((row) => row.index);
   assert.deepEqual(find('amelie BLUE zulu'), [0]);
   assert.deepEqual(find('नमस्ते'), [1]);
   assert.deepEqual(find('', 'saved', 'lang:tamil'), [1]);
-  assert.deepEqual(find('', 'title', 'youtube'), [2, 1]);
+  assert.deepEqual(find('', 'title'), [3, 2, 1, 0]);
+  assert.deepEqual(find('youtube'), []);
   assert.deepEqual(find('', 'recent'), [3, 2, 1, 0]);
   assert.deepEqual(find('', 'duration'), [1, 0, 2, 3]);
   assert.deepEqual(find('', 'longest'), [0, 1, 2, 3]);

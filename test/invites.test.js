@@ -8,7 +8,14 @@ test('song links only round trip identity, even with unicode and query delimiter
   const link = songHash(track);
   assert.equal(link.includes('private'), false);
   assert.deepEqual(parseSong(link), songRef(track));
-  assert.equal(parseSong(link.replace('youtube', 'unknown')), null);
+  assert.doesNotMatch(link, /youtube|saavn/i);
+  assert.equal(parseSong(link.replace('ref=2.', 'ref=9.')), null);
+  assert.deepEqual(parseSong('#/song?source=youtube&id=old&name=Old'), {
+    source: 'youtube',
+    id: 'old',
+    name: 'Old',
+  });
+  assert.deepEqual(parseSong(songHash({ ...track, source: 'saavn' })), songRef({ ...track, source: 'saavn' }));
   assert.equal(parseSong('#/song?source=saavn&id=..%2Fsecret&name=x'), null);
   assert.equal(roomId('#/room/abcdefghijklmnopqrst'), 'abcdefghijklmnopqrst');
   assert.equal(roomId('#/room/abcde/other'), undefined);

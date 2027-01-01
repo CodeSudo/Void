@@ -17,7 +17,7 @@ const choices = [
 ] as const;
 
 export function FilterBuilder({ search }: { search: Search }) {
-  const { searchQuery, doSearch, source, filters } = search;
+  const { searchQuery, doSearch, filters } = search;
   const [expanded, setExpanded] = useState(false);
   const [draft, setDraft] = useState(filters || blankFilters);
   const [prompt, setPrompt] = useState('');
@@ -47,13 +47,13 @@ export function FilterBuilder({ search }: { search: Search }) {
       return;
     }
     setExpanded(false);
-    void doSearch(searchQuery, source, Object.values(clean).some(Boolean) ? clean : undefined);
+    void doSearch(searchQuery, Object.values(clean).some(Boolean) ? clean : undefined);
   }
   function clear() {
     setDraft(blankFilters);
     setPrompt('');
     setFeedback('');
-    if (filters) void doSearch(searchQuery, source);
+    if (filters) void doSearch(searchQuery);
   }
   return (
     <div className="filter-builder">
@@ -135,7 +135,7 @@ export function FilterBuilder({ search }: { search: Search }) {
           </div>
           <p className="hint">
             {searchQuery.trim() && <>Refining “{searchQuery.trim()}”. </>}Mood guides the search. Other filters
-            need matching titles or credits, which videos often lack.
+            need matching titles or credits. Some recordings may lack these details.
           </p>
           <div className="acts">
             <button className="btn pri">Build mix</button>

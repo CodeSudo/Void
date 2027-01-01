@@ -52,20 +52,82 @@ service cloud.firestore {
         && d.name is string && d.name.size() > 0 && d.name.size() <= 180;
     }
 
-    // Signed-in invite holders can follow a live host. No queue, URL or listener list is shared.
+    // Listening rooms default to host-only broadcasts. Optional interactions
+    // live on the same document and are deleted with it.
     match /listeningRooms/{roomId} {
+      function host() { return mine(resource.data.ownerUid); }
+      function fresh() { return request.time < resource.data.updatedAt + duration.value(2, 'm'); }
       function validRoom(d) {
         return roomId.matches('[a-zA-Z0-9_-]{16,64}')
-          && d.keys().hasOnly(['ownerUid','source','id','name','playing','position','speed','updatedAt'])
+          && d.keys().hasOnly(['ownerUid','source','id','name','playing','position','speed','updatedAt','social'])
           && mine(d.ownerUid) && songIdentity(d)
           && d.playing is bool && d.position is number && d.position >= 0 && d.position <= 86400
           && d.speed in [0.75,1,1.25,1.5,2] && d.updatedAt == request.time;
       }
-      allow get: if signedIn() && (resource == null || mine(resource.data.ownerUid)
-        || request.time < resource.data.updatedAt + duration.value(2, 'm'));
-      allow create: if validRoom(request.resource.data);
-      allow update: if mine(resource.data.ownerUid) && validRoom(request.resource.data);
-      allow delete: if mine(resource.data.ownerUid);
+      function publicSong(d) {
+        return d is map && d.keys().hasOnly(['source','id','name']) && songIdentity(d);
+      }
+      function preview(q) {
+        return q is list && q.size() <= 3
+          && (q.size() < 1 || publicSong(q[0]))
+          && (q.size() < 2 || publicSong(q[1]))
+          && (q.size() < 3 || publicSong(q[2]));
+      }
+      function startSharing(b) {
+        return host() && b is map
+          && b.keys().hasOnly(['accepting','upcoming','requests','votes','reactions'])
+          && b.accepting == true && preview(b.upcoming)
+          && b.requests == {} && b.votes == {} && b.reactions == {};
+      }
+      function ownEntry(before, after, capacity) {
+        return after is map && after.size() <= capacity
+          && after.diff(before).affectedKeys().hasOnly([request.auth.uid]);
+      }
+      function requestEdit(before, after, accepting) {
+        let uid = request.auth.uid;
+        return (host() && after is map && after.diff(before).addedKeys().size() == 0
+            && after.diff(before).changedKeys().size() == 0)
+          || (ownEntry(before, after, 30) && (!(uid in after)
+            || (accepting && !(uid in before) && after[uid] is map
+              && after[uid].keys().hasOnly(['source','id','name','at'])
+              && songIdentity(after[uid]) && after[uid].at == request.time)));
+      }
+      function voteEdit(before, after, picks) {
+        let uid = request.auth.uid;
+        return ownEntry(before, after, 100) && (!(uid in after)
+          || (after[uid] is map && after[uid].keys().hasOnly(['target','at'])
+            && after[uid].target is string && after[uid].target in picks
+            && picks[after[uid].target].at == after[uid].at));
+      }
+      function reactionEdit(before, after) {
+        let uid = request.auth.uid;
+        return ownEntry(before, after, 100) && (!(uid in after)
+          || (after[uid] is map && after[uid].keys().hasOnly(['track','code'])
+            && after[uid].track == resource.data.source + ':' + resource.data.id
+            && after[uid].code in ['heart','fire','dance','encore']));
+      }
+      function changeBoard(old, next) {
+        let delta = next.diff(old);
+        let changed = delta.changedKeys();
+        return delta.addedKeys().size() == 0 && delta.removedKeys().size() == 0 && changed.size() == 1
+          && ((changed.hasOnly(['accepting']) && host() && next.accepting is bool)
+            || (changed.hasOnly(['upcoming']) && host() && preview(next.upcoming))
+            || (changed.hasOnly(['requests']) && requestEdit(old.requests, next.requests, old.accepting))
+            || (changed.hasOnly(['votes']) && voteEdit(old.votes, next.votes, old.requests))
+            || (changed.hasOnly(['reactions']) && reactionEdit(old.reactions, next.reactions)));
+      }
+      function socialEdit(before, after) {
+        return signedIn() && fresh() && after.diff(before).affectedKeys().hasOnly(['social'])
+          && (!('social' in before) ? ('social' in after && startSharing(after.social))
+            : !('social' in after) ? host()
+            : after.social is map && changeBoard(before.social, after.social));
+      }
+      allow get: if signedIn() && (resource == null || host() || fresh());
+      allow create: if !('social' in request.resource.data) && validRoom(request.resource.data);
+      allow update: if (host() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['social'])
+          && validRoom(request.resource.data))
+        || socialEdit(resource.data, request.resource.data);
+      allow delete: if host();
     }
 
     // Reports are write-only for the client. Use the authenticated project's admin console for review.

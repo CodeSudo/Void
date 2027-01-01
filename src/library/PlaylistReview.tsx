@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { APIs } from '../catalog/api';
-import { sourceName } from '../catalog/labels';
 import { getName, getDesc, getImg, formatTime } from '../domain/display';
 import { type Playlist, type Track, type Provider } from '../domain/music';
 import { playableTime, sameTrack, trackKey, unavailable } from '../domain/tracks';
@@ -61,7 +60,7 @@ export function DuplicateReview({ list, rows, collection, close }: Props & { row
                 #{index + 1} · {getName(song)}
               </b>
               <small>
-                {getDesc(song)} · {sourceName(song)} · Keeping #{(first ?? 0) + 1}
+                {getDesc(song)} · Keeping #{(first ?? 0) + 1}
               </small>
             </span>
           </label>
@@ -90,10 +89,7 @@ export function RepairReview({ list, index, collection, close }: Props & { index
   const [query, setQuery] = useState(() =>
     [getName(original), getDesc(original)].filter(Boolean).join(' ').slice(0, 200).trim(),
   );
-  const [request, setRequest] = useState<{ query: string; provider: Provider | 'auto' }>({
-    query,
-    provider: 'auto',
-  });
+  const [request, setRequest] = useState({ query });
   const [choices, setChoices] = useState<Track[]>([]);
   const [selected, setSelected] = useState<Track | null>(null);
   const [loading, setLoading] = useState(false);
@@ -107,7 +103,7 @@ export function RepairReview({ list, index, collection, close }: Props & { index
       setChoices([]);
       setSelected(null);
       const found: Track[] = [];
-      const providers: Provider[] = request.provider === 'auto' ? ['saavn', 'youtube'] : [request.provider];
+      const providers: Provider[] = APIs.youtube.apiBase ? ['saavn', 'youtube'] : ['saavn'];
       for (const provider of providers) {
         try {
           const matches = await candidates(
@@ -143,13 +139,13 @@ export function RepairReview({ list, index, collection, close }: Props & { index
     <Modal titleId="repair-title" onClose={() => !busy && close()}>
       <h2 id="repair-title">Find replacement</h2>
       <p className="sub">
-        #{index + 1} · {getName(original)} · {getDesc(original)} · {sourceName(original)}
+        #{index + 1} · {getName(original)} · {getDesc(original)}
       </p>
       <form
         className="repair-search"
         onSubmit={(e) => {
           e.preventDefault();
-          if (query.trim() && !busy) setRequest({ query: query.trim(), provider: request.provider });
+          if (query.trim() && !busy) setRequest({ query: query.trim() });
         }}
       >
         <input
@@ -164,24 +160,11 @@ export function RepairReview({ list, index, collection, close }: Props & { index
           Search
         </button>
       </form>
-      <div className="review-head" role="group" aria-label="Replacement source">
-        {(['auto', 'saavn', 'youtube'] as const).map((provider) => (
-          <button
-            key={provider}
-            className="chip"
-            aria-pressed={provider === request.provider}
-            disabled={busy || !query.trim()}
-            onClick={() => setRequest({ provider, query: query.trim() })}
-          >
-            {provider === 'auto' ? 'Auto' : APIs[provider].name}
-          </button>
-        ))}
-      </div>
       {loading ? (
         <p role="status">Looking for matches…</p>
       ) : (
         <>
-          {failed && <p role="status">One or more sources didn’t respond. Try again or switch source.</p>}
+          {failed && <p role="status">Some matches couldn’t load. Try searching again.</p>}
           {!choices.length && !failed && <p role="status">No alternatives found. Try another title or artist.</p>}
           <div className="list-review">
             {choices.map((song, i) => (
@@ -199,7 +182,7 @@ export function RepairReview({ list, index, collection, close }: Props & { index
                   <small>
                     {[
                       getDesc(song),
-                      sourceName(song),
+                      song.year,
                       playableTime(song) ? formatTime(playableTime(song)) : '',
                       sameTrack(original, song) ? 'Refresh link' : '',
                     ]

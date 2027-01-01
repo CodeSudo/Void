@@ -84,9 +84,9 @@ export function RegionalCharts({ feed, selection }: { feed: HomeFeed; selection:
       </div>
       <p className="hint" role="status">
         {charts.length ? (
-          'Browse ' + period.toLowerCase() + ' chart playlists on JioSaavn.'
+          'Browse ' + period.toLowerCase() + ' chart playlists.'
         ) : busy ? (
-          'Checking JioSaavn charts…'
+          'Checking the charts…'
         ) : (
           <>
             {results?.failed

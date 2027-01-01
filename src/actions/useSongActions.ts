@@ -37,7 +37,7 @@ export function useSongActions() {
         if (!song) throw Error('unavailable');
         open({ song, details: true });
       } catch {
-        if (pending === request) toast.error('This song is unavailable from its original provider.');
+        if (pending === request) toast.error('This recording is unavailable.');
       } finally {
         clearTimeout(timer);
         if (pending === request) history.replaceState(null, '', location.pathname + location.search);

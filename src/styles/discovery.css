@@ -51,8 +51,6 @@
   .filter-grid select { padding: 0 5px; }
   .mix-prompt button, .mix-actions h2 { width: 100%; }
   .mix-actions .btn, .filter-builder .btn { padding: 0 13px; }
-  .chips[aria-label="Music source"] { gap: 6px; }
-  .chips[aria-label="Music source"] .chip { padding: 0 10px; }
 }
 .taste-settings summary { cursor:pointer; padding: 14px 0 4px; font-weight: 750; }
 .taste-settings .set-row { gap:12px; overflow-wrap:anywhere; }
@@ -98,3 +96,10 @@
   .filter-grid label { grid-column: span 3; }
   .filter-grid label:nth-child(-n+3) { grid-column: span 4; }
 }
+
+.catalog-search { display:flex; align-items:center; flex-wrap:wrap; gap:6px 18px; }
+.catalog-search .h1 { margin:0 auto 0 0; }
+.catalog-search .filter-builder { display:contents; }
+.catalog-search #mix-fields { width:100%; }
+.catalog-search .filter-heading { gap:12px; margin:0; }
+.catalog-search .filter-heading button:first-child { background:var(--lav); color:var(--ink); border:var(--bw) solid var(--ink); border-radius:999px; padding:0 16px; text-decoration:none; }
