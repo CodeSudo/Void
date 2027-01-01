@@ -14,6 +14,8 @@ export async function checkDiscovery({ until, checkLayout, click }) {
   await click('Tamil Weekly Top 10');
   await until(() => find('.detail .row .meta b')?.textContent === 'First', 'chart contents');
   await click('Search');
+  await until(() => document.querySelectorAll('.mood svg').length === 6, 'illustrated mood buttons');
+  checkLayout('.moods');
   const submit = async (term) => {
     change('[aria-label="Search music"]', term);
     await until(() => label('Search music').value === term, 'query');

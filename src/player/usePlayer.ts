@@ -1,3 +1,4 @@
+import { watchAudio } from './audioEvents';
 import { shuffledQueue, restoreUpcoming } from './shuffle';
 import { advanceIndex, overlapMs, preloadURL } from './transitions';
 import { pauseSources } from './controls';
@@ -23,6 +24,7 @@ type PlayOptions = {
   fromRoom?: boolean;
   resumeAt?: number;
   afterAd?: boolean;
+  retry?: boolean;
   advance?: boolean;
   order?: 'shuffle' | 'keep' | 'sequential';
   fadeMs?: number;
@@ -89,6 +91,9 @@ export function usePlayer({
   }, [currentSong, playError, isPlaying]);
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState(0);
+  // Keep the last confirmed position if the browser resets currentTime on an error.
+  const failedPosition = useRef<number | null>(null);
+  failedPosition.current = playError ? progress : null;
 
   const [quality, setQuality] = useState(() => {
     const saved = readSetting('void_quality');
@@ -193,6 +198,8 @@ export function usePlayer({
     }
 
     if (s.source === 'youtube') {
+      setBuffering(false);
+      setIsPlaying(false);
       audioRef.current.pause();
       if (!window.YT?.Player) {
         setIsPlaying(false);
@@ -228,7 +235,7 @@ export function usePlayer({
         warm.playbackRate = outgoing.playbackRate;
       } else ensureElement(s);
       const el = audioRef.current;
-      if (!reuse && (el.getAttribute('src') !== url || el.error)) el.src = url;
+      if (!reuse && (opts.retry || el.getAttribute('src') !== url || el.error)) el.src = url;
       else if (!reuse && !resumeAt && el.readyState >= 1) el.currentTime = 0;
       el.volume = fade ? 0 : volumeRef.current;
       if (opts.resumeAt != null || resumeAt > 0) seekWhenReady(el, resumeAt);
@@ -303,6 +310,7 @@ export function usePlayer({
         detachGuest,
       });
       setIsPlaying(false);
+      setBuffering(false);
       return;
     }
     if (!currentSong || ads.isOpen()) return;
@@ -311,7 +319,8 @@ export function usePlayer({
       return;
     }
     if (pendingLoad.current || playError) {
-      playSong(queue, qIndex, { fromRoom });
+      const resumeAt = pendingLoad.current ? pendingSeek.current : playbackSnapshot().position;
+      void playSong(queue, qIndex, { fromRoom, resumeAt, retry: playError });
       return;
     }
     if (following && !fromRoom) detachGuest();
@@ -357,6 +366,7 @@ export function usePlayer({
     ytPlayerRef.current?.pauseVideo?.();
     pendingLoad.current = true;
     pendingSeek.current = position;
+    setBuffering(false);
     setProgress(position);
     setPlayError(false);
     setIsPlaying(false);
@@ -369,7 +379,8 @@ export function usePlayer({
     setEdits(edits.slice(at + 1));
     if (sameTrack(currentSong, edit.queue[edit.index]))
       dispatch({ type: 'select', queue: edit.queue, index: edit.index });
-    else if (edit.playing) playSong(edit.queue, edit.index, { resumeAt: edit.position });
+    else if (edit.playing && navigator.onLine !== false)
+      playSong(edit.queue, edit.index, { resumeAt: edit.position });
     else loadPaused(edit.queue, edit.index, edit.position);
     toast.success('Queue restored');
   };
@@ -397,11 +408,12 @@ export function usePlayer({
 
     pendingLoad.current = false;
     pendingSeek.current = 0;
+    setBuffering(false);
     if (!next.length) {
       onEmpty();
       setDuration(0);
       if (!privateMode) clearResume(user?.uid);
-    } else if (isPlaying) {
+    } else if (isPlaying && navigator.onLine !== false) {
       playSong(next, at, { order: 'keep' });
     } else {
       pendingLoad.current = true;
@@ -415,6 +427,11 @@ export function usePlayer({
       flushListen(true);
       if (following) {
         setIsPlaying(false);
+        return;
+      }
+      if (navigator.onLine === false) {
+        // Park on the next occurrence. Reconnection alone must never start audio.
+        loadPaused(queue, nextIndex ?? qIndex, 0);
         return;
       }
       if (repeatMode === 'one') {
@@ -456,8 +473,12 @@ export function usePlayer({
       handoff.schedule();
       return;
     }
-    if (currentSong?.source === 'youtube') ytPlayerRef.current?.seekTo(t, true);
-    else audioRef.current.currentTime = t;
+    if (loadingSeek.current?.request === playbackRequest.current) {
+      loadingSeek.current.seconds = t;
+    } else if (!playError) {
+      if (currentSong?.source === 'youtube') ytPlayerRef.current?.seekTo(t, true);
+      else audioRef.current.currentTime = t;
+    }
     setProgress(t);
     handoff.schedule();
   };
@@ -549,12 +570,14 @@ export function usePlayer({
 
   const seekWhenReady = (element: HTMLAudioElement, seconds: number) => {
     const request = playbackRequest.current;
-    loadingSeek.current = { request, seconds };
+    const target = { request, seconds };
+    loadingSeek.current = target;
     const seek = () => {
-      if (request !== playbackRequest.current || element !== audioRef.current) return;
+      if (request !== playbackRequest.current || element !== audioRef.current || loadingSeek.current !== target)
+        return;
       loadingSeek.current = null;
       try {
-        element.currentTime = seconds;
+        element.currentTime = target.seconds;
       } catch {
         /* stream cannot seek */
       }
@@ -563,44 +586,43 @@ export function usePlayer({
     else element.addEventListener('loadedmetadata', seek, { once: true });
   };
 
-  // Both audio elements get the same listeners; only the one in audioRef.current is "live"
-  const wireAudio = (a: PlayerElement) => {
-    const live = () => a === audioRef.current;
-    const onTime = () => {
-      if (!live() || pendingLoad.current || !latest.current.song || latest.current.song.source === 'youtube')
-        return;
-      setProgress(a.currentTime);
-      if (Number.isFinite(a.duration)) setDuration(a.duration);
-      if (!a.paused && !crossRef.current.busy) crossRef.current.trigger();
-    };
-    const evts = {
-      timeupdate: onTime,
-      ended: () => {
-        if (live() && a.ended) onTrackEndRef.current();
+  const wireAudio = (a: PlayerElement) =>
+    watchAudio(a, {
+      active: () =>
+        active.current &&
+        a === audioRef.current &&
+        !pendingLoad.current &&
+        !!latest.current.song &&
+        latest.current.song.source !== 'youtube',
+      progress: (seconds, length) => {
+        if (loadingSeek.current?.request === playbackRequest.current || failedPosition.current !== null) return;
+        setProgress(seconds);
+        if (Number.isFinite(length)) setDuration(length);
+        if (!a.paused && !crossRef.current.busy) crossRef.current.trigger();
       },
-      waiting: () => {
-        if (live()) setBuffering(true);
+      ended: () => onTrackEndRef.current(),
+      buffering: setBuffering,
+      playing: (playing) => {
+        if (!playing) stopBlend();
+        setIsPlaying(playing);
       },
-      playing: () => {
-        if (live()) setBuffering(false);
-      },
-      canplay: () => {
-        if (live()) setBuffering(false);
-      },
-      error: () => {
-        if (!live() || !a.getAttribute('src')) return;
-        setBuffering(false);
+      failed: () => {
         if (a.__bound) {
           eqBlocked();
           return;
-        } // the equalizer needs CORS; fall back to plain playback
+        }
+        stopBlend();
+        if (
+          loadingSeek.current?.request !== playbackRequest.current &&
+          Number.isFinite(a.currentTime) &&
+          a.currentTime > 0
+        )
+          setProgress(a.currentTime);
+        a.pause();
         setPlayError(true);
         setIsPlaying(false);
       },
-    };
-    Object.entries(evts).forEach(([e, f]) => a.addEventListener(e, f));
-    return () => Object.entries(evts).forEach(([e, f]) => a.removeEventListener(e, f));
-  };
+    });
   useEffect(() => {
     [audioRef.current, altAudioRef.current, preloaderRef.current].forEach((el) =>
       detachMap.current.set(el, wireAudio(el)),
@@ -789,9 +811,11 @@ export function usePlayer({
       ? pendingSeek.current
       : loadingSeek.current?.request === playbackRequest.current
         ? loadingSeek.current.seconds
-        : state.song?.source === 'youtube'
-          ? ytPlayerRef.current?.getCurrentTime?.() || 0
-          : audioRef.current.currentTime || 0;
+        : failedPosition.current !== null
+          ? failedPosition.current
+          : state.song?.source === 'youtube'
+            ? ytPlayerRef.current?.getCurrentTime?.() || 0
+            : audioRef.current.currentTime || 0;
     return { ...state, position };
   };
   const persist = () => {
@@ -824,7 +848,13 @@ export function usePlayer({
   });
   useEffect(() => {
     persist();
-  }, [queue, qIndex, volume, repeatMode, isShuffle]);
+  }, [queue, qIndex, volume, repeatMode, isShuffle, isPlaying, playError]);
+  useEffect(() => {
+    // A scrub can issue dozens of seeks. Save the final position once the slider settles.
+    if (!seekVersion || privateMode) return;
+    const timeout = setTimeout(persist, 250);
+    return () => clearTimeout(timeout);
+  }, [seekVersion, privateMode]);
   useEffect(() => {
     const tick = setInterval(() => {
       if (latest.current.isPlaying) persist();
@@ -890,10 +920,6 @@ export function usePlayer({
       new Promise((resolve) => setTimeout(resolve, 1200)),
     ]);
   };
-
-  useEffect(() => {
-    setBuffering(false);
-  }, [currentSong?.source, currentSong?.id]);
 
   useEffect(() => {
     active.current = true;

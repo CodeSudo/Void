@@ -1,3 +1,4 @@
+import { MoodArt } from './MoodArt';
 import { trackKey, unavailable } from '../domain/tracks';
 import { recording } from './versions';
 import { FilterBuilder } from './FilterBuilder';
@@ -76,7 +77,8 @@ export function SearchPage({ search, selection, row, player, collection }: Props
                   style={{ '--c': m.color }}
                   onClick={() => handleCardClick(m, 'mood')}
                 >
-                  {m.name}
+                  <span>{m.name}</span>
+                  <MoodArt id={m.id} />
                 </button>
               ))}
             </div>

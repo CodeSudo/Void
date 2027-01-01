@@ -6,11 +6,11 @@
 | --- | --- | --- |
 | [1](https://github.com/CodeSudo/Void/pull/12) | Playlists and player | Playlist tools, customization, recovery, shuffle, gestures, fullscreen lyrics and keyboard shortcuts. |
 | [2](https://github.com/CodeSudo/Void/pull/13) | Discovery | Combined search, other versions, filters, regional charts and recommendation controls. |
-| 3 | Listening together and one catalog | Optional shared queues, votes, requests, reactions and a single search experience across Void. |
-| 4 (proposed) | Listening insights | Explore history by date and turn selected monthly highlights into shareable recaps. |
-| 5 (proposed) | Playback and accessibility | Improve interruption recovery, offline reliability and keyboard and screen reader coverage. |
+| [3](https://github.com/CodeSudo/Void/pull/14) | Listening together and one catalog | Optional shared queues, votes, requests, reactions and one search experience across Void. |
+| 4 | Interface | A simpler Home, illustrated moods in Search, a section picker in Library and searchable Settings. |
+| 5 | Code fixes | Recover interrupted playback, handle offline queue transitions, validate catalog results and improve keyboard navigation. |
 
-Phases 1 and 2 describe merged changes. Phase 3 describes this release. The final two rows are suggestions for planning.
+Phases 4 and 5 use the existing configuration and Firestore rules. The setup steps below also cover features from earlier phases.
 
 ## Release checklist
 
@@ -52,6 +52,15 @@ The new collections are created on first write. Existing personal playlists, sha
 | Themes | Settings → Appearance | Choose Light, Dark or System and a preset or custom accent. Preferences are stored in this browser, including on the sign-in screen. |
 | Spotify playlist import | Library → Import from Spotify | Select an extracted `Playlist1.json` file or a CSV with track and artist names. Choose up to 10,000 tracks per playlist. Match, review and save one playlist. See [Spotify imports](#spotify-imports). |
 | Listening recap | Library → Recaps | Choose a year and either Full year or a month. See time listened, plays, top songs, artists and active days. The current and longest streaks span all recorded years. |
+
+## Navigation and playback
+
+- **Home** highlights the latest song in **Jump back in**. Select **Play again** or choose from up to three other recent tracks. Use the arrow buttons on a shelf to browse more items without a swipe.
+- **Search** offers six illustrated mood shortcuts. You can still use the search field and filters to narrow a mix.
+- **Library** shows all eleven sections in a sidebar on wide screens. On narrow screens, choose **Playlists**, **Liked songs** or **More**. After picking another section, its name replaces **More**. Select it again to switch sections.
+- **Settings** lets you browse **Playback**, **Music**, **App** and **Controls** or search across all categories. Try “crossfade” or “storage”. Press Escape in the search field to clear the filter.
+- **Now Playing** lets you switch between **Up next** and **Lyrics** with the left and right arrow keys when either tab has focus. Home and End select the first and last tabs.
+- If a stream fails, **Retry** reloads the track at its last known position when seeking is supported. If a track ends offline with another track in the queue, Void waits for you to press Play after reconnecting.
 
 ## Search and discovery
 

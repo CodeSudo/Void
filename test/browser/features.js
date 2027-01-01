@@ -108,8 +108,19 @@ export function change(selector, value) {
   el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
 }
 const byLabel = (label) => document.querySelector('[aria-label="' + label + '"]');
-export async function checkPersonalization({ until, checkLayout, click, actions }) {
+export async function checkPersonalization({ until, checkLayout, click, actions, setOnline }) {
   await until(() => byLabel('Play First by Sample'), 'new releases');
+  checkLayout('.jump-back');
+  if (!byLabel('Play Test recording')) throw Error('Missing listening shortcut');
+  const rail = document.querySelector('.releases .scroller');
+  if (rail.scrollWidth > rail.clientWidth + 10) {
+    const next = byLabel('Next items in New from artists you follow');
+    await until(() => byLabel('Next items in New from artists you follow'), 'shelf navigation');
+    (next || byLabel('Next items in New from artists you follow')).click();
+    await until(() => rail.scrollLeft > 15, 'shelf forward');
+    byLabel('Previous items in New from artists you follow').click();
+    await until(() => rail.scrollLeft < 6, 'shelf back');
+  }
   if (document.querySelectorAll('.releases .card').length !== 3) throw Error('Release count');
   byLabel('Open album Test single by Sample').click();
   await until(
@@ -159,6 +170,22 @@ export async function checkPersonalization({ until, checkLayout, click, actions 
     await until(() => stream(0)?.currentTime > 0 && stream(1)?.readyState >= 3, 'preloaded next track');
   };
   await start();
+  const first = stream(0);
+  first.currentTime = 2.2;
+  first.pause();
+  await until(
+    () =>
+      document.querySelector('.dock [aria-label="Play"]') &&
+      JSON.parse(localStorage.getItem('void_resume_sample'))?.position >= 2,
+    'native pause and saved position',
+  );
+  first.dispatchEvent(new Event('error'));
+  await until(() => document.querySelector('.dock .err'), 'failed track');
+  document.querySelector('.dock-track').click();
+  await until(() => document.querySelector('.np.open .np-err button'), 'retry action');
+  document.querySelector('.np.open .np-err button').click();
+  await until(() => !first.paused && first.currentTime >= 2 && first.currentTime < 4, 'retry retained position');
+  byLabel('Close now playing').click();
   const prepared = stream(1);
   stream(0).currentTime = 5.8;
   await until(
@@ -166,8 +193,33 @@ export async function checkPersonalization({ until, checkLayout, click, actions 
     'gapless element promotion',
   );
   actions.get('pause')();
+  await start();
+  setOnline(false);
+  await until(() => document.querySelector('.offline'), 'offline while playing');
+  stream(0).currentTime = 5.8;
+  await until(() => {
+    const saved = JSON.parse(localStorage.getItem('void_resume_sample'));
+    return saved?.qIndex === 1 && saved.position === 0 && document.querySelector('.dock [aria-label="Play"]');
+  }, 'next song queued and paused offline');
+  setOnline(true);
+  await until(() => !document.querySelector('.offline') && byLabel('Play First by Sample'), 'reconnected');
+  if (made.some((el) => !el.paused)) throw Error('Unrequested playback after reconnect');
+  actions.get('play')();
+  await until(() => stream(1)?.currentTime > 0 && !stream(1).paused, 'play queued song on request');
+  actions.get('pause')();
   byLabel('Settings and account').click();
-  await until(() => byLabel('Gapless playback'), 'transition settings');
+  await until(() => byLabel('Find a setting'), 'settings finder');
+  checkLayout('.settings-finder');
+  change('[aria-label="Find a setting"]', 'crossfade');
+  await until(() => byLabel('Gapless playback') && !document.querySelector('.offline-settings'), 'sound filter');
+  change('[aria-label="Find a setting"]', 'nothingmatches');
+  await until(() => !byLabel('Gapless playback'), 'empty settings search');
+  await click('Show all');
+  await click('Playback');
+  await until(
+    () => byLabel('Gapless playback') && !document.querySelector('.offline-settings'),
+    'transition settings',
+  );
   byLabel('Gapless playback').click();
   change('#fade-seconds', '2');
   await until(() => document.querySelector('.fade-setting output')?.textContent === '2 s', 'fade setting');

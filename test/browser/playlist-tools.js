@@ -124,6 +124,19 @@ export async function checkTools({ until, checkLayout, click, actions }) {
   await until(() => !find('.lyrics-full') && find('.np.open'), 'back to lyrics');
   key('q');
   await until(() => find('.queue-list'), 'queue shortcut');
+  const tabs = find('#tab-queue');
+  tabs.focus();
+  const arrow = (key) =>
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  arrow('ArrowRight');
+  await until(
+    () =>
+      document.activeElement.id === 'tab-lyrics' &&
+      find('[role=tabpanel]')?.getAttribute('aria-labelledby') === 'tab-lyrics',
+    'keyboard lyrics tab',
+  );
+  arrow('Home');
+  await until(() => document.activeElement.id === 'tab-queue' && find('.queue-list'), 'keyboard queue tab');
   key('s');
   await until(
     () => find('.np .ctl [aria-label=Shuffle]')?.getAttribute('aria-pressed') === 'true',

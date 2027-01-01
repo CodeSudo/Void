@@ -1,3 +1,4 @@
+import { LibraryNavigation } from './LibraryNavigation';
 import { RETENTION_MS } from './recovery';
 import { DeviceFiles, type DeviceAudio } from '../offline/DeviceAudio';
 import type { Personal } from './usePersonal';
@@ -36,174 +37,169 @@ export function LibraryPage({ audio, personal, user, account, collection, player
 
   return (
     <>
-      <div className="intro-line">
+      <div className="intro-line library-heading">
         <h1 className="h1">Your library</h1>
-        <button className="btn" onClick={() => setImporting(true)}>
+        <button className="btn" aria-label="Import from Spotify" onClick={() => setImporting(true)}>
           <Ic.download s={17} />
-          Import from Spotify
+          Import<span> from Spotify</span>
         </button>
       </div>
-      <div className="seg library-tabs" role="group" aria-label="Library sections">
-        {(
-          [
-            ['playlists', 'Playlists'],
-            ['device', 'On this device'],
-            ['pinned', 'Pinned'],
-            ['smart', 'Smart playlists'],
-            ['liked', 'Liked songs'],
-            ['recent', 'Recent'],
-            ['artists', 'Artists'],
-            ['recap', 'Recaps'],
-            ['stats', 'Stats'],
-            ['hidden', 'Hidden'],
-            ['deleted', 'Recently deleted'],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            aria-pressed={libTab === key}
-            onClick={() => {
-              setLibTab(key);
-              setLibraryQuery('');
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {libTab === 'playlists' && rooms.problem && (
-        <p className="hint warn" role="status">
-          Collaborative playlists are unavailable. Your personal playlists are still here.
-        </p>
-      )}
-      {libTab === 'deleted' ? (
-        <section className="deleted-lists">
-          <h2>Recently deleted</h2>
-          <p className="sub">Restore playlists for 30 days. Collaborative playlists return as private copies.</p>
-          {!collection.canEdit ? (
-            <p className="empty">Connect and finish syncing to recover playlists.</p>
-          ) : !account.deleted.length ? (
-            <p className="empty">No playlists to restore.</p>
-          ) : (
-            account.deleted.map((item) => {
-              const expires = item.deletedAt + RETENTION_MS;
-              return (
-                <div key={item.id}>
-                  <span>
-                    <b>{item.name}</b>
-                    <small>
-                      {item.fromGroup ? 'Private copy · ' : ''}Recover until{' '}
-                      {new Date(expires).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
-                    </small>
-                  </span>
-                  <button
-                    className="btn"
-                    disabled={collection.savingPlaylist}
-                    onClick={() => collection.restore(item)}
-                    aria-label={'Restore ' + item.name}
-                  >
-                    <Ic.undo s={16} />
-                    Restore
-                  </button>
-                </div>
-              );
-            })
+      <div className="library-layout">
+        <LibraryNavigation
+          current={libTab}
+          select={(section) => {
+            setLibTab(section);
+            setLibraryQuery('');
+            document.getElementById('main')?.scrollTo({ top: 0 });
+          }}
+        />
+        <div className="library-content">
+          {libTab === 'playlists' && rooms.problem && (
+            <p className="hint warn" role="status">
+              Collaborative playlists are unavailable. Your personal playlists are still here.
+            </p>
           )}
-        </section>
-      ) : libTab === 'device' ? (
-        <DeviceFiles device={audio} />
-      ) : libTab === 'smart' ? (
-        <SmartPlaylists
-          personal={personal}
-          account={account}
-          playlists={userPlaylists}
-          row={row}
-          player={player}
-        />
-      ) : libTab === 'hidden' || libTab === 'pinned' ? (
-        <SavedItems tab={libTab} personal={personal} playlists={userPlaylists} row={row} open={handleCardClick} />
-      ) : libTab === 'recap' ? (
-        <Recap uid={user.uid} image={getImg} />
-      ) : libTab !== 'stats' ? (
-        <LibraryItems
-          key={libTab}
-          personal={personal}
-          tab={libTab}
-          items={{ playlists: userPlaylists, liked: likedSongs, recent: history, artists: followed }[libTab]}
-          query={libraryQuery}
-          onQuery={setLibraryQuery}
-          row={row}
-          image={getImg}
-          name={getName}
-          open={handleCardClick}
-          create={() => openNewPlaylist([])}
-          play={playSong}
-          shuffle={playShuffled}
-        />
-      ) : stats?.plays ? (
-        <div className="stats">
-          <dl className="stat-tiles">
-            <div>
-              <dt>Time listened</dt>
-              <dd>{fmtDuration(stats.seconds)}</dd>
+          {libTab === 'deleted' ? (
+            <section className="deleted-lists">
+              <h2>Recently deleted</h2>
+              <p className="sub">
+                Restore playlists for 30 days. Collaborative playlists return as private copies.
+              </p>
+              {!collection.canEdit ? (
+                <p className="empty">Connect and finish syncing to recover playlists.</p>
+              ) : !account.deleted.length ? (
+                <p className="empty">No playlists to restore.</p>
+              ) : (
+                account.deleted.map((item) => {
+                  const expires = item.deletedAt + RETENTION_MS;
+                  return (
+                    <div key={item.id}>
+                      <span>
+                        <b>{item.name}</b>
+                        <small>
+                          {item.fromGroup ? 'Private copy · ' : ''}Recover until{' '}
+                          {new Date(expires).toLocaleString(undefined, {
+                            dateStyle: 'medium',
+                            timeStyle: 'short',
+                          })}
+                        </small>
+                      </span>
+                      <button
+                        className="btn"
+                        disabled={collection.savingPlaylist}
+                        onClick={() => collection.restore(item)}
+                        aria-label={'Restore ' + item.name}
+                      >
+                        <Ic.undo s={16} />
+                        Restore
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </section>
+          ) : libTab === 'device' ? (
+            <DeviceFiles device={audio} />
+          ) : libTab === 'smart' ? (
+            <SmartPlaylists
+              personal={personal}
+              account={account}
+              playlists={userPlaylists}
+              row={row}
+              player={player}
+            />
+          ) : libTab === 'hidden' || libTab === 'pinned' ? (
+            <SavedItems
+              tab={libTab}
+              personal={personal}
+              playlists={userPlaylists}
+              row={row}
+              open={handleCardClick}
+            />
+          ) : libTab === 'recap' ? (
+            <Recap uid={user.uid} image={getImg} />
+          ) : libTab !== 'stats' ? (
+            <LibraryItems
+              key={libTab}
+              personal={personal}
+              tab={libTab}
+              items={{ playlists: userPlaylists, liked: likedSongs, recent: history, artists: followed }[libTab]}
+              query={libraryQuery}
+              onQuery={setLibraryQuery}
+              row={row}
+              image={getImg}
+              name={getName}
+              open={handleCardClick}
+              create={() => openNewPlaylist([])}
+              play={playSong}
+              shuffle={playShuffled}
+            />
+          ) : stats?.plays ? (
+            <div className="stats">
+              <dl className="stat-tiles">
+                <div>
+                  <dt>Time listened</dt>
+                  <dd>{fmtDuration(stats.seconds)}</dd>
+                </div>
+                <div>
+                  <dt>Songs played</dt>
+                  <dd>{stats.plays}</dd>
+                </div>
+                <div>
+                  <dt>Counting since</dt>
+                  <dd>{fmtDate(stats.since)}</dd>
+                </div>
+              </dl>
+              <section className="shelf">
+                <h2>Top artists</h2>
+                <ol className="rank">
+                  {topOf(stats.artists).map((a, i, all) => (
+                    <li key={a.key}>
+                      <button onClick={() => openArtist({ id: a.id ?? '', name: a.name })}>
+                        <span className="rk">{i + 1}</span>
+                        <span className="rname">{decode(a.name)}</span>
+                        <span className="bar" style={{ '--w': `${(a.n / all[0].n) * 100}%` }} aria-hidden="true" />
+                        <span className="rn">
+                          {a.n} {a.n === 1 ? 'play' : 'plays'}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+              <section className="shelf">
+                <h2>Top songs</h2>
+                <ol className="rank">
+                  {topOf(stats.songs).map((s, i, all) => (
+                    <li key={s.key}>
+                      <div className="rowish">
+                        <span className="rk">{i + 1}</span>
+                        <img src={getImg(s.image)} alt="" loading="lazy" />
+                        <span className="rname">
+                          <b>{decode(s.name)}</b>
+                          <small>{decode(s.artist || '')}</small>
+                        </span>
+                        <span className="bar" style={{ '--w': `${(s.n / all[0].n) * 100}%` }} aria-hidden="true" />
+                        <span className="rn">
+                          {s.n} {s.n === 1 ? 'play' : 'plays'}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+              <p className="hint">
+                A song counts once you’ve heard 30 seconds of it. Your stats are stored in your account only.
+              </p>
             </div>
-            <div>
-              <dt>Songs played</dt>
-              <dd>{stats.plays}</dd>
-            </div>
-            <div>
-              <dt>Counting since</dt>
-              <dd>{fmtDate(stats.since)}</dd>
-            </div>
-          </dl>
-          <section className="shelf">
-            <h2>Top artists</h2>
-            <ol className="rank">
-              {topOf(stats.artists).map((a, i, all) => (
-                <li key={a.key}>
-                  <button onClick={() => openArtist({ id: a.id ?? '', name: a.name })}>
-                    <span className="rk">{i + 1}</span>
-                    <span className="rname">{decode(a.name)}</span>
-                    <span className="bar" style={{ '--w': `${(a.n / all[0].n) * 100}%` }} aria-hidden="true" />
-                    <span className="rn">
-                      {a.n} {a.n === 1 ? 'play' : 'plays'}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </section>
-          <section className="shelf">
-            <h2>Top songs</h2>
-            <ol className="rank">
-              {topOf(stats.songs).map((s, i, all) => (
-                <li key={s.key}>
-                  <div className="rowish">
-                    <span className="rk">{i + 1}</span>
-                    <img src={getImg(s.image)} alt="" loading="lazy" />
-                    <span className="rname">
-                      <b>{decode(s.name)}</b>
-                      <small>{decode(s.artist || '')}</small>
-                    </span>
-                    <span className="bar" style={{ '--w': `${(s.n / all[0].n) * 100}%` }} aria-hidden="true" />
-                    <span className="rn">
-                      {s.n} {s.n === 1 ? 'play' : 'plays'}
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </section>
-          <p className="hint">
-            A song counts once you’ve heard 30 seconds of it. Your stats are stored in your account only.
-          </p>
+          ) : (
+            <p className="empty">
+              Play some music and your listening stats will appear here. A song counts once you’ve heard 30 seconds
+              of it.
+            </p>
+          )}
         </div>
-      ) : (
-        <p className="empty">
-          Play some music and your listening stats will appear here. A song counts once you’ve heard 30 seconds of
-          it.
-        </p>
-      )}
+      </div>
     </>
   );
 }

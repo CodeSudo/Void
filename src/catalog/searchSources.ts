@@ -1,5 +1,5 @@
 import { providers, trackList, type Provider, type Track } from '../domain/music';
-import { fetchResults, list, searchCatalog, type Catalog, type SearchResults } from './catalog';
+import { catalogList, fetchResults, list, searchCatalog, type Catalog, type SearchResults } from './catalog';
 import { matchesFilters, mixQuery, moods, type MixFilters } from './mixFilters';
 
 export type SearchSource = Provider | 'all';
@@ -77,7 +77,9 @@ export async function searchSources(
       const result = filters
         ? await searchMix(provider, term, filters, signal, config)
         : await searchCatalog(provider, term, signal, config);
-      const songs = trackList(result.songs).filter((s) => !filters || matchesFilters(s, filters));
+      const songs = (filters ? catalogList(result.songs) : trackList(result.songs)).filter(
+        (s) => !filters || matchesFilters(s, filters),
+      );
       const data = {
         ...result,
         songs,

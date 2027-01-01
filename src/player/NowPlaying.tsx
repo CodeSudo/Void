@@ -1,3 +1,4 @@
+import { PlayerTabs } from './PlayerTabs';
 import { useSwipe } from './useSwipe';
 import { RoomButton } from './RoomControls';
 import type { RoomControls } from './useRoom';
@@ -219,7 +220,12 @@ export function NowPlaying({
           </div>
           <div className="dock-right">
             <SongButton song={currentSong} />
-            <button className={liveLiked ? 'on' : ''} aria-label="Like" onClick={() => toggleLike(currentSong)}>
+            <button
+              className={liveLiked ? 'on' : ''}
+              aria-pressed={!!liveLiked}
+              aria-label="Like"
+              onClick={() => toggleLike(currentSong)}
+            >
               <Ic.heart s={19} fill={liveLiked} />
             </button>
             <button aria-label="Lyrics" onClick={() => openPanel('lyrics')}>
@@ -235,6 +241,7 @@ export function NowPlaying({
               className="scrub vol"
               type="range"
               aria-label="Volume"
+              aria-valuetext={Math.round(vol * 100) + '%'}
               min="0"
               max="1"
               step="0.05"
@@ -354,7 +361,7 @@ export function NowPlaying({
                 <p className="np-err" role="alert">
                   <Ic.alert s={16} />
                   This track couldn’t be played.
-                  <button onClick={() => playSong(queue, qIndex)}>Retry</button>
+                  <button onClick={() => player.requestPlayback(true)}>Retry</button>
                   {qIndex + 1 < queue.length && (
                     <button onClick={() => playSong(queue, qIndex + 1)}>Skip to next</button>
                   )}
@@ -411,37 +418,15 @@ export function NowPlaying({
                   </div>
                 </header>
               ) : (
-                <div className="tabs" role="tablist">
-                  <button
-                    role="tab"
-                    aria-selected={panel === 'queue'}
-                    className={panel === 'queue' ? 'on' : ''}
-                    onClick={() => setPanel('queue')}
-                  >
-                    Up next ({queue.length})
-                  </button>
-                  <button
-                    role="tab"
-                    aria-selected={panel === 'lyrics'}
-                    className={panel === 'lyrics' ? 'on' : ''}
-                    onClick={() => openPanel('lyrics')}
-                  >
-                    Lyrics
-                  </button>
-                  {panel === 'lyrics' && (
-                    <button
-                      className="lyrics-expand"
-                      title="Fullscreen lyrics"
-                      aria-label="Fullscreen lyrics"
-                      onClick={() => openPanel('full')}
-                    >
-                      <Ic.expand s={20} />
-                    </button>
-                  )}
-                  <button className="panel-x" aria-label="Close panel" onClick={() => setPop(false)}>
-                    <Ic.x s={20} />
-                  </button>
-                </div>
+                <PlayerTabs
+                  panel={panel}
+                  size={queue.length}
+                  open={openPanel}
+                  close={() => {
+                    setPop(false);
+                    playerDialog.current?.querySelector<HTMLButtonElement>('.np-close')?.focus();
+                  }}
+                />
               )}
               {panel === 'queue' && queue.length > 0 && (
                 <div className="queue-save">
@@ -470,7 +455,14 @@ export function NowPlaying({
                   </button>
                 </div>
               )}
-              <div className="panel-body" key={panel}>
+              <div
+                className="panel-body"
+                key={panel}
+                id="player-panel"
+                role={full ? undefined : 'tabpanel'}
+                aria-labelledby={full ? undefined : 'tab-' + panel}
+                tabIndex={full ? undefined : 0}
+              >
                 {panel !== 'queue' ? (
                   <Lyrics
                     size={full ? textSize : undefined}

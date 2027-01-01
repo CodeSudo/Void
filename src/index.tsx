@@ -10,6 +10,7 @@ import './styles/playlists.css';
 import './styles/player-tools.css';
 import './styles/discovery.css';
 import './styles/rooms.css';
+import './styles/workspace.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

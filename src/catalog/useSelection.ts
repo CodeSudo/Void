@@ -1,12 +1,6 @@
+import { catalogList } from './catalog';
 import type { User } from 'firebase/auth';
-import {
-  trackList,
-  type Artwork,
-  type CatalogItem,
-  type TrackId,
-  type Track,
-  type Playlist,
-} from '../domain/music';
+import { type Artwork, type CatalogItem, type TrackId, type Track, type Playlist } from '../domain/music';
 import { useState, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { db } from '../platform/database';
@@ -89,9 +83,9 @@ export function useSelection(
     const res = await fetchJson(API_BASE + '/' + path, 12000);
     if (request.current !== id) return;
     setLoading(false);
-    if (mood) setMoodPlaylists(res.data?.results || []);
+    if (mood) setMoodPlaylists(catalogList(res.data?.results));
     else if (res.success) {
-      const songs = trackList(res.data?.songs ?? res.data?.topSongs);
+      const songs = catalogList(res.data?.songs ?? res.data?.topSongs);
       setCatalogSongs(
         itemType === 'album'
           ? songs.map((song) => ({
@@ -124,14 +118,14 @@ export function useSelection(
       setArtist({
         status: 'ready',
         id: String(d.id || id),
-        name: d.name || ref.name,
+        name: typeof d.name === 'string' && d.name ? d.name : ref.name,
         image: d.image || ref.image,
         followers: Number(d.followerCount) || Number(d.fanCount) || 0,
         verified: !!d.isVerified,
-        songs: d.topSongs || [],
-        albums: d.topAlbums || [],
-        singles: d.singles || [],
-        similar: d.similarArtists || [],
+        songs: catalogList(d.topSongs),
+        albums: catalogList(d.topAlbums),
+        singles: catalogList(d.singles),
+        similar: catalogList(d.similarArtists),
       });
     } catch {
       if (token === artistRequest.current)

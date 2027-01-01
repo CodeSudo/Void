@@ -1,3 +1,4 @@
+import { ShelfRail } from '../ui/ShelfRail';
 import { type CatalogItem } from '../domain/music';
 import { getName, getImg } from '../domain/display';
 import type { Selection } from './useSelection';
@@ -25,27 +26,25 @@ export const skeleton = (n = 6) => (
 
 export function createCards(handleCardClick: Selection['handleCardClick']) {
   const card = (it: CatalogItem, type: string, badge?: ReturnType<typeof badgeFor> | false) => (
-    <article
+    <button
       key={it.id}
       className={`card${type === 'artist' ? ' artist' : ''}`}
-      tabIndex={0}
       onClick={() => handleCardClick(it, type)}
-      onKeyDown={(e) => e.key === 'Enter' && handleCardClick(it, type)}
     >
       {badge && <span className={`sticker ${badge.cls}`}>{badge.text}</span>}
-      <div className={`cover${type === 'artist' ? ' round' : ''}`}>
+      <span className={`cover${type === 'artist' ? ' round' : ''}`}>
         <img src={getImg(it.image)} alt="" loading="lazy" />
-      </div>
-      <h3>{getName(it)}</h3>
-      <p>{subOf(it, type)}</p>
-    </article>
+      </span>
+      <b>{getName(it)}</b>
+      <small>{subOf(it, type)}</small>
+    </button>
   );
 
   const shelf = (title: string, items: CatalogItem[], type: string) =>
     items?.length > 0 && (
       <section className="shelf" key={title}>
         <h2>{title}</h2>
-        <div className="scroller">{items.map((it, i) => card(it, type, i === 0 && badgeFor(title)))}</div>
+        <ShelfRail title={title}>{items.map((it, i) => card(it, type, i === 0 && badgeFor(title)))}</ShelfRail>
       </section>
     );
 

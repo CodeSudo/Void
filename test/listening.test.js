@@ -53,11 +53,11 @@ test('a failed catalog section does not discard working sections', async t => {
     assert.equal(options.signal, signal);
     assert.ok(url.endsWith('query=A%20%26%20B'));
     if (url.includes('/artists?')) return { ok: false };
-    return { ok: true, json: async () => ({ data: { results: url.includes('/songs?') ? [{ id: '1' }] : [] } }) };
+    return { ok: true, json: async () => ({ data: { results: url.includes('/songs?') ? [{ id: '1', name: 'A & B' }] : [] } }) };
   });
   const data = await searchCatalog('saavn', 'A & B', signal, { API_BASE: '' });
   assert.deepEqual(data.missing, ['artists']);
-  assert.deepEqual(data.songs, [{ id: '1' }]);
+  assert.deepEqual(data.songs, [{ id: '1', name: 'A & B' }]);
   assert.deepEqual(data.albums, []);
 });
 
