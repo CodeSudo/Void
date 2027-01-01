@@ -22,7 +22,15 @@ export const onAuthStateChanged = (_, fn) => {
   return noop;
 };
 const song = { id: 'x', source: 'youtube', name: 'Test recording', primaryArtists: 'Sample' };
-const profile = { likedSongs: [song], history: [song] };
+const profile = { likedSongs: [song], history: [song], followedArtists: [{ id: 'artist', name: 'Sample' }] };
+const year = new Date().getFullYear();
+const stats = { plays: 2, seconds: 120, since: 1, songs: {}, artists: {} };
+const annual = {
+  ...stats,
+  year,
+  months: [120, ...Array(11).fill(0)],
+  details: { 0: { ...stats, days: { 1: 1, 2: 1 } } },
+};
 const listeners = new Map();
 const snapshot = (ref) => ({
   exists: () => true,
@@ -41,7 +49,9 @@ export const onSnapshot = (ref, options, cb) => {
       metadata: { fromCache: false },
       docs: ref.endsWith('playlists')
         ? [{ id: 'playlist', data: () => ({ name: 'Device test', songs: [song] }) }]
-        : [],
+        : ref.endsWith('years')
+          ? [{ id: String(year), data: () => annual }]
+          : [],
     });
   return () => listeners.delete(ref);
 };

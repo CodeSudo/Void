@@ -52,7 +52,7 @@ export function LibraryPage({ audio, personal, user, account, collection, player
             ['liked', 'Liked songs'],
             ['recent', 'Recent'],
             ['artists', 'Artists'],
-            ['recap', 'Year in review'],
+            ['recap', 'Recaps'],
             ['stats', 'Stats'],
             ['hidden', 'Hidden'],
           ] as const
@@ -90,6 +90,7 @@ export function LibraryPage({ audio, personal, user, account, collection, player
         <Recap uid={user.uid} image={getImg} />
       ) : libTab !== 'stats' ? (
         <LibraryItems
+          key={libTab}
           personal={personal}
           tab={libTab}
           items={{ playlists: userPlaylists, liked: likedSongs, recent: history, artists: followed }[libTab]}

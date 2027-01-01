@@ -1,3 +1,4 @@
+import { addYearPlay } from '../src/library/listening.ts';
 // Run from integration/firestore.mjs after loading the rules. Use the app's Firebase
 // dependency here so the actual storage module and the test share the same SDK.
 import assert from 'node:assert/strict';
@@ -60,6 +61,17 @@ try {
   );
   await deletePersonal(ref);
   console.log('PASS – offline likes, playlist creation, appends, retries and conflicts');
+
+  const recapRef = doc(db, 'users/importer/years/2027');
+  let recap;
+  for (let m = 0; m < 12; m++)
+    for (let i = 0; i < 24; i++) recap = addYearPlay(recap, songs[m * 24 + i], 30, new Date(2027, m, 1 + i));
+  await setDoc(recapRef, recap);
+  const restored = (await getDoc(recapRef)).data();
+  assert.equal(restored.details[11].plays, 24);
+  assert.equal(restored.details[0].days[24], 1);
+  assert.equal(restored.plays, 288);
+  console.log('PASS – monthly rankings and listening dates in the existing private year document');
 
   const progress = [];
   await savePersonal(ref, 'Full list', songs, (n) => progress.push(n));

@@ -1,12 +1,14 @@
+import { EditHome, MoodMix, Releases } from './HomeTools';
+import type { Section } from './personalize';
 import { distinctSections } from './homeSections';
 import type { DeviceAudio } from '../offline/DeviceAudio';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import type { Personal } from '../library/usePersonal';
 import { SongButton } from '../actions/SongButton';
 import { type CatalogItem } from '../domain/music';
 import type { Shelf } from './api';
 import toast from 'react-hot-toast';
-import { APIs, MOODS, resolveSong } from './api';
+import { APIs, resolveSong } from './api';
 import { Ic } from '../ui/icons';
 import { decode, getName, getDesc, getImg, formatTime } from '../domain/display';
 import { DailyMixes } from '../library/Personal';
@@ -43,6 +45,7 @@ interface Props {
   row: TrackRow;
 }
 export function HomePage({ audio, openLibrary, personal, user, feed, account, player, selection, row }: Props) {
+  const [editing, setEditing] = useState(false);
   const [explore, setExplore] = useState(false);
   const [limit, setLimit] = useState(3);
   const { online } = account.device;
@@ -138,7 +141,7 @@ export function HomePage({ audio, openLibrary, personal, user, feed, account, pl
     [launch, featureVisible, feat],
   );
   const fallback = featureVisible ? homeData.trending.slice(1) : homeData.trending;
-  const show = explore ? limit : 2;
+  const show = explore ? limit : followed.length && personal.home.includes('releases') ? 1 : 2;
   const total = launch.length ? sections.length : SHELVES.length;
   function more() {
     setExplore(true);
@@ -146,11 +149,194 @@ export function HomePage({ audio, openLibrary, personal, user, feed, account, pl
     if (!explore) document.getElementById('main')?.scrollTo({ top: 0 });
   }
 
+  const featured = (
+    <>
+      {' '}
+      {featureVisible && (
+        <>
+          {feat ? (
+            <section className="feat" data-song>
+              <div className="feature-copy">
+                <span className="kicker">
+                  <Ic.disc s={18} />
+                  {heroTrending ? 'Trending now' : 'Featured'}
+                </span>
+                <h2>{getName(feat)}</h2>
+                <p>{getDesc(feat)}</p>
+              </div>
+              <div className="sleeve" aria-hidden="true">
+                <img src={getImg(feat.image)} alt="" />
+              </div>
+              <div className="acts">
+                <button
+                  className="btn pri"
+                  onClick={() => (launchHero ? openLaunchItem(launchHero) : playSong(homeData.trending, 0))}
+                >
+                  <Ic.play s={18} />
+                  {launchHero && ['album', 'playlist', 'artist'].includes(launchHero.type || '')
+                    ? 'Open ' + launchHero.type
+                    : 'Play now'}
+                </button>
+                {(!launchHero || feat.type === 'song') && <SongButton song={feat} resolve={!!launchHero} />}
+                {!launchHero && (
+                  <button className="btn" onClick={() => addToQueue(feat)}>
+                    <Ic.queue s={18} />
+                    Add to queue
+                  </button>
+                )}
+              </div>
+            </section>
+          ) : (
+            loading && <div className="feat sk" style={{ height: 260 }} />
+          )}
+        </>
+      )}
+    </>
+  );
+  const feedRows = (
+    <>
+      {' '}
+      {launchBusy && !launch.length && !launchErr && (
+        <p className="status sub" role="status">
+          <span className="spin" aria-hidden="true" />
+          Loading JioSaavn’s home feed…
+        </p>
+      )}
+      {launchErr && !launch.length && (
+        <div className="notice" role="status">
+          <p>
+            <b>The live feed didn’t load.</b> You can still explore the picks below.
+          </p>
+          <button className="btn" onClick={() => fetchHome()}>
+            Try again
+          </button>
+        </div>
+      )}
+      {launch.length > 0 ? (
+        sections.slice(0, show).map(launchShelf)
+      ) : (
+        <>
+          {fallback.length > 0 && (
+            <section className="shelf">
+              <h2>Trending now</h2>
+              <div className="rows">{fallback.slice(0, explore ? 10 : 4).map((s, i) => row(s, i, fallback))}</div>
+            </section>
+          )}
+
+          {loading && !homeData.charts.length && (
+            <section className="shelf">
+              <h2>Top charts</h2>
+              {skeleton()}
+            </section>
+          )}
+          {SHELVES.slice(0, show).map(([t, k, ty]) => shelf(t, homeData[k], ty))}
+          {!loading && !homeData.trending.length && !homeData.charts.length && (
+            <p className="empty">We couldn’t load your picks. Try searching for a song or artist.</p>
+          )}
+        </>
+      )}
+      {total > show && !launchBusy && (launch.length > 0 || homeData.charts.length > 0) && (
+        <div className="home-more">
+          <button className="btn" onClick={more}>
+            {explore ? 'Show more' : 'Explore more music'}
+            <Ic.down s={16} />
+          </button>
+        </div>
+      )}
+    </>
+  );
+  const panels: Record<Section, React.ReactNode> = {
+    shortcuts: (
+      <div className="home-links">
+        <button onClick={() => openLibrary('liked')}>
+          <Ic.heart s={18} />
+          Liked songs
+        </button>
+        <button onClick={() => openLibrary('playlists')}>
+          <Ic.library s={18} />
+          Playlists
+        </button>
+        <button onClick={() => openLibrary('device')}>
+          <Ic.download s={18} />
+          On this device{audio.files.length > 0 ? ' · ' + audio.files.length : ''}
+        </button>
+      </div>
+    ),
+    recent: recents.length > 0 && (
+      <section className="shelf">
+        <div className="home-section-title">
+          <h2>Jump back in</h2>
+          {recents.length > 4 && (
+            <button className="link-btn" onClick={() => openLibrary('recent')}>
+              All recent
+            </button>
+          )}
+        </div>
+        <div className="quick">
+          {recents.slice(0, 4).map((s, i) => (
+            <div className="recent-tile" data-song key={`${s.source || 'saavn'}-${s.id}`}>
+              <button className="tile" onClick={() => playSong(recents, i)} aria-label={`Play ${getName(s)}`}>
+                <img src={getImg(s.image)} alt="" />
+                <span className="t">
+                  <b>{getName(s)}</b>
+                  <small>{subtitle(s)}</small>
+                </span>
+                <span className="pbtn" aria-hidden="true">
+                  <Ic.play s={14} />
+                </span>
+              </button>
+              <SongButton song={s} />
+            </div>
+          ))}
+        </div>
+      </section>
+    ),
+    daily:
+      liked.length || recents.length || playlists.some((p) => p.songs.length) || homeData.trending.length ? (
+        <DailyMixes
+          uid={user.uid}
+          liked={liked}
+          history={recents}
+          playlists={playlists}
+          trending={homeData.trending}
+          followed={followed}
+          play={playSong}
+          image={getImg}
+          open={openLocal}
+        />
+      ) : null,
+    releases: followed.length > 0 && (
+      <Releases followed={followed} visible={visible} player={player} selection={selection} />
+    ),
+    moods: (
+      <MoodMix
+        uid={user.uid}
+        langs={langs}
+        taste={{ liked, history: recents, playlists, followed }}
+        player={player}
+        selection={selection}
+        visible={visible}
+      />
+    ),
+    discovery: (
+      <>
+        {featured}
+        {feedRows}
+      </>
+    ),
+  };
   return (
     <div className="home-page">
       <div className="intro-line">
         <div className="home-heading">
-          <h1 className="h1">{greet}</h1>
+          <div className="home-title">
+            <h1 className="h1">{greet}</h1>
+            {online && !explore && (
+              <button className="link-btn" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+                Customize Home
+              </button>
+            )}
+          </div>
           {online && (
             <div className="home-tabs" role="group" aria-label="Home sections">
               <button aria-pressed={!explore} onClick={() => setExplore(false)}>
@@ -159,6 +345,7 @@ export function HomePage({ audio, openLibrary, personal, user, feed, account, pl
               <button
                 aria-pressed={explore}
                 onClick={() => {
+                  setEditing(false);
                   setExplore(true);
                   setLimit(3);
                 }}
@@ -213,22 +400,8 @@ export function HomePage({ audio, openLibrary, personal, user, feed, account, pl
         </div>
       )}
 
-      {(!online || !explore) && (
-        <div className="home-links">
-          <button onClick={() => openLibrary('liked')}>
-            <Ic.heart s={18} />
-            Liked songs
-          </button>
-          <button onClick={() => openLibrary('playlists')}>
-            <Ic.library s={18} />
-            Playlists
-          </button>
-          <button onClick={() => openLibrary('device')}>
-            <Ic.download s={18} />
-            On this device{audio.files.length > 0 ? ' · ' + audio.files.length : ''}
-          </button>
-        </div>
-      )}
+      {editing && online && !explore && <EditHome personal={personal} done={() => setEditing(false)} />}
+      {!online && panels.shortcuts}
       {!online ? (
         <section className="shelf">
           <h2>Available offline</h2>
@@ -260,164 +433,19 @@ export function HomePage({ audio, openLibrary, personal, user, feed, account, pl
               : 'Connect to refresh your library.'}
           </p>
         </section>
+      ) : explore ? (
+        <>
+          {featured}
+          {panels.moods}
+          {feedRows}
+        </>
       ) : (
         <>
-          {!explore && (
-            <>
-              {recents.length > 0 && (
-                <section className="shelf">
-                  <div className="home-section-title">
-                    <h2>Jump back in</h2>
-                    {recents.length > 4 && (
-                      <button className="link-btn" onClick={() => openLibrary('recent')}>
-                        All recent
-                      </button>
-                    )}
-                  </div>
-                  <div className="quick">
-                    {recents.slice(0, 4).map((s, i) => (
-                      <div className="recent-tile" data-song key={`${s.source || 'saavn'}-${s.id}`}>
-                        <button
-                          className="tile"
-                          onClick={() => playSong(recents, i)}
-                          aria-label={`Play ${getName(s)}`}
-                        >
-                          <img src={getImg(s.image)} alt="" />
-                          <span className="t">
-                            <b>{getName(s)}</b>
-                            <small>{subtitle(s)}</small>
-                          </span>
-                          <span className="pbtn" aria-hidden="true">
-                            <Ic.play s={14} />
-                          </span>
-                        </button>
-                        <SongButton song={s} />
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              )}
-            </>
-          )}
-          {featureVisible && (
-            <>
-              {feat ? (
-                <section className="feat" data-song>
-                  <div className="feature-copy">
-                    <span className="kicker">
-                      <Ic.disc s={18} />
-                      {heroTrending ? 'Trending now' : 'Featured'}
-                    </span>
-                    <h2>{getName(feat)}</h2>
-                    <p>{getDesc(feat)}</p>
-                  </div>
-                  <div className="sleeve" aria-hidden="true">
-                    <img src={getImg(feat.image)} alt="" />
-                  </div>
-                  <div className="acts">
-                    <button
-                      className="btn pri"
-                      onClick={() => (launchHero ? openLaunchItem(launchHero) : playSong(homeData.trending, 0))}
-                    >
-                      <Ic.play s={18} />
-                      {launchHero && ['album', 'playlist', 'artist'].includes(launchHero.type || '')
-                        ? 'Open ' + launchHero.type
-                        : 'Play now'}
-                    </button>
-                    {(!launchHero || feat.type === 'song') && <SongButton song={feat} resolve={!!launchHero} />}
-                    {!launchHero && (
-                      <button className="btn" onClick={() => addToQueue(feat)}>
-                        <Ic.queue s={18} />
-                        Add to queue
-                      </button>
-                    )}
-                  </div>
-                </section>
-              ) : (
-                loading && <div className="feat sk" style={{ height: 260 }} />
-              )}
-            </>
-          )}
-          {!explore && (
-            <DailyMixes
-              uid={user.uid}
-              liked={liked}
-              history={recents}
-              playlists={playlists}
-              trending={homeData.trending}
-              followed={followed}
-              play={playSong}
-              image={getImg}
-              open={openLocal}
-            />
-          )}
-          {explore && (
-            <section className="shelf">
-              <h2>Pick a mood</h2>
-              <div className="chips">
-                {MOODS.map((m) => (
-                  <button
-                    key={m.id}
-                    className="chip"
-                    style={{ '--c': m.color }}
-                    onClick={() => handleCardClick(m, 'mood')}
-                  >
-                    <i />
-                    {m.name}
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
-          {launchBusy && !launch.length && !launchErr && (
-            <p className="status sub" role="status">
-              <span className="spin" aria-hidden="true" />
-              Loading JioSaavn’s home feed…
-            </p>
-          )}
-          {launchErr && !launch.length && (
-            <div className="notice" role="status">
-              <p>
-                <b>The live feed didn’t load.</b> You can still explore the picks below.
-              </p>
-              <button className="btn" onClick={() => fetchHome()}>
-                Try again
-              </button>
-            </div>
-          )}
-          {launch.length > 0 ? (
-            sections.slice(0, show).map(launchShelf)
-          ) : (
-            <>
-              {fallback.length > 0 && (
-                <section className="shelf">
-                  <h2>Trending now</h2>
-                  <div className="rows">
-                    {fallback.slice(0, explore ? 10 : 4).map((s, i) => row(s, i, fallback))}
-                  </div>
-                </section>
-              )}
-
-              {loading && !homeData.charts.length && (
-                <section className="shelf">
-                  <h2>Top charts</h2>
-                  {skeleton()}
-                </section>
-              )}
-              {SHELVES.slice(0, show).map(([t, k, ty]) => shelf(t, homeData[k], ty))}
-              {!loading && !homeData.trending.length && !homeData.charts.length && (
-                <p className="empty">We couldn’t load your picks. Try searching for a song or artist.</p>
-              )}
-            </>
-          )}
-
-          {total > show && !launchBusy && (launch.length > 0 || homeData.charts.length > 0) && (
-            <div className="home-more">
-              <button className="btn" onClick={more}>
-                {explore ? 'Show more' : 'Explore more music'}
-                <Ic.down s={16} />
-              </button>
-            </div>
+          {personal.home.map((id) => (
+            <Fragment key={id}>{panels[id]}</Fragment>
+          ))}
+          {!personal.home.some((id) => Boolean(panels[id])) && (
+            <p className="empty">No picks yet. Choose more sections in Customize Home or open Explore.</p>
           )}
         </>
       )}

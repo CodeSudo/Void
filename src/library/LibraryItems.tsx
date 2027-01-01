@@ -1,3 +1,5 @@
+import { FolderBar, useFolders } from './FolderBar';
+import { playlistKey } from './folders';
 import type { Personal } from './usePersonal';
 import { trackKey } from '../domain/tracks';
 import type { Track, CatalogItem, Artwork } from '../domain/music';
@@ -41,7 +43,9 @@ export default function LibraryItems({
   shuffle(list: Track[]): void;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const matches = useMemo(() => filterLibrary(items, query), [items, query]);
+  const folder = useFolders(items, personal, tab === 'playlists');
+  const { shown } = folder;
+  const matches = useMemo(() => filterLibrary(shown, query), [shown, query]);
   const tracks = tab === 'liked' || tab === 'recent';
   const playable = useMemo(() => (tracks ? matches.filter((song) => !unavailable(song)) : []), [matches, tracks]);
   const filtered = !!query.trim();
@@ -53,6 +57,7 @@ export default function LibraryItems({
 
   return (
     <>
+      {tab === 'playlists' && <FolderBar model={folder} personal={personal} count={items.length} />}
       <div className="library-tools">
         <div className="library-filter">
           <Ic.search s={19} />
@@ -76,7 +81,7 @@ export default function LibraryItems({
         </div>
         <span className="library-count" role="status">
           {filtered ? matches.length + ' of ' : ''}
-          {items.length} {items.length === 1 ? countLabel.slice(0, -1) : countLabel}
+          {shown.length} {shown.length === 1 ? countLabel.slice(0, -1) : countLabel}
         </span>
         {tracks && items.length > 0 && (
           <div className="acts">
@@ -100,7 +105,7 @@ export default function LibraryItems({
         </p>
       ) : tab === 'playlists' ? (
         <div className="grid lib">
-          {!filtered && (
+          {!filtered && !folder.active && (
             <button className="card new" onClick={create}>
               <span className="cover">
                 <Ic.plus s={30} />
@@ -109,7 +114,7 @@ export default function LibraryItems({
             </button>
           )}
           {matches.map((pl) => (
-            <div className="playlist-card" key={pl.id}>
+            <div className="playlist-card" key={playlistKey(pl)}>
               <button className="card" onClick={() => open(pl, 'playlist_custom')}>
                 <span className="cover collage">
                   {(pl.songs || []).slice(0, 4).map((s, i) => (
@@ -130,6 +135,7 @@ export default function LibraryItems({
               >
                 <Ic.pin s={16} />
               </button>
+              {folder.assignment(pl)}
             </div>
           ))}
         </div>

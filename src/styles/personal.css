@@ -1,0 +1,59 @@
+/* Home customization and discovery */
+.home-title, .home-editor header, .home-editor > div, .home-editor label, .mood-result,
+.folder-tools, .folder-bar form, .recap-filters, .streak-card {
+  display: flex; align-items: center; gap: 12px;
+}
+.home-title, .folder-tools, .folder-bar form, .streak-card, .recap-filters { flex-wrap:wrap; }
+.home-title { justify-content: space-between; gap: 4px 12px; }
+.home-title .link-btn, .folder-bar .link-btn, .home-editor .link-btn, .mood-builder > .link-btn {
+  font-size: .86rem; font-weight: 700; min-height: 38px;
+}
+.home-editor { background: var(--card); border: var(--bw) solid var(--ink); padding: 16px 20px; border-radius: var(--r-card); max-width: 560px; margin-bottom: 18px; }
+.home-editor header, .home-editor > div { justify-content: space-between; }
+.home-editor header h2 { font: 400 1.14rem var(--font-d); }
+.home-editor p, .folder-bar small, .releases small { font-size: .85rem; color: var(--mute); margin-bottom: 8px; }
+.home-editor > div { border-top: 1px solid var(--line); gap: 6px; }
+.home-editor label { min-height: 46px; flex:1; font-weight: 700; cursor: pointer; }
+.home-editor input { width:18px; height:18px; accent-color:var(--accent); flex:none; }
+.home-editor > div button { width: 38px; height: 38px; border-radius: 50%; display:grid; place-items:center; }
+.home-editor button:disabled { opacity: .3; cursor: default; }
+.home-editor > div button:hover:enabled { background:var(--mint); }
+.home-editor .up svg { transform:rotate(180deg); }
+.home-editor .btn { margin-top: 12px; }
+.home-page .home-section-title { flex-wrap:wrap; }
+.releases .card { text-align:left; }
+.releases .card .cover { display:block; }
+.releases .card small { display:block; margin: 4px 0 0; }
+.mood-builder select, .folder-bar select, .folder-select, .folder-bar input {
+  background: var(--card); border: 1.5px solid var(--ink); padding: 8px 12px;
+  border-radius: 12px; color: var(--ink); font-weight: 650; min-width: 0; max-width: 100%;
+}
+.mood-result { background: var(--lav); border-radius: var(--r-card); padding: 12px 16px; margin-top: 12px; max-width: 510px; }
+.mood-result img { height:60px; width:60px; object-fit:cover; border-radius:var(--r-art); }
+.mood-result .pbtn { width:42px; height:42px; display:grid; place-items:center; border-radius:50%; background:var(--ink); color:var(--card); flex:none; }
+.mood-builder .hint { margin-top:12px; }
+.folder-bar { margin-top:18px; }
+.folder-tools small, .folder-bar form small { margin:0; }
+.folder-strip { display:flex; gap:8px; overflow-x:auto; padding:6px 0 10px; margin:8px 0 0; }
+.folder-strip .chip { white-space:nowrap; flex:none; }
+.folder-bar form { background:var(--mint); border-radius: var(--r-art); margin-top: 10px; padding:14px; }
+.folder-bar form small { flex-basis:100%; }
+.folder-select { width:100%; font-size:.84rem; margin-top:8px; border-color:var(--line); }
+.year-review .streak-card { background:var(--card); border:var(--bw) solid var(--ink); padding:14px 20px; border-radius:var(--r-card); gap:8px 20px; }
+.streak-card strong { font:400 1.5rem var(--font-d); }
+.streak-card small { color:var(--mute); }
+.day-grid { display:grid; grid-template-columns: repeat(7,minmax(0,1fr)); max-width:500px; gap:6px; }
+.day-grid > span { background:var(--line); display:grid; place-items:center; border-radius:8px; height:38px; }
+.day-grid .played { background:var(--mint); font-weight:800; border:var(--bw) solid var(--ink); }
+@media(max-width:760px) {
+  .home-title { grid-column:1/-1; }
+  .home-title .link-btn { font-size:.8rem; }
+  .home-editor { padding:12px; }
+  .home-editor label { gap:8px; font-size:.88rem; }
+  .folder-tools, .recap-filters { gap:6px 10px; }
+  .recap-filters select { max-width: 52%; }
+  .home-page .home-section-title h2 { font-size: 1.17rem; }
+}
+.fade-setting { display:flex; align-items:center; gap:10px; max-width:100%; }
+.fade-setting input { width:clamp(100px,27vw,240px); accent-color:var(--accent); }
+.fade-setting output { text-align:right; min-width:36px; font-weight:700; font-variant-numeric:tabular-nums; }

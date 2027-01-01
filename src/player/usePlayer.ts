@@ -1,6 +1,7 @@
+import { advanceIndex, overlapMs, preloadURL } from './transitions';
 import { pauseSources } from './controls';
 import { QUALITIES, network } from '../domain/quality';
-import { useEffect, useRef, useState, useReducer } from 'react';
+import { useEffect, useMemo, useRef, useState, useReducer } from 'react';
 import toast from 'react-hot-toast';
 import type { User } from 'firebase/auth';
 import type { Track, Repeat } from '../domain/music';
@@ -17,7 +18,13 @@ import { usePlaybackControls } from './usePlaybackControls';
 import { useYouTubePlayer } from './useYouTubePlayer';
 import { emptyQueue, queueReducer } from './queue';
 
-type PlayOptions = { fromRoom?: boolean; resumeAt?: number; afterAd?: boolean; fade?: boolean };
+type PlayOptions = {
+  fromRoom?: boolean;
+  resumeAt?: number;
+  afterAd?: boolean;
+  advance?: boolean;
+  fadeMs?: number;
+};
 type PlayRequest = { list: Track[]; idx: number; opts: PlayOptions };
 type Engine = ReturnType<typeof createEq>;
 type PlayerElement = HTMLAudioElement & { __bound?: boolean };
@@ -35,15 +42,6 @@ interface PlayerOptions {
   onEmpty(): void;
 }
 export { QUALITIES } from '../domain/quality';
-const randomOther = (n: number, cur: number) => {
-  if (n < 2) return 0;
-  let r;
-  do {
-    r = Math.floor(Math.random() * n);
-  } while (r === cur);
-  return r;
-};
-
 function useAudioElement() {
   const [element] = useState(() => new Audio());
   return useRef<PlayerElement>(element);
@@ -84,6 +82,10 @@ export function usePlayer({
   });
   const [isShuffle, setIsShuffle] = useState(false);
   const [repeatMode, setRepeatMode] = useState<Repeat>('none');
+  const nextIndex = useMemo(
+    () => advanceIndex(queue.length, qIndex, repeatMode, isShuffle),
+    [queue, qIndex, repeatMode, isShuffle],
+  );
 
   const currentSongRef = useRef<Track | null>(null);
   useEffect(() => {
@@ -112,6 +114,7 @@ export function usePlayer({
     },
   );
   const ads = useAdBreak<PlayRequest>(user.uid, () => {
+    stopBlend();
     ++playbackRequest.current;
     audioRef.current.pause();
     altAudioRef.current.pause();
@@ -150,6 +153,7 @@ export function usePlayer({
 
     if (following && !opts.fromRoom && !opts.afterAd) detachGuest();
     if (!opts.afterAd && ads.defer({ list, idx, opts })) return;
+    stopBlend();
     ++playbackRequest.current;
     setPlayError(false);
     dispatch({ type: 'select', queue: list, index: idx });
@@ -158,7 +162,7 @@ export function usePlayer({
       opts.resumeAt ?? (pendingLoad.current && sameTrack(s, currentSongRef.current) ? pendingSeek.current : 0);
     pendingLoad.current = false;
     pendingSeek.current = 0;
-    if (opts.resumeAt != null || !sameTrack(s, currentSongRef.current)) {
+    if (opts.advance || opts.resumeAt != null || !sameTrack(s, currentSongRef.current)) {
       setProgress(resumeAt);
       setDuration(playableTime(s));
     }
@@ -183,18 +187,40 @@ export function usePlayer({
     const url = audioSource(s, quality)?.url || '';
 
     if (url) {
-      // crossfade: the playing element keeps fading out while the other one takes over
-      const fadeFrom =
-        opts.fade && !audioRef.current.paused && audioRef.current.getAttribute('src') ? swapForCrossfade() : null;
-      ensureElement(s);
+      const warm = preloaderRef.current;
+      const reuse = opts.advance && !opts.afterAd && matchesPreload(warm, s);
+      const outgoing = audioRef.current;
+      const fade = reuse && opts.fadeMs && !outgoing.paused ? opts.fadeMs : 0;
+      if (reuse) {
+        // Move the buffered element itself into the live slot. Setting src
+        // again would throw away its decoder state and its downloaded data.
+        preloaderRef.current = altAudioRef.current;
+        altAudioRef.current = outgoing;
+        if (!fade) outgoing.pause();
+        audioRef.current = warm;
+        warm.muted = outgoing.muted;
+        warm.defaultPlaybackRate = outgoing.defaultPlaybackRate;
+        warm.playbackRate = outgoing.playbackRate;
+      } else ensureElement(s);
       const el = audioRef.current;
-      if (fadeFrom || el.src !== url || el.error) {
-        el.src = url;
-        el.volume = fadeFrom ? 0 : volumeRef.current;
-      }
+      if (!reuse && (el.getAttribute('src') !== url || el.error)) el.src = url;
+      else if (!reuse && !resumeAt && el.readyState >= 1) el.currentTime = 0;
+      el.volume = fade ? 0 : volumeRef.current;
       if (opts.resumeAt != null || resumeAt > 0) seekWhenReady(el, resumeAt);
-      playAudio(el, s);
-      if (fadeFrom) startFades(fadeFrom, el);
+      const request = playbackRequest.current;
+      await playAudio(el, s);
+      if (fade && request === playbackRequest.current && audioRef.current === el) {
+        if (el.paused || outgoing.paused || el.volume !== 0) stopBlend();
+        else
+          startFades(
+            outgoing,
+            el,
+            Math.min(
+              fade,
+              Math.max(1, ((outgoing.duration - outgoing.currentTime) * 1000) / outgoing.playbackRate),
+            ),
+          );
+      }
     } else {
       audioRef.current.pause();
       setPlayError(true);
@@ -216,6 +242,7 @@ export function usePlayer({
           ' instead.',
       );
     }
+    stopBlend();
     const element = audioRef.current;
     if (element.src === source.url || element.getAttribute('src') === source.url) return;
     const resume = !element.paused;
@@ -241,6 +268,7 @@ export function usePlayer({
   // Send explicit commands to the engine. A second OS event can arrive before React has rendered the first.
   const requestPlayback = (playing: boolean, fromRoom = false) => {
     if (!playing) {
+      stopBlend();
       pauseSources({
         audio: audioRef.current,
         alternate: altAudioRef.current,
@@ -287,6 +315,7 @@ export function usePlayer({
   };
   const loadPaused = (list: Track[], index: number, position: number) => {
     if (!list[index]) return;
+    stopBlend();
     ++playbackRequest.current;
     audioRef.current.pause();
     altAudioRef.current.pause();
@@ -322,6 +351,7 @@ export function usePlayer({
     dispatch({ type: 'remove', index: idx });
     const next = queue.filter((_, i) => i !== idx);
     if (idx !== qIndex) return;
+    stopBlend();
     ++playbackRequest.current;
     audioRef.current.pause();
     altAudioRef.current.pause();
@@ -358,36 +388,32 @@ export function usePlayer({
           audioRef.current.currentTime = 0;
           playAudio(audioRef.current);
         }
-      } else if (isShuffle && queue.length > 1) {
-        playSong(queue, randomOther(queue.length, qIndex));
-      } else if (qIndex < queue.length - 1) {
-        playSong(queue, qIndex + 1);
-      } else if (repeatMode === 'all') {
-        playSong(queue, 0);
+      } else if (nextIndex !== null) {
+        void playSong(queue, nextIndex, { advance: true });
       } else {
         const more = autoplay && currentSong ? recommend(currentSong, queue) : [];
         if (more.length) playSong([...queue, ...more], queue.length);
         else setIsPlaying(false);
       }
     };
-  }, [queue, qIndex, repeatMode, isShuffle, currentSong, quality, ytReady, autoplay, recommend, following]);
-
-  useEffect(() => {
-    if (qIndex >= 0 && qIndex < queue.length - 1) {
-      const nextSong = queue[qIndex + 1];
-      if (nextSong.source !== 'youtube') {
-        const nextUrl = audioSource(nextSong, quality)?.url;
-        if (nextUrl) {
-          preloaderRef.current.src = nextUrl;
-          preloaderRef.current.preload = 'auto';
-        }
-      }
-    }
-  }, [qIndex, queue, quality, connectionChange]);
+  }, [
+    queue,
+    qIndex,
+    nextIndex,
+    repeatMode,
+    isShuffle,
+    currentSong,
+    quality,
+    ytReady,
+    autoplay,
+    recommend,
+    following,
+  ]);
 
   const [seekVersion, markSeek] = useReducer((x: number) => x + 1, 0);
   const seekTo = (t: number, fromRoom = false) => {
     if (following && !fromRoom) detachGuest();
+    stopBlend();
     markSeek();
     if (pendingLoad.current) {
       pendingSeek.current = t;
@@ -459,14 +485,19 @@ export function usePlayer({
   const pendingSeek = useRef(0);
   const loadingSeek = useRef<{ request: number; seconds: number } | null>(null);
   const restoredFor = useRef<string | null>(null);
-  const crossRef = useRef({ secs: 0, busy: false, trigger: () => {} });
+  const crossRef = useRef({ busy: false, trigger: () => {} });
   const [eqSupported, setEqSupported] = useState<boolean | undefined>(undefined);
-  const [sound, setSound] = useState<{ crossfade: number; eq: { on: boolean; gains: number[] } }>(() => {
-    const flat = { crossfade: 0, eq: { on: false, gains: EQ_PRESETS.Flat } };
+  const [sound, setSound] = useState<{
+    gapless: boolean;
+    crossfade: number;
+    eq: { on: boolean; gains: number[] };
+  }>(() => {
+    const flat = { gapless: true, crossfade: 0, eq: { on: false, gains: EQ_PRESETS.Flat } };
     try {
       const v = JSON.parse(readSetting('void_sound') || '{}');
       return {
-        crossfade: [0, 3, 6, 9, 12].includes(v.crossfade) ? v.crossfade : 0,
+        gapless: v.gapless !== false,
+        crossfade: Number.isInteger(v.crossfade) && v.crossfade >= 0 && v.crossfade <= 12 ? v.crossfade : 0,
         eq: {
           on: false,
           gains:
@@ -480,8 +511,11 @@ export function usePlayer({
     }
   });
   useEffect(() => {
-    writeSetting('void_sound', JSON.stringify({ crossfade: sound.crossfade, gains: sound.eq.gains }));
-  }, [sound.crossfade, sound.eq.gains]);
+    writeSetting(
+      'void_sound',
+      JSON.stringify({ gapless: sound.gapless, crossfade: sound.crossfade, gains: sound.eq.gains }),
+    );
+  }, [sound.gapless, sound.crossfade, sound.eq.gains]);
 
   const seekWhenReady = (element: HTMLAudioElement, seconds: number) => {
     const request = playbackRequest.current;
@@ -507,23 +541,12 @@ export function usePlayer({
         return;
       setProgress(a.currentTime);
       if (Number.isFinite(a.duration)) setDuration(a.duration);
-      const c = crossRef.current;
-      if (
-        c.secs > 0 &&
-        !c.busy &&
-        !a.paused &&
-        Number.isFinite(a.duration) &&
-        a.duration > c.secs * 2 &&
-        a.duration - a.currentTime <= c.secs
-      ) {
-        c.busy = true;
-        c.trigger();
-      }
+      if (!a.paused && !crossRef.current.busy) crossRef.current.trigger();
     };
     const evts = {
       timeupdate: onTime,
       ended: () => {
-        if (live()) onTrackEndRef.current();
+        if (live() && a.ended) onTrackEndRef.current();
       },
       waiting: () => {
         if (live()) setBuffering(true);
@@ -549,8 +572,11 @@ export function usePlayer({
     return () => Object.entries(evts).forEach(([e, f]) => a.removeEventListener(e, f));
   };
   useEffect(() => {
-    [audioRef.current, altAudioRef.current].forEach((el) => detachMap.current.set(el, wireAudio(el)));
-    return () => [audioRef.current, altAudioRef.current].forEach((el) => detachMap.current.get(el)?.());
+    [audioRef.current, altAudioRef.current, preloaderRef.current].forEach((el) =>
+      detachMap.current.set(el, wireAudio(el)),
+    );
+    return () =>
+      [audioRef.current, altAudioRef.current, preloaderRef.current].forEach((el) => detachMap.current.get(el)?.());
   }, []);
 
   const makeElement = (bound: boolean, from: PlayerElement) => {
@@ -606,6 +632,7 @@ export function usePlayer({
   };
   const setEqOn = (on: boolean) => {
     const E = eqRef.current;
+    stopBlend();
     if (on) {
       E.engine = E.engine || createEq();
       E.engine.resume();
@@ -632,19 +659,66 @@ export function usePlayer({
     if (E.engine) E.engine.setGains(sound.eq.on ? sound.eq.gains : EQ_PRESETS.Flat);
   }, [sound.eq.gains, sound.eq.on]);
 
-  const swapForCrossfade = () => {
-    const out = audioRef.current,
-      inc = altAudioRef.current;
-    inc.pause();
-    inc.muted = out.muted;
-    inc.defaultPlaybackRate = out.defaultPlaybackRate;
-    inc.playbackRate = out.playbackRate;
-    audioRef.current = inc;
-    altAudioRef.current = out;
-    return out;
-  };
-  const startFades = (out: PlayerElement, inc: PlayerElement) => {
-    const ms = crossRef.current.secs * 1000;
+  function matchesPreload(element: PlayerElement, song: Track) {
+    return (
+      !element.error &&
+      element.currentTime === 0 &&
+      !!element.__bound === wantsEq(song) &&
+      element.getAttribute('src') === audioSource(song, quality)?.url
+    );
+  }
+  function stopBlend() {
+    const current = audioRef.current,
+      out = altAudioRef.current;
+    cancelFade(current);
+    cancelFade(out);
+    out.pause();
+    current.volume = volumeRef.current;
+    out.volume = volumeRef.current;
+  }
+  useEffect(() => stopBlend(), [volume, muted, speed, sound.crossfade, following]);
+  useEffect(() => {
+    const next = nextIndex === null ? undefined : queue[nextIndex];
+    const url = preloadURL(currentSong, next, quality, {
+      following,
+      online: navigator.onLine !== false,
+      saveData: network()?.saveData === true,
+      gapless: sound.gapless,
+      crossfade: sound.crossfade,
+    });
+    const spare = preloaderRef.current;
+    if (!url || !next) {
+      if (spare.getAttribute('src')) {
+        spare.removeAttribute('src');
+        spare.load();
+      }
+      return;
+    }
+    if (!isPlaying || pendingLoad.current || matchesPreload(spare, next)) return;
+    const want = wantsEq(next);
+    if (!!spare.__bound !== want) {
+      preloaderRef.current = makeElement(want, audioRef.current);
+      retire(spare);
+    }
+    const el = preloaderRef.current;
+    el.preload = 'auto';
+    el.src = url;
+    el.load();
+  }, [
+    currentSong,
+    queue,
+    nextIndex,
+    qIndex,
+    quality,
+    connectionChange,
+    sound.gapless,
+    sound.crossfade,
+    sound.eq.on,
+    following,
+    isPlaying,
+  ]);
+
+  function startFades(out: PlayerElement, inc: PlayerElement, ms: number) {
     fadeVolume(inc, volumeRef.current, ms, null, { shape: 'in' });
     fadeVolume(
       out,
@@ -656,26 +730,28 @@ export function usePlayer({
       },
       { shape: 'out' },
     );
-  };
-  crossRef.current.secs = following ? 0 : sound.crossfade;
+  }
   crossRef.current.trigger = () => {
-    const { queue: q, qIndex: i, repeatMode: rm, isShuffle: sh } = latest.current;
-    const n =
-      rm === 'one' ? null : sh ? randomOther(q.length, i) : i < q.length - 1 ? i + 1 : rm === 'all' ? 0 : null;
-    const next = n == null ? null : q[n];
     if (
-      n != null &&
-      next &&
-      next.source !== 'youtube' &&
-      Array.isArray(next.downloadUrl) &&
-      next.downloadUrl.length
+      !sound.crossfade ||
+      following ||
+      nextIndex === null ||
+      navigator.onLine === false ||
+      !isPlaying ||
+      ads.isOpen()
     )
-      playSong(q, n, { fade: true });
+      return;
+    const inc = preloaderRef.current;
+    if (!matchesPreload(inc, queue[nextIndex])) return;
+    const fadeMs = overlapMs(sound.crossfade, audioRef.current, inc);
+    if (!fadeMs) return;
+    crossRef.current.busy = true;
+    flushListen(true);
+    void playSong(queue, nextIndex, { advance: true, fadeMs });
   };
   useEffect(() => {
     crossRef.current.busy = false;
-  }, [currentSong?.source, currentSong?.id]);
-
+  }, [currentSong, qIndex, queue, ads.ad]);
   // Where you left off: saved on the device, restored paused after sign-in
   const playbackSnapshot = () => {
     const state = latest.current;
@@ -702,6 +778,7 @@ export function usePlayer({
     isShuffle,
     snapshot: playbackSnapshot,
     pause: () => {
+      stopBlend();
       ++playbackRequest.current;
       audioRef.current.pause();
       altAudioRef.current.pause();
@@ -768,6 +845,7 @@ export function usePlayer({
     onPlay: ads.countPlay,
   });
   const prepareSignOut = async () => {
+    stopBlend();
     ++playbackRequest.current;
     persist();
     const sync = handoff.publish(false, true);
