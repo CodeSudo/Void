@@ -360,6 +360,7 @@ function Workspace({
             )}
             {tab === 'search' && (
               <SearchPage
+                weekly={{ uid: user.uid, account, personal, feed, privateMode }}
                 player={player}
                 collection={collection}
                 search={search}

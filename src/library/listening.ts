@@ -66,7 +66,7 @@ function unique(items: Track[]) {
 }
 
 // A stable ordering for each listener and local day, independent of render frequency.
-export function rotate(items: Track[], seed: string) {
+export function rotate<T>(items: T[], seed: string) {
   let n = 17;
   for (const c of seed) n = (Math.imul(n, 31) + c.charCodeAt(0)) | 0;
   const out = [...items];

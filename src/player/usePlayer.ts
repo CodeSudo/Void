@@ -1,5 +1,5 @@
 import { watchAudio } from './audioEvents';
-import { shuffledQueue, restoreUpcoming } from './shuffle';
+import { shuffledQueue, smartQueue, suggested, restoreUpcoming } from './shuffle';
 import { advanceIndex, overlapMs, preloadURL } from './transitions';
 import { pauseSources } from './controls';
 import { QUALITIES, network } from '../domain/quality';
@@ -26,7 +26,7 @@ type PlayOptions = {
   afterAd?: boolean;
   retry?: boolean;
   advance?: boolean;
-  order?: 'shuffle' | 'keep' | 'sequential';
+  order?: 'smart' | 'shuffle' | 'keep' | 'sequential';
   fadeMs?: number;
 };
 type PlayRequest = { list: Track[]; idx: number; opts: PlayOptions };
@@ -176,11 +176,15 @@ export function usePlayer({
     // Every transport, including the preloader and lock screen, reads the
     // same materialized queue. Don't roll again on a skip, ad or retry.
     if (
+      opts.order === 'smart' ||
       opts.order === 'shuffle' ||
       (isShuffle && !opts.order && list !== queue && !opts.fromRoom && opts.resumeAt == null)
     ) {
       const start = opts.order === 'shuffle' ? -1 : idx;
-      const plan = shuffledQueue(list, start);
+      const plan =
+        opts.order === 'smart' ? smartQueue(list, recommend(list[0], list)) : shuffledQueue(list, start);
+      if (opts.order === 'smart' && plan.queue.length === list.length)
+        toast('No new suggestions yet. Shuffling your songs.');
       shufflePlan.current = plan;
       list = plan.queue;
       setIsShuffle(true);
@@ -343,6 +347,12 @@ export function usePlayer({
       dispatch({ type: 'select', queue: next.queue, index: qIndex });
     } else {
       if (plan?.queue === queue) dispatch({ type: 'select', queue: restoreUpcoming(plan, qIndex), index: qIndex });
+      else if (queue.some(suggested))
+        dispatch({
+          type: 'select',
+          queue: queue.filter((song, i) => i <= qIndex || !suggested(song)),
+          index: qIndex,
+        });
       shufflePlan.current = null;
     }
     setIsShuffle(!isShuffle);
@@ -505,9 +515,9 @@ export function usePlayer({
     playSong([seed, ...matches], 0, { order: 'sequential' });
     toast.success('Song radio · ' + matches.length + ' recommendations');
   };
-  const playShuffled = (list: Track[]) => {
+  const playShuffled = (list: Track[], smart = false) => {
     const playable = list.filter((song) => !unavailable(song));
-    if (playable.length) playSong(playable, 0, { order: 'shuffle' });
+    if (playable.length) playSong(playable, 0, { order: smart ? 'smart' : 'shuffle' });
     else toast.error('No playable tracks in this list.');
   };
 

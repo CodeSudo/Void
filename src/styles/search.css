@@ -1,0 +1,18 @@
+.search-shortcuts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0 8px}
+.weekly,.find-lyrics {display:flex;align-items:center;gap:14px;width:100%;min-height:86px;text-align:left;padding:12px 18px 12px 12px;border-radius:18px;background:var(--lav);color:#19182b;transition:filter .18s}
+.weekly:hover,.find-lyrics:hover {filter:brightness(.95)}
+.search-shortcuts b,.search-shortcuts small {display:block}
+.search-shortcuts b {font:800 1.03rem var(--font);letter-spacing:-.03em}
+.search-shortcuts small {font-size:.82rem;font-weight:550;margin-top:4px}
+.search-shortcuts button>svg:last-child {margin-left:auto;transform:rotate(180deg);flex:none}
+.weekly-art,.lyrics-art {position:relative;flex:none;display:grid;place-items:center;width:62px;height:62px;overflow:hidden;border-radius:12px;background:#312456}
+.weekly-art i {width:47px;height:72px;transform:rotate(32deg);position:absolute;border:3px solid #c4b5fd;border-radius:50%}
+.weekly-art i:nth-child(2){width:36px;height:56px}
+.weekly-art i:nth-child(3){width:25px;height:40px}
+.weekly-art i:last-child{width:13px;height:23px;background:#fcda75;border:0}
+.smart-shuffle svg{fill:var(--lav)}
+@media(max-width:700px){
+  .search-shortcuts{grid-template-columns:1fr;gap:10px}
+  .weekly,.find-lyrics{min-height:70px;padding:10px 14px 10px 10px;gap:12px}
+  .weekly-art,.lyrics-art{width:50px;height:50px}
+}

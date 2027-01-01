@@ -49,7 +49,7 @@ export default function LibraryItems({
   open(item: CatalogItem, type: string): void;
   create(): void;
   play(list: Track[], i: number): void;
-  shuffle(list: Track[]): void;
+  shuffle(list: Track[], smart?: boolean): void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const folder = useFolders(items, personal, tab === 'playlists');
@@ -102,6 +102,17 @@ export default function LibraryItems({
               <Ic.shuffle s={18} />
               Shuffle
             </button>
+            {tab === 'liked' && (
+              <button
+                className="btn smart-shuffle"
+                title="Shuffle with suggestions in your queue"
+                disabled={!playable.length}
+                onClick={() => shuffle(playable, true)}
+              >
+                <Ic.star s={17} />
+                Smart Shuffle
+              </button>
+            )}
           </div>
         )}
       </div>

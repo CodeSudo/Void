@@ -16,6 +16,21 @@ export async function checkDiscovery({ until, checkLayout, click }) {
   await click('Search');
   await until(() => document.querySelectorAll('.mood svg').length === 6, 'illustrated mood buttons');
   checkLayout('.moods');
+  checkLayout('.search-shortcuts');
+  find('.weekly').click();
+  await until(() => document.querySelectorAll('.detail .row').length === 30, 'weekly recommendations');
+  await click('Smart Shuffle');
+  await until(() => find('.dock [aria-label="Pause"]'), 'smart shuffle playing');
+  find('.dock [aria-label="Pause"]').click();
+  label('Queue').click();
+  await until(() => find('.queue-list')?.textContent.includes('Suggested · '), 'smart shuffle suggestions');
+  find('.np.open [aria-label="Shuffle"]').click();
+  await until(
+    () => find('.queue-list') && !find('.queue-list').textContent.includes('Suggested · '),
+    'shuffle off',
+  );
+  label('Close now playing').click();
+  await click('Search');
   const submit = async (term) => {
     change('[aria-label="Search music"]', term);
     await until(() => label('Search music').value === term, 'query');

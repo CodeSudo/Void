@@ -48,6 +48,12 @@ export const songs = ['First', 'Second'].map((name, i) => ({
 }));
 export async function fixtures(url) {
   const path = String(url);
+  if (path.includes('/search/songs?') && path.includes('&limit=30'))
+    return Response.json({
+      data: {
+        results: Array.from({ length: 35 }, (_, i) => ({ ...songs[0], name: 'Discovery ' + i, id: 'new-' + i })),
+      },
+    });
   if (path.includes('/songs?id=window'))
     return Response.json({ data: [{ ...songs[0], id: 'window', name: 'Window' }] });
   if (path.includes('/songs?id=r0')) return Response.json({ data: [songs[0]] });

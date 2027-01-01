@@ -99,6 +99,16 @@ export function DetailsPage({ personal, user, collection, shares, selection, pla
               <Ic.shuffle s={18} />
               Shuffle
             </button>
+            {selectedItem.type !== 'album' && !!playable.length && (
+              <button
+                className="btn smart-shuffle"
+                title="Shuffle with suggestions in your queue"
+                onClick={() => playShuffled(playable, true)}
+              >
+                <Ic.star s={17} />
+                Smart Shuffle
+              </button>
+            )}
             {selectedItem.type === 'album' && !custom && (
               <button
                 className="btn"

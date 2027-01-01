@@ -1,3 +1,5 @@
+import DiscoverWeekly from './DiscoverWeekly';
+import type { ComponentProps } from 'react';
 import { MoodArt } from './MoodArt';
 import { trackKey, unavailable } from '../domain/tracks';
 import { recording } from './versions';
@@ -16,8 +18,9 @@ interface Props {
   collection: CollectionActions;
   selection: Selection;
   row: TrackRow;
+  weekly: Omit<ComponentProps<typeof DiscoverWeekly>, 'selection'>;
 }
-export function SearchPage({ search, selection, row, player, collection }: Props) {
+export function SearchPage({ search, selection, row, player, collection, weekly }: Props) {
   const { handleCardClick } = selection;
   const { shelf } = createCards(handleCardClick);
   const {
@@ -50,6 +53,9 @@ export function SearchPage({ search, selection, row, player, collection }: Props
       </div>
       {!searched && (
         <>
+          <div className="search-shortcuts">
+            <DiscoverWeekly {...weekly} selection={selection} />
+          </div>
           {recent.length > 0 && (
             <section className="shelf">
               <div className="recent-head">
