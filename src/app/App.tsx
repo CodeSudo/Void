@@ -204,18 +204,14 @@ function Workspace({
         <p className="sr" aria-live="polite">
           {currentSong ? `${isPlaying ? 'Now playing' : 'Paused'}: ${getName(currentSong)}` : ''}
         </p>
-        <div className="blobs" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-          <i />
-        </div>
         <div className="yt-host" aria-hidden="true">
           <div id="hidden-yt-player" />
         </div>
         {/* Rail (desktop) */}
         <nav className="rail" aria-label="Main">
-          <div className="logo">void</div>
+          <div className="logo" aria-label="Void">
+            v<span aria-hidden="true">o</span>id
+          </div>
           {NAV.map(([k, label, ic]) => {
             const I = Ic[ic];
             return (

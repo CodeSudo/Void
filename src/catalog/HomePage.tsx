@@ -20,7 +20,8 @@ import type { AppProps } from '../app/types';
 import type { Selection } from './useSelection';
 import type { TrackRow } from '../library/TrackRow';
 import { badgeFor, createCards, skeleton } from './Cards';
-import { subtitle } from './labels';
+import { JumpBackIn } from './JumpBackIn';
+import { ShelfRail } from '../ui/ShelfRail';
 import { SHELVES, LANGS } from './useHomeFeed';
 
 const TYPE_LABEL: Record<string, string> = {
@@ -125,30 +126,29 @@ export function HomePage({ audio, openLibrary, personal, user, feed, account, pl
       data-song={it.type === 'song' ? true : undefined}
       key={`${it.id}-${i}`}
       className={`card${it.type === 'artist' ? ' artist' : ''}`}
-      tabIndex={0}
-      onClick={() => openLaunchItem(it)}
-      onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && openLaunchItem(it)}
     >
       {it.type === 'song' && <SongButton song={it} resolve />}
-      {badge && <span className={`sticker ${badge.cls}`}>{badge.text}</span>}
-      <div className={`cover${it.type === 'artist' ? ' round' : ''}`}>
-        <img src={getImg(it.image)} alt="" loading="lazy" />
-      </div>
-      <h3>{getName(it)}</h3>
-      <p>{decode(it.subtitle || '') || TYPE_LABEL[it.type || ''] || ''}</p>
+      <button className="open-card" onClick={() => openLaunchItem(it)}>
+        {badge && it.type !== 'song' && <span className={`sticker ${badge.cls}`}>{badge.text}</span>}
+        <span className={`cover${it.type === 'artist' ? ' round' : ''}`}>
+          <img src={getImg(it.image)} alt="" loading="lazy" />
+        </span>
+        <b>{getName(it)}</b>
+        <small>{decode(it.subtitle || '') || TYPE_LABEL[it.type || ''] || ''}</small>
+      </button>
     </article>
   );
   const launchShelf = (sec: Shelf) => (
     <section className="shelf" key={sec.id}>
       <h2>{decode(sec.title)}</h2>
       {sec.subtitle && <p className="sub shelf-sub">{decode(sec.subtitle)}</p>}
-      <div className="scroller">
+      <ShelfRail title={decode(sec.title)}>
         {sec.items.map((it, i) => launchCard(it, i, i === 0 && badgeFor(decode(sec.title))))}
-      </div>
+      </ShelfRail>
     </section>
   );
 
-  const featureVisible = explore || !recents.length;
+  const featureVisible = explore || !recents.length || !personal.home.includes('recent');
   const sections = useMemo(
     () => distinctSections(launch, featureVisible ? feat : undefined),
     [launch, featureVisible, feat],
@@ -260,7 +260,7 @@ export function HomePage({ audio, openLibrary, personal, user, feed, account, pl
   );
   const panels: Record<Section, React.ReactNode> = {
     shortcuts: (
-      <div className="home-links">
+      <div className="home-links" role="group" aria-label="Library shortcuts">
         <button onClick={() => openLibrary('liked')}>
           <Ic.heart s={18} />
           Liked songs
@@ -275,35 +275,7 @@ export function HomePage({ audio, openLibrary, personal, user, feed, account, pl
         </button>
       </div>
     ),
-    recent: recents.length > 0 && (
-      <section className="shelf">
-        <div className="home-section-title">
-          <h2>Jump back in</h2>
-          {recents.length > 4 && (
-            <button className="link-btn" onClick={() => openLibrary('recent')}>
-              All recent
-            </button>
-          )}
-        </div>
-        <div className="quick">
-          {recents.slice(0, 4).map((s, i) => (
-            <div className="recent-tile" data-song key={`${s.source || 'saavn'}-${s.id}`}>
-              <button className="tile" onClick={() => playSong(recents, i)} aria-label={`Play ${getName(s)}`}>
-                <img src={getImg(s.image)} alt="" />
-                <span className="t">
-                  <b>{getName(s)}</b>
-                  <small>{subtitle(s)}</small>
-                </span>
-                <span className="pbtn" aria-hidden="true">
-                  <Ic.play s={14} />
-                </span>
-              </button>
-              <SongButton song={s} />
-            </div>
-          ))}
-        </div>
-      </section>
-    ),
+    recent: recents.length > 0 && <JumpBackIn songs={recents} play={playSong} all={() => openLibrary('recent')} />,
     daily:
       liked.length || tasteHistory.length || playlists.some((p) => p.songs.length) || homeData.trending.length ? (
         <DailyMixes
@@ -345,7 +317,8 @@ export function HomePage({ audio, openLibrary, personal, user, feed, account, pl
           <div className="home-title">
             <h1 className="h1">{greet}</h1>
             {online && !explore && (
-              <button className="link-btn" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+              <button className="home-customize" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+                <Ic.tune s={16} />
                 Customize Home
               </button>
             )}

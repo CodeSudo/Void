@@ -3,7 +3,7 @@ import { credit } from './tracks';
 const FALLBACK =
   'data:image/svg+xml,' +
   encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#1a1a28"/><circle cx="5" cy="5" r="2" fill="#2c2c44"/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#342860"/><g transform="rotate(-23 50 50)" fill="none" stroke="#beadff" stroke-width="4"><ellipse cx="50" cy="50" rx="31" ry="42"/><ellipse cx="50" cy="50" rx="23" ry="34"/><ellipse cx="50" cy="50" rx="15" ry="26"/></g><circle cx="50" cy="50" r="6" fill="#ffd969"/></svg>',
   );
 
 export const decode = (s: string) => {

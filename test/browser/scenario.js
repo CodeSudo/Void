@@ -1,6 +1,6 @@
 import { checkRooms } from './rooms.js';
 import { checkDiscovery } from './discovery.js';
-import {checkTools} from './playlist-tools.js';
+import { checkTools } from './playlist-tools.js';
 import { silence, fixtures, checkPersonalization } from './features.js';
 import { listFiles, readCopy, pendingChanges } from '../../src/offline/deviceStore.ts';
 import '../../src/index.tsx';
@@ -43,6 +43,16 @@ const until = async (test, label) => {
 const button = (label) =>
   Array.from(document.querySelectorAll('button')).find((b) => b.textContent.trim() === label && b.offsetWidth);
 async function click(label) {
+  const browse = document.querySelector('.browse-library');
+  if (
+    browse?.offsetWidth &&
+    !button(label) &&
+    [...document.querySelectorAll('.library-sidebar button')].some((b) => b.textContent === label)
+  ) {
+    browse.click();
+    await until(() => document.querySelector('.library-options'), 'library chooser');
+    checkLayout('.library-options');
+  }
   await until(() => button(label), label);
   button(label).click();
   await new Promise((r) => setTimeout(r, 80));
@@ -73,9 +83,9 @@ async function test() {
     checkLayout('.home-page');
     await click('For you');
     await checkPersonalization({ until, checkLayout, click, actions });
-    await checkTools({until,checkLayout,click,actions});
-    await checkDiscovery({until, checkLayout, click});
-    await checkRooms({until, checkLayout, click, actions});
+    await checkTools({ until, checkLayout, click, actions });
+    await checkDiscovery({ until, checkLayout, click });
+    await checkRooms({ until, checkLayout, click, actions });
     const data = silence(1);
     await click('On this device');
     const input = document.querySelector('.device-files input[type=file]');

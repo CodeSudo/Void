@@ -110,6 +110,17 @@ export function change(selector, value) {
 const byLabel = (label) => document.querySelector('[aria-label="' + label + '"]');
 export async function checkPersonalization({ until, checkLayout, click, actions }) {
   await until(() => byLabel('Play First by Sample'), 'new releases');
+  checkLayout('.jump-back');
+  if (!byLabel('Play Test recording')) throw Error('Missing listening shortcut');
+  const rail = document.querySelector('.releases .scroller');
+  if (rail.scrollWidth > rail.clientWidth + 10) {
+    const next = byLabel('Next items in New from artists you follow');
+    await until(() => byLabel('Next items in New from artists you follow'), 'shelf navigation');
+    (next || byLabel('Next items in New from artists you follow')).click();
+    await until(() => rail.scrollLeft > 15, 'shelf forward');
+    byLabel('Previous items in New from artists you follow').click();
+    await until(() => rail.scrollLeft < 6, 'shelf back');
+  }
   if (document.querySelectorAll('.releases .card').length !== 3) throw Error('Release count');
   byLabel('Open album Test single by Sample').click();
   await until(
@@ -167,7 +178,18 @@ export async function checkPersonalization({ until, checkLayout, click, actions 
   );
   actions.get('pause')();
   byLabel('Settings and account').click();
-  await until(() => byLabel('Gapless playback'), 'transition settings');
+  await until(() => byLabel('Find a setting'), 'settings finder');
+  checkLayout('.settings-finder');
+  change('[aria-label="Find a setting"]', 'crossfade');
+  await until(() => byLabel('Gapless playback') && !document.querySelector('.offline-settings'), 'sound filter');
+  change('[aria-label="Find a setting"]', 'nothingmatches');
+  await until(() => !byLabel('Gapless playback'), 'empty settings search');
+  await click('Show all');
+  await click('Playback');
+  await until(
+    () => byLabel('Gapless playback') && !document.querySelector('.offline-settings'),
+    'transition settings',
+  );
   byLabel('Gapless playback').click();
   change('#fade-seconds', '2');
   await until(() => document.querySelector('.fade-setting output')?.textContent === '2 s', 'fade setting');

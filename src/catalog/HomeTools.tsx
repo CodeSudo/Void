@@ -1,3 +1,4 @@
+import { ShelfRail } from '../ui/ShelfRail';
 import { useEffect, useMemo, useState } from 'react';
 import { getImg, getName, decode } from '../domain/display';
 import type { Artist, Track } from '../domain/music';
@@ -151,7 +152,7 @@ export function Releases({ followed, player, selection, visible }: Actions & { f
       {loading && !list.length ? (
         skeleton(4)
       ) : list.length > 0 ? (
-        <div className="scroller">
+        <ShelfRail title="New from artists you follow">
           {list.map(({ item, artist, date }) => {
             const album = item.type === 'album';
             return (
@@ -180,7 +181,7 @@ export function Releases({ followed, player, selection, visible }: Actions & { f
               </button>
             );
           })}
-        </div>
+        </ShelfRail>
       ) : (
         !failed && <p className="hint">No recent releases from the artists checked.</p>
       )}
