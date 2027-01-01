@@ -1,8 +1,9 @@
+import { useRecommendations } from './useRecommendations';
 import { parseFolders, parseMode } from './folders';
 import { parseHome } from '../catalog/personalize';
 import { usePreference } from './usePreference';
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { type Track, isTrack } from '../domain/music';
+import { type Playlist, type Track, isTrack } from '../domain/music';
 import { trackKey } from '../domain/tracks';
 import { trimSong } from '../domain/userdata';
 import { isRule } from './discovery';
@@ -13,7 +14,7 @@ function useList<T>(key: string, valid: (item: unknown) => item is T) {
   useEffect(() => writeSetting(key, JSON.stringify(items)), [items, key]);
   return [items, set] as const;
 }
-export function usePersonal(uid: string) {
+export function usePersonal(uid: string, lists: Playlist[]) {
   const [folders, setFolders] = usePreference('void_folders_' + uid, parseFolders);
   const [folderMode, setFolderMode] = usePreference('void_folder_mode_' + uid, parseMode);
   const [home, setHome] = usePreference('void_home_' + uid, parseHome);
@@ -25,6 +26,7 @@ export function usePersonal(uid: string) {
   );
   const [rules, setRules] = useList('void_rules_' + uid, isRule);
   const [autoplay, setAutoplay] = useState(() => readSetting('void_auto_' + uid) === 'on');
+  const recommendations = useRecommendations(uid, lists, hidden);
   const blocked = useMemo(() => new Set(hidden.map(trackKey)), [hidden]);
   const visible = useCallback((song: Track) => !blocked.has(trackKey(song)), [blocked]);
   const toggle = (songs: Track[], song: Track) =>
@@ -32,6 +34,7 @@ export function usePersonal(uid: string) {
       ? songs.filter((item) => trackKey(item) !== trackKey(song))
       : [trimSong(song), ...songs];
   return {
+    ...recommendations,
     folders,
     setFolders,
     folderMode,

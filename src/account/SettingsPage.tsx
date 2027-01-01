@@ -1,3 +1,6 @@
+import { decode, getName } from '../domain/display';
+import { trackKey } from '../domain/tracks';
+import { sourceName } from '../catalog/labels';
 import { OfflineSettings } from '../offline/OfflineSettings';
 import type { DeviceAudio } from '../offline/DeviceAudio';
 import type { Personal } from '../library/usePersonal';
@@ -113,6 +116,64 @@ export function SettingsPage({
             </button>
           </div>
           <p className="hint">Continue after the last track with picks from your library and trending songs.</p>
+        </section>
+        <section>
+          <h2>Recommendations</h2>
+          <p className="hint">
+            Song and playlist exclusions and 30-day artist snoozes apply to this account on this device. Use a
+            song’s menu or playlist options to change your picks.
+          </p>
+          <details className="taste-settings">
+            <summary>
+              Manage exclusions (
+              {personal.hidden.length + personal.prefs.playlists.length + personal.prefs.artists.length})
+            </summary>
+            {personal.prefs.artists.map((artist) => (
+              <div className="set-row" key={'artist:' + artist.id + ':' + artist.name}>
+                <span>
+                  {decode(artist.name)}
+                  <small>Snoozed until {new Date(artist.until).toLocaleDateString()}</small>
+                </span>
+                <button
+                  className="link-btn"
+                  aria-label={'Unsnooze ' + decode(artist.name)}
+                  onClick={() => personal.toggleSnooze(artist)}
+                >
+                  Unsnooze
+                </button>
+              </div>
+            ))}
+            {personal.prefs.playlists.map((entry) => (
+              <div className="set-row" key={entry.key}>
+                <span>
+                  {entry.name}
+                  <small>Playlist</small>
+                </span>
+                <button
+                  className="link-btn"
+                  aria-label={'Allow playlist ' + entry.name}
+                  onClick={() => personal.toggleExcluded(entry)}
+                >
+                  Allow
+                </button>
+              </div>
+            ))}
+            {personal.hidden.map((song) => (
+              <div className="set-row" key={trackKey(song)}>
+                <span>
+                  {getName(song)}
+                  <small>Song · {sourceName(song)}</small>
+                </span>
+                <button
+                  className="link-btn"
+                  aria-label={'Allow song ' + getName(song)}
+                  onClick={() => personal.toggleHidden(song)}
+                >
+                  Allow
+                </button>
+              </div>
+            ))}
+          </details>
         </section>
         <section>
           <h2>Devices</h2>

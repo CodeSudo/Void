@@ -8,7 +8,7 @@ import { SongContext, useSongActions } from '../actions/useSongActions';
 import { useSongGestures } from '../actions/SongButton';
 import { SongMenu } from '../actions/SongMenu';
 import { SelectionBar } from '../actions/SelectionBar';
-import { radioSongs } from '../library/discovery';
+import { radioSongs, uniqueTracks } from '../library/discovery';
 import { usePersonal } from '../library/usePersonal';
 import { useState, useRef, useEffect } from 'react';
 import toast, { Toaster } from 'react-hot-toast';
@@ -94,7 +94,11 @@ function Workspace({
   const account = useAccountLibrary(user);
   const { addToHistory, stats, setStats } = account;
   const feed = useHomeFeed(account.device.online);
-  const personal = usePersonal(user.uid);
+  const collection = useCollectionActions(user, account, active, () => {
+    selection.clear();
+    setTab('library');
+  });
+  const personal = usePersonal(user.uid, collection.userPlaylists);
   const [room, setRoom] = useState<Room | null>(null);
   const following = room?.role === 'guest';
   const player = usePlayer({
@@ -105,17 +109,15 @@ function Workspace({
       toast('Left the listening room.');
     },
     autoplay: personal.autoplay,
-    recommend: (seed, skip) =>
-      radioSongs(
-        seed,
-        [
-          ...feed.homeData.trending,
-          ...account.likedSongs,
-          ...account.history,
-          ...account.userPlaylists.flatMap((list) => list.songs),
-        ],
-        [...skip, ...personal.hidden],
-      ),
+    recommend: (seed, skip) => {
+      const pool = [
+        ...feed.homeData.trending,
+        ...account.likedSongs,
+        ...account.history,
+        ...account.userPlaylists.flatMap((list) => list.songs),
+      ].filter(personal.recommendable);
+      return personal.recommendable(seed) ? radioSongs(seed, pool, skip) : uniqueTracks(pool, skip).slice(0, 20);
+    },
     user,
     active,
     addToHistory: (song) => {
@@ -130,10 +132,6 @@ function Workspace({
   useMediaSession(player, deviceAudio);
   const roomControls = useRoom(user.uid, player, room, setRoom, privateMode);
   const { currentSong, isPlaying, ad, finishAd, prepareSignOut } = player;
-  const collection = useCollectionActions(user, account, active, () => {
-    selection.clear();
-    setTab('library');
-  });
   const selection = useSelection(user, account, collection.userPlaylists, player.playSong, setTab);
   const { selectedItem } = selection;
   const shares = useSharing(user, collection.userPlaylists, selection);
@@ -377,6 +375,7 @@ function Workspace({
             {tab === 'mood' && <MoodPage selection={selection} back={back} />}
             {tab === 'details' && (
               <DetailsPage
+                personal={personal}
                 user={user}
                 collection={collection}
                 shares={shares}
@@ -398,7 +397,9 @@ function Workspace({
                 row={row}
               />
             )}
-            {tab === 'artist' && <ArtistPage selection={selection} player={player} row={row} back={back} />}
+            {tab === 'artist' && (
+              <ArtistPage personal={personal} selection={selection} player={player} row={row} back={back} />
+            )}
             {tab === 'profile' && (
               <SettingsPage
                 audio={deviceAudio}

@@ -53,3 +53,7 @@
   .chips[aria-label="Music source"] { gap: 6px; }
   .chips[aria-label="Music source"] .chip { padding: 0 10px; }
 }
+.taste-settings summary { cursor:pointer; padding: 14px 0 4px; font-weight: 750; }
+.taste-settings .set-row { gap:12px; overflow-wrap:anywhere; }
+.taste-settings button { flex:none; }
+.taste-settings small { display:block; color:var(--mute); font-weight:500; }

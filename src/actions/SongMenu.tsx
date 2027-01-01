@@ -159,6 +159,25 @@ export function SongMenu({ uid, target, selection, search, collection, personal,
             <ShareSong song={song} />
           ) : page === 'Music quality' ? (
             <QualitySelector song={song} player={player} />
+          ) : page === 'Recommendations' ? (
+            <>
+              <p className="hint">
+                Adjust mixes, radio and autoplay on this device. You can still find and play these songs.
+              </p>
+              {act(
+                hidden ? 'eye' : 'eyeOff',
+                hidden ? 'Allow song in recommendations' : 'Exclude song from recommendations',
+                () => personal.toggleHidden(song),
+              )}
+              {creditsOf(song).map((person) =>
+                act(
+                  'user',
+                  (personal.snoozed(person) ? 'Unsnooze ' : 'Snooze ') + decode(person.name),
+                  () => personal.toggleSnooze(person),
+                  { hint: personal.snoozed(person) ? '' : '30 days' },
+                ),
+              )}
+            </>
           ) : page === 'Report an issue' ? (
             <ReportSong song={song} uid={uid} close={close} />
           ) : (
@@ -232,11 +251,7 @@ export function SongMenu({ uid, target, selection, search, collection, personal,
                 },
                 { disabled },
               )}
-              {act(
-                hidden ? 'eye' : 'eyeOff',
-                hidden ? 'Show in recommendations' : 'Hide from recommendations',
-                () => personal.toggleHidden(song),
-              )}
+              {sub(hidden ? 'eye' : 'eyeOff', 'Recommendations', hidden ? 'Excluded' : '')}
               {sub('alert', 'Report an issue')}
             </>
           )}

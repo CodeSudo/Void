@@ -49,7 +49,7 @@ export function HomePage({ audio, openLibrary, personal, user, feed, account, pl
   const [explore, setExplore] = useState(false);
   const [limit, setLimit] = useState(3);
   const { online } = account.device;
-  const { likedSongs, history, followed, userPlaylists: personalLists } = account;
+  const { likedSongs, history, followed: subscriptions, userPlaylists: personalLists } = account;
   const {
     homeData: data,
     showLanguages,
@@ -62,23 +62,35 @@ export function HomePage({ audio, openLibrary, personal, user, feed, account, pl
     loading,
     fetchHome,
   } = feed;
-  const { visible } = personal;
-  const { homeData, launch, liked, recents, playlists } = useMemo(() => {
-    const homeData = { ...data, trending: data.trending.filter(visible) };
+  const { visible, recommendable, artistAllowed, creditsAllowed } = personal;
+  const followed = useMemo(() => subscriptions.filter(artistAllowed), [subscriptions, artistAllowed]);
+  const { homeData, launch, liked, recents, tasteHistory, playlists } = useMemo(() => {
+    const homeData = {
+      ...data,
+      trending: data.trending.filter(recommendable),
+      topArtists: data.topArtists.filter(artistAllowed),
+      newAlbums: data.newAlbums.filter(creditsAllowed),
+      hindiPop: data.hindiPop.filter(creditsAllowed),
+    };
     const launch = live
       .map((section) => ({
         ...section,
-        items: section.items.filter((item) => item.type !== 'song' || visible(item)),
+        items: section.items.filter((item) => {
+          if (item.type === 'song') return recommendable(item);
+          if (item.type === 'artist') return artistAllowed(item);
+          return item.type !== 'album' || creditsAllowed(item);
+        }),
       }))
       .filter((s) => s.items.length);
     return {
       homeData,
       launch,
-      liked: likedSongs.filter(visible),
+      liked: likedSongs.filter(recommendable),
       recents: history.filter(visible),
-      playlists: personalLists.map((list) => ({ ...list, songs: list.songs.filter(visible) })),
+      tasteHistory: history.filter(recommendable),
+      playlists: personalLists.map((list) => ({ ...list, songs: list.songs.filter(recommendable) })),
     };
-  }, [data, live, likedSongs, history, personalLists, visible]);
+  }, [data, live, likedSongs, history, personalLists, visible, recommendable, artistAllowed, creditsAllowed]);
   const { handleCardClick, openLocal } = selection;
   const { playSong, addToQueue, handoff } = player;
   const { shelf } = createCards(handleCardClick);
@@ -292,11 +304,11 @@ export function HomePage({ audio, openLibrary, personal, user, feed, account, pl
       </section>
     ),
     daily:
-      liked.length || recents.length || playlists.some((p) => p.songs.length) || homeData.trending.length ? (
+      liked.length || tasteHistory.length || playlists.some((p) => p.songs.length) || homeData.trending.length ? (
         <DailyMixes
           uid={user.uid}
           liked={liked}
-          history={recents}
+          history={tasteHistory}
           playlists={playlists}
           trending={homeData.trending}
           followed={followed}
@@ -306,16 +318,16 @@ export function HomePage({ audio, openLibrary, personal, user, feed, account, pl
         />
       ) : null,
     releases: followed.length > 0 && (
-      <Releases followed={followed} visible={visible} player={player} selection={selection} />
+      <Releases followed={followed} visible={recommendable} player={player} selection={selection} />
     ),
     moods: (
       <MoodMix
         uid={user.uid}
         langs={langs}
-        taste={{ liked, history: recents, playlists, followed }}
+        taste={{ liked, history: tasteHistory, playlists, followed }}
         player={player}
         selection={selection}
-        visible={visible}
+        visible={recommendable}
       />
     ),
     discovery: (

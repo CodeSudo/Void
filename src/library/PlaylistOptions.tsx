@@ -1,3 +1,5 @@
+import type { Personal } from './usePersonal';
+import { playlistKey } from './folders';
 import { isGroup, type Playlist } from '../domain/music';
 import { SHARE_MAX } from '../domain/userdata';
 import Modal from '../ui/Modal';
@@ -6,6 +8,7 @@ import type { CollectionActions } from './useCollectionActions';
 import type { Sharing } from './useSharing';
 
 interface Props {
+  personal: Personal;
   list: Playlist;
   uid: string;
   collection: CollectionActions;
@@ -13,11 +16,13 @@ interface Props {
   edit(): void;
   close(): void;
 }
-export function PlaylistOptions({ list: custom, uid, collection, shares, edit, close }: Props) {
+export function PlaylistOptions({ personal, list: custom, uid, collection, shares, edit, close }: Props) {
   const { rooms, openNewPlaylist, setDeleteTarget } = collection;
   const { sharing, sharePlaylist } = shares;
   const owner = !isGroup(custom) || custom.ownerUid === uid;
   const editable = collection.canEdit && !collection.savingPlaylist;
+  const key = playlistKey(custom);
+  const excluded = personal.excluded.has(key);
   const detailsSongs = custom.songs;
   return (
     <Modal titleId="list-options-title" onClose={() => close()}>
@@ -35,6 +40,10 @@ export function PlaylistOptions({ list: custom, uid, collection, shares, edit, c
             Edit playlist
           </button>
         )}
+        <button aria-pressed={excluded} onClick={() => personal.toggleExcluded({ key, name: custom.name })}>
+          {excluded ? <Ic.eye s={18} /> : <Ic.eyeOff s={18} />}
+          {excluded ? 'Allow playlist in recommendations' : 'Exclude playlist from recommendations'}
+        </button>
         {isGroup(custom) ? (
           <button
             onClick={() => {
@@ -82,6 +91,11 @@ export function PlaylistOptions({ list: custom, uid, collection, shares, edit, c
           </button>
         )}
       </div>
+      {excluded && (
+        <p className="hint" role="status">
+          Songs in this playlist stay out of your mixes, radio and autoplay on this device.
+        </p>
+      )}
       {!collection.canEdit && <p className="hint">Connect and finish syncing to edit this playlist.</p>}
       <div className="acts">
         <button className="btn" onClick={() => close()}>
