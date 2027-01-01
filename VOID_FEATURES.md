@@ -2,7 +2,7 @@
 
 ## Release checklist
 
-1. Keep the existing Firebase and catalog configuration from `.env.example`. The importer uses the existing YouTube search service at `VITE_YT_API_BASE` for fallback. Check that it is configured in both preview and production before building. No Spotify credentials are needed.
+1. Keep the existing Firebase and catalog configuration from `.env.example`. Combined search and the importer use the existing YouTube service at `VITE_YT_API_BASE`. Check that it is configured in both preview and production before building. No Spotify credentials are needed.
 2. Compare `firestore.rules` with the rules in the target Firebase project. Preserve any unrelated project rules. Run the emulator checks below before publishing the combined rules.
 3. Publish the rules to the same project as `VITE_FIREBASE_PROJECT_ID` before releasing the app. In the Firebase console, use Firestore Database → Rules. The CLI alternative, after signing in and verifying the project, is `firebase deploy --only firestore:rules --project YOUR_PROJECT_ID`. That command replaces the project’s Firestore rules.
 4. The playlist rules validate owner-only collaborative artwork, server timestamps and the 30-day recovery window. Test edits and recovery against the preview Firebase project. No new environment variables or image storage service are needed.
@@ -16,7 +16,7 @@ The new collections are created on first write. Existing personal playlists, sha
 
 | Feature | Where to find it | Behavior |
 | --- | --- | --- |
-| Home | For you and Explore | Jump back into recent plays, open a saved collection or try a daily mix. Explore shows moods and the full catalog feed in groups of three sections. |
+| Home | For you and Explore | Jump back into recent plays, open a saved collection or try a daily mix. Explore shows regional charts, moods and the full catalog feed in groups of three sections. |
 | Customize Home | For you → Customize Home | Show, hide and reorder six sections. Reset restores the defaults. The offline shortcuts and Explore remain available. |
 | New releases | For you → New from artists you follow | Check recent songs and albums for the last four artists you followed. Select Check more artists to include four more. Play a song or open an album. |
 | Mood mixes | Explore → Mood mixes | Pick a language and mood. Play the mix or open it to review and save it. You can also browse related playlists. Add Mood mixes to For you in Customize Home. |
@@ -39,6 +39,20 @@ The new collections are created on first write. Existing personal playlists, sha
 | Themes | Settings → Appearance | Choose Light, Dark or System and a preset or custom accent. Preferences are stored in this browser, including on the sign-in screen. |
 | Spotify playlist import | Library → Import from Spotify | Select an extracted `Playlist1.json` file or a CSV with track and artist names. Choose up to 10,000 tracks per playlist. Match, review and save one playlist. See [Spotify imports](#spotify-imports). |
 | Listening recap | Library → Recaps | Choose a year and either Full year or a month. See time listened, plays, top songs, artists and active days. The current and longest streaks span all recorded years. |
+
+## Search and discovery
+
+- **All sources** in Search and Ctrl+K sends your query to both configured catalogs at once. You can also select either source separately. Without `VITE_YT_API_BASE`, Search defaults to JioSaavn. When one catalog fails, Void shows the available results and a retry button.
+- **Other versions** groups matching titles and artist credits. Known language conflicts stay separate. Playable JioSaavn recordings come first, followed by playable YouTube alternatives. Open a group to choose another source, remix, live, unplugged, instrumental or cover version. These labels rely on title text. The song menu also has **Find other versions**.
+- **Search → Filters & mixes** accepts a singer or artist, composer, movie or album, language, decade, mood and version. The main search term narrows the mix. Clear the search field first to start from scratch. For a shortcut, type “90s Hindi romantic songs by Kumar Sanu without remixes” in **Describe a mix**, select **Fill filters**, check the fields and select **Build mix**. Other cues include “composed by” and “from the movie”. You can play the results or save one playable recording per group to a playlist.
+- Descriptions are interpreted in the browser using a fixed set of cues. The catalogs receive the resulting search terms. Mood guides the lookup. Void checks the other filters against the returned tracks. Results depend on catalog coverage, and videos often lack release dates, language and composer credits.
+- **Explore → Regional charts** offers Daily and Weekly views by language. Open a chart to see its songs in JioSaavn order. When period information is missing, Void labels other top playlists separately. Availability varies by language.
+
+## Recommendation controls
+
+- Open **Song menu → Recommendations** to exclude that recording or snooze a credited artist for 30 days. The artist page also has a snooze action. **Playlist options → Exclude playlist from recommendations** covers all current tracks in that personal or collaborative playlist, including matches in likes or recent plays. Adding and removing tracks updates the exclusion.
+- These controls apply to personalized mixes, radio suggestions and autoplay. Explicit searches, manual playback, existing queues, likes and saved playlists stay available. **Settings → Recommendations** lists the exclusions and expiry dates. Allow songs and playlists or unsnooze an artist at any time.
+- Preferences are private to the signed-in account in this browser. They require no new Firestore rules, server jobs or environment variables.
 
 ## Personalization and playback
 
@@ -86,7 +100,7 @@ The player never downloads streaming audio for offline listening. Local files an
 - **Song links** contain the provider, catalog ID and title. Void looks up that same ID when the listener opens the link. Provider search results, regional availability, browser autoplay policies and network delays can affect availability or synchronization. Each device uses its own catalog access.
 - **Rooms** store the current track identity, host UID, playback state, position, speed and server timestamp at `listeningRooms/{id}`. Only the host can change or end a room. Signed-in link holders can read it while fresh. The host sends changes and a 15-second heartbeat. Ending a room deletes its document. A closed tab or network failure may leave a document behind. After two minutes without an update, guests lose access. Expiry does not delete stored data.
 - **Reports** go to `songReports/{id}`. Signed-in clients can create a report with an account ID, song identity, reason, optional note and server timestamp. Review reports through the Firebase admin console. No external messaging service is involved.
-- **Device preferences** for pins, hidden recommendations, smart playlist rules and autoplay are scoped to the signed-in account in local storage. Clearing browser storage removes them. Likes, playlists and dated history use the existing account data.
+- **Device preferences** for pins, song and playlist exclusions, artist snoozes, smart playlist rules and autoplay are scoped to the signed-in account in local storage. Clearing browser storage removes them. Likes, playlists and dated history use the existing account data.
 - **Private sessions** skip Void playback history, search history, listening stats, recaps, saved queue changes and device handoff. Rooms are unavailable. Explicit actions such as saving, sharing or reporting still work. Provider requests and ad counts still occur.
 
 

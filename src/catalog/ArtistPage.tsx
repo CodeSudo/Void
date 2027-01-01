@@ -1,3 +1,4 @@
+import type { Personal } from '../library/usePersonal';
 import { singleRelease } from './personalize';
 import { Ic } from '../ui/icons';
 import { decode, getImg } from '../domain/display';
@@ -9,12 +10,13 @@ import { createCards } from './Cards';
 const compact = (n: number) => new Intl.NumberFormat('en-IN', { notation: 'compact' }).format(n);
 
 interface Props {
+  personal: Personal;
   selection: Selection;
   player: Player;
   row: TrackRow;
   back: () => void;
 }
-export function ArtistPage({ selection, player, row, back }: Props) {
+export function ArtistPage({ personal, selection, player, row, back }: Props) {
   const { artist, openArtist, isFollowing, toggleFollow, handleCardClick } = selection;
   const { playSong, playShuffled } = player;
   const { shelf, card } = createCards(handleCardClick);
@@ -89,6 +91,13 @@ export function ArtistPage({ selection, player, row, back }: Props) {
                     </>
                   )}
                 </button>
+                <button
+                  className="btn"
+                  aria-pressed={personal.snoozed(artist)}
+                  onClick={() => personal.toggleSnooze(artist)}
+                >
+                  {personal.snoozed(artist) ? 'Undo snooze' : 'Snooze for 30 days'}
+                </button>
               </div>
             </div>
           </header>
@@ -107,7 +116,7 @@ export function ArtistPage({ selection, player, row, back }: Props) {
               </div>
             </section>
           )}
-          {shelf('Fans also like', artist.similar, 'artist')}
+          {shelf('Fans also like', artist.similar.filter(personal.artistAllowed), 'artist')}
           {!artist.songs.length && !artist.albums.length && !singles.length && (
             <p className="empty">There’s nothing to show for this artist yet.</p>
           )}

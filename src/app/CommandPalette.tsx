@@ -4,7 +4,9 @@ import { trackKey, unavailable } from '../domain/tracks';
 import { fold } from '../library/library';
 import { indexPlaylist, playlistView } from '../library/playlistTools';
 import type { Command } from '../player/useShortcuts';
-import type { Track, Playlist, Provider } from '../domain/music';
+import { searchOptions } from '../catalog/api';
+import type { SearchSource } from '../catalog/searchSources';
+import type { Track, Playlist } from '../domain/music';
 import type { DeviceAudio } from '../offline/DeviceAudio';
 import { Ic } from '../ui/icons';
 import Modal from '../ui/Modal';
@@ -19,7 +21,7 @@ interface Props {
   online: boolean;
   play(song: Track): void;
   open(list: Playlist): void;
-  search(query: string, source: Provider): void;
+  search(query: string, source: SearchSource): void;
   close(): void;
 }
 export function CommandPalette({
@@ -73,10 +75,10 @@ export function CommandPalette({
     ...commands.filter((cmd) => matches(cmd.label)),
   ];
   if (online && term) {
-    results.push(
-      { label: 'Search JioSaavn for “' + term + '”', run: () => search(term, 'saavn') },
-      { label: 'Search YouTube for “' + term + '”', run: () => search(term, 'youtube') },
-    );
+    for (const { id, name } of searchOptions) {
+      const scope = id === 'all' ? 'all sources' : name;
+      results.push({ label: 'Search ' + scope + ' for “' + term + '”', run: () => search(term, id) });
+    }
   }
   const index = Math.min(cursor, results.length - 1);
   useEffect(() => {

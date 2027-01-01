@@ -2,6 +2,7 @@ import { songMetadata } from '../domain/metadata';
 import { artistIdOf } from '../domain/userdata';
 import { isRecord, type CatalogItem, type Credits, type Resource, type Track } from '../domain/music';
 import { credit } from '../domain/tracks';
+import type { SearchSource } from './searchSources';
 import { fetchResults, list } from './catalog';
 
 interface Video extends Credits {
@@ -76,6 +77,12 @@ export const APIs = {
     },
   },
 };
+
+export const searchOptions: { id: SearchSource; name: string }[] = [{ id: 'saavn', name: APIs.saavn.name }];
+if (APIs.youtube.apiBase) {
+  searchOptions.unshift({ id: 'all', name: 'All' });
+  searchOptions.push({ id: 'youtube', name: APIs.youtube.name });
+}
 
 export const MOODS = [
   { id: 'm1', name: 'Party', color: '#e57373', query: 'Party Hits' },

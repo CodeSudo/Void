@@ -1,3 +1,4 @@
+import type { Personal } from '../library/usePersonal';
 import { PlaylistOptions } from '../library/PlaylistOptions';
 import { useState, useMemo } from 'react';
 import { indexPlaylist, playlistView, sortLabels, type Sort, type Entry } from '../library/playlistTools';
@@ -17,6 +18,7 @@ import type { TrackRow } from '../library/TrackRow';
 import { skeleton } from './Cards';
 
 interface Props {
+  personal: Personal;
   user: AppProps['user'];
   collection: CollectionActions;
   shares: Sharing;
@@ -25,7 +27,7 @@ interface Props {
   row: TrackRow;
   back: () => void;
 }
-export function DetailsPage({ user, collection, shares, selection, player, row, back }: Props) {
+export function DetailsPage({ personal, user, collection, shares, selection, player, row, back }: Props) {
   const { selectedItem, loading, custom, detailsSongs } = selection;
   const { playSong, playShuffled } = player;
   const { openNewPlaylist, savingPlaylist, removeFromPlaylist } = collection;
@@ -257,6 +259,7 @@ export function DetailsPage({ user, collection, shares, selection, player, row, 
       </div>
       {custom && options && (
         <PlaylistOptions
+          personal={personal}
           list={custom}
           uid={user.uid}
           collection={collection}

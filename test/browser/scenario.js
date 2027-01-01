@@ -1,3 +1,4 @@
+import { checkDiscovery } from './discovery.js';
 import {checkTools} from './playlist-tools.js';
 import { silence, fixtures, checkPersonalization } from './features.js';
 import { listFiles, readCopy, pendingChanges } from '../../src/offline/deviceStore.ts';
@@ -72,6 +73,7 @@ async function test() {
     await click('For you');
     await checkPersonalization({ until, checkLayout, click, actions });
     await checkTools({until,checkLayout,click,actions});
+    await checkDiscovery({until, checkLayout, click});
     const data = silence(1);
     await click('On this device');
     const input = document.querySelector('.device-files input[type=file]');
