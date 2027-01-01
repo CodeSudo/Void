@@ -1,0 +1,55 @@
+.filter-heading, .mix-actions, .mix-prompt, .chart-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.filter-heading { margin: 8px 0; gap: 20px; }
+.filter-heading button { min-height: 40px; padding: 0; }
+#mix-fields {
+  padding: clamp(14px, 2vw, 24px);
+  background: var(--card);
+  border: var(--bw) solid var(--ink);
+  border-radius: var(--r-panel);
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+}
+.mix-prompt { align-items: flex-end; }
+.mix-prompt label { flex: 1 1 330px; }
+.filter-grid {
+  margin: 16px 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+  gap: 14px;
+}
+.filter-builder label, .chart-controls label { display: grid; min-width: 0; gap: 5px; font-weight: 750; }
+.filter-builder input, .filter-builder select, .chart-controls select {
+  padding: 0 12px;
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  border-radius: var(--r-art);
+  border: 1.5px solid var(--ink);
+  color: var(--ink);
+  background: var(--bg);
+  font-weight: 500;
+  font-size: 16px;
+}
+.mix-actions { margin-bottom: 16px; }
+.mix-actions h2 { margin: 0 auto 0 0; }
+.recording-group { min-width: 0; }
+.recording-group details { margin: 0 0 0 clamp(6px, 4vw, 54px); }
+.recording-group summary { cursor: pointer; font-weight: 750; font-size: .88rem; padding: 8px; width: fit-content; }
+.recording-group details[open] { border-left: 2px solid var(--line); padding-left: 10px; }
+.recording-group details .row + .row { margin-top: 8px; }
+@media (max-width: 540px) {
+  .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; }
+  .filter-grid label:first-child, .filter-grid label:last-child { grid-column: 1 / -1; }
+  .filter-grid label { font-size: .85rem; }
+  .mix-prompt button, .mix-actions h2 { width: 100%; }
+  .mix-actions .btn, .filter-builder .btn { padding: 0 13px; }
+  .chips[aria-label="Music source"] { gap: 6px; }
+  .chips[aria-label="Music source"] .chip { padding: 0 10px; }
+}

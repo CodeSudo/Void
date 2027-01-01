@@ -14,12 +14,12 @@ export function createTrackRow(player: Player, collection: CollectionActions) {
     s: Track,
     i: number,
     list: Track[],
-    o: { repair?: () => void; remove?: (song: Track, index: number) => void } = {},
+    o: { label?: string; repair?: () => void; remove?: (song: Track, index: number) => void } = {},
   ) => {
     const on = sameTrack(currentSong, s) && !player.playError;
     const blocked = unavailable(s);
     const seconds = playableTime(on ? currentSong : s);
-    const info = [getDesc(s), s.language, s.year].filter(Boolean).join(' · ') || sourceName(s);
+    const info = [o.label, getDesc(s), s.language, s.year].filter(Boolean).join(' · ') || sourceName(s);
     const note = trackNote(s);
     const liked = isLiked(s);
     return (

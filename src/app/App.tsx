@@ -253,7 +253,7 @@ function Workspace({
               <input
                 ref={searchRef}
                 aria-label="Search music"
-                placeholder={`Search ${APIs[source].name}`}
+                placeholder={source === 'all' ? 'Search songs, artists, albums' : `Search ${APIs[source].name}`}
                 value={searchQuery}
                 enterKeyHint="search"
                 onChange={(e) => changeSearch(e.target.value)}
@@ -365,7 +365,15 @@ function Workspace({
                 row={row}
               />
             )}
-            {tab === 'search' && <SearchPage search={search} selection={selection} row={row} />}
+            {tab === 'search' && (
+              <SearchPage
+                player={player}
+                collection={collection}
+                search={search}
+                selection={selection}
+                row={row}
+              />
+            )}
             {tab === 'mood' && <MoodPage selection={selection} back={back} />}
             {tab === 'details' && (
               <DetailsPage

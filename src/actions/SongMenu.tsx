@@ -1,3 +1,4 @@
+import { recording } from '../catalog/versions';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Ic, type IconName } from '../ui/icons';
 import { useDialogFocus } from '../ui/Modal';
@@ -180,6 +181,10 @@ export function SongMenu({ uid, target, selection, search, collection, personal,
                 })}
               <hr />
               {sub('mic', 'Song details & lyrics')}
+              {act('search', 'Find other versions', () => {
+                exitPlayer();
+                void search.findVersions(recording(getName(song)).name);
+              })}
               {album &&
                 act(
                   'disc',

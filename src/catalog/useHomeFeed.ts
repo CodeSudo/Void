@@ -4,20 +4,8 @@ import { useState, useRef, useEffect } from 'react';
 import { API_BASE, fetchLaunch, fetchJson } from './api';
 import { readList, writeSetting } from '../library/library';
 
-export const LANGS = [
-  'hindi',
-  'english',
-  'punjabi',
-  'tamil',
-  'telugu',
-  'marathi',
-  'gujarati',
-  'bengali',
-  'kannada',
-  'malayalam',
-  'bhojpuri',
-  'haryanvi',
-];
+import { LANGS } from './languages';
+export { LANGS } from './languages';
 
 export const SHELVES = [
   ['Top charts', 'charts', 'playlist'],
