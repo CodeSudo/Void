@@ -65,6 +65,31 @@ test('releases exclude future, missing, stale and invalid dates and use current 
   );
   assert.deepEqual(recentReleases({}, artist, day), []);
 });
+test('artist singles support both playable tracks and album entries', () => {
+  const releases = recentReleases(
+    {
+      singles: [
+        { id: 'a1', name: 'Single album', type: 'album', year: 2027 },
+        { id: 'a2', name: 'Single', year: 2027 },
+        song('s1', { year: 2027, type: 'song' }),
+        song('s2', { year: 2027, type: 'song', downloadUrl: [], album: { id: 'a3', name: 'Parent album' } }),
+        song('s3', { year: 2027, type: 'song', downloadUrl: [] }),
+      ],
+      topAlbums: [{ id: 'a3', name: 'Parent album', year: 2027 }],
+    },
+    artist,
+    new Date(2027, 4, 2),
+  );
+  assert.deepEqual(
+    releaseShelf(releases, () => true).map((x) => [x.item.type, x.item.id]),
+    [
+      ['album', 'a1'],
+      ['album', 'a2'],
+      ['song', 's1'],
+      ['album', 'a3'],
+    ],
+  );
+});
 test('mood ranking uses artist affinity, selected language, hidden songs, mood playlists, and discovery', () => {
   const taste = {
     liked: [],
@@ -156,6 +181,25 @@ test('monthly rankings stay bounded, preserve old totals and do not count checkp
   for (let i = 0; i < 60; i++) year = addYearPlay(year, song(i), 45, date);
   assert.equal(Object.keys(getMonth(year, 1).songs).length, 20);
   assert.equal(Object.keys(getMonth(year, 1).artists).length, 20);
+});
+test('late favorites enter monthly song and artist rankings after reload, even at capacity', () => {
+  const date = new Date(2027, 4, 1);
+  let year;
+  for (let i = 1; i <= 220; i++) year = addYearPlay(year, song(i), 30, date);
+  const before = getMonth(year, 4);
+  assert.equal(Object.keys(before.otherSongs).length, 130);
+  assert.equal(Object.keys(before.otherArtists).length, 80);
+  assert.equal(before.songs.saavn_220, undefined);
+  assert.equal(before.otherSongs.saavn_220, 1);
+  for (let i = 0; i < 3; i++) year = addYearPlay(JSON.parse(JSON.stringify(year)), song(220), 30, date);
+  const after = getMonth(year, 4);
+  assert.equal(after.songs.saavn_220.n, 4);
+  assert.equal(after.artists.artist_220.n, 4);
+  assert.equal(after.otherSongs.saavn_220, undefined);
+  assert.equal(after.otherArtists.artist_220, undefined);
+  assert.equal(before.otherSongs.saavn_220, 1);
+  assert.equal(after.plays, 223);
+  assert.equal(after.days[1], 223);
 });
 test('preparation follows repeat and shuffle without choosing the active occurrence', () => {
   assert.equal(advanceIndex(4, 1, 'none', false), 2);

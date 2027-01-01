@@ -48,7 +48,14 @@ const songs = ['First', 'Second'].map((name, i) => ({
 }));
 export async function fixtures(url) {
   if (String(url).includes('/artists?id=artist&sortBy=latest'))
-    return Response.json({ data: { topSongs: songs, singles: [songs[0]] } });
+    return Response.json({
+      data: {
+        topSongs: songs,
+        singles: [songs[0], { id: 'sample-single', type: 'album', name: 'Test single', year }],
+      },
+    });
+  if (String(url).includes('/albums?id=sample-single'))
+    return Response.json({ success: true, data: { songs: [songs[0]] } });
   if (String(url).includes('/search/songs?query=tamil'))
     return Response.json({ data: { results: [songs[0], { ...songs[1], language: 'tamil' }] } });
   return Response.json({ data: { results: [] }, ads: [] });
@@ -61,7 +68,15 @@ function change(selector, value) {
 const byLabel = (label) => document.querySelector('[aria-label="' + label + '"]');
 export async function checkPersonalization({ until, checkLayout, click, actions }) {
   await until(() => byLabel('Play First by Sample'), 'new releases');
-  if (document.querySelectorAll('.releases .card').length !== 2) throw Error('Release duplicates');
+  if (document.querySelectorAll('.releases .card').length !== 3) throw Error('Release count');
+  byLabel('Open album Test single by Sample').click();
+  await until(
+    () =>
+      document.querySelector('.detail h1')?.textContent === 'Test single' &&
+      document.querySelector('.row .meta b')?.textContent === 'First',
+    'single album details',
+  );
+  await click('Home');
   await click('Customize Home');
   checkLayout('.home-editor');
   byLabel('Move Jump back in up').click();
