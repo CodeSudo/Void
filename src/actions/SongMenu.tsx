@@ -1,3 +1,4 @@
+import type { SharedQueue } from '../player/useRoomQueue';
 import { recording } from '../catalog/versions';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Ic, type IconName } from '../ui/icons';
@@ -19,6 +20,7 @@ import { ReportSong } from './ReportSong';
 import { useActions, type SongTarget } from './useSongActions';
 
 interface Props {
+  shared: SharedQueue;
   uid: string;
   target: SongTarget;
   selection: Selection;
@@ -28,7 +30,17 @@ interface Props {
   player: Player;
   exitPlayer(): void;
 }
-export function SongMenu({ uid, target, selection, search, collection, personal, player, exitPlayer }: Props) {
+export function SongMenu({
+  shared,
+  uid,
+  target,
+  selection,
+  search,
+  collection,
+  personal,
+  player,
+  exitPlayer,
+}: Props) {
   const { song, anchor, queue, index, remove } = target;
   const { open, toggle, selected } = useActions();
   const [page, setPage] = useState(target.details ? 'Song details & lyrics' : '');
@@ -187,6 +199,8 @@ export function SongMenu({ uid, target, selection, search, collection, personal,
                 hint: 'Liked songs',
               })}
               {act('plus', 'Add to playlist', () => collection.setSongsToAdd([song]))}
+              {shared.board?.accepting &&
+                act('radio', 'Request in room', () => shared.request(song), { disabled: shared.busy })}
               {act('next', 'Play next', () => player.playNext(song), { disabled })}
               {act('queue', 'Add to queue', () => player.addToQueue(song), { disabled })}
               {sub('share', 'Share')}

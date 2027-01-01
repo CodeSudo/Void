@@ -451,6 +451,7 @@ function Workspace({
         </nav>
         {actions.target && (
           <SongMenu
+            shared={roomControls.shared}
             uid={user.uid}
             target={actions.target}
             search={search}
@@ -464,7 +465,16 @@ function Workspace({
             }}
           />
         )}
-        <RoomDialog controls={roomControls} />
+        <RoomDialog
+          controls={roomControls}
+          findSong={() => {
+            dismissPlayer();
+            setTab('search');
+            changeSearch('');
+            containerRef.current?.scrollTo({ top: 0 });
+            requestAnimationFrame(() => searchRef.current?.focus());
+          }}
+        />
         <PlaylistDialogs user={user} collection={collection} shares={shares} selection={selection} />{' '}
         {palette && (
           <CommandPalette

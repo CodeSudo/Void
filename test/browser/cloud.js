@@ -7,11 +7,18 @@ export const doc = (_, ...path) => path.join('/'),
   query = (x) => x,
   where = noop,
   documentId = noop;
-export const deleteDoc = noop,
+export const deleteDoc = async (ref) => {
+    if (ref === roomPath) setTestRoom(null);
+  },
   deleteField = () => 'delete-field',
   increment = noop,
   serverTimestamp = () => ({ toMillis: () => stamp }),
-  addDoc = noop,
+  addDoc = async (ref, data) => {
+    if (ref === 'listeningRooms') {
+      setTestRoom(data);
+      return { id: roomId };
+    }
+  },
   writeBatch = noop;
 export const signInWithEmailAndPassword = noop,
   createUserWithEmailAndPassword = noop,
@@ -33,6 +40,28 @@ const annual = {
 };
 const stamp = Date.now();
 const listeners = new Map();
+export class FieldPath {
+  constructor(...keys) {
+    this.keys = keys;
+  }
+}
+export const roomId = 'sampleRoom1234567890';
+const roomPath = 'listeningRooms/' + roomId;
+let room;
+export const getTestRoom = () => room;
+export function setTestRoom(data) {
+  room = data;
+  listeners.get(roomPath)?.(snapshot(roomPath));
+}
+function updateRoom(keys, value) {
+  let next = { ...room };
+  let target = next;
+  for (const key of keys.slice(0, -1)) target = target[key] = { ...target[key] };
+  const key = keys.at(-1);
+  if (value === 'delete-field') delete target[key];
+  else target[key] = value;
+  setTestRoom(next);
+}
 const root = 'users/sample/playlists';
 const extra = root + '/extra';
 let sampleList;
@@ -48,7 +77,7 @@ export function setSampleList(list) {
 const snapshot = (ref) => ({
   exists: () => true,
   metadata: { fromCache: false },
-  data: () => (ref === 'users/sample' ? profile : ref === extra ? sampleList : null),
+  data: () => (ref === roomPath ? room : ref === 'users/sample' ? profile : ref === extra ? sampleList : null),
 });
 export const getDoc = async (ref) => snapshot(ref),
   getDocFromServer = getDoc,
@@ -56,7 +85,7 @@ export const getDoc = async (ref) => snapshot(ref),
 export const onSnapshot = (ref, options, cb) => {
   const listener = typeof options === 'function' ? options : cb;
   listeners.set(ref, listener);
-  if (ref === 'users/sample' || ref.endsWith('sessions/current')) listener(snapshot(ref));
+  if (ref === roomPath || ref === 'users/sample' || ref.endsWith('sessions/current')) listener(snapshot(ref));
   else
     listener({
       metadata: { fromCache: false },
@@ -70,7 +99,12 @@ export const onSnapshot = (ref, options, cb) => {
 };
 export const arrayRemove = () => [],
   arrayUnion = (...tracks) => tracks;
-export const updateDoc = (ref, data) => {
+export const updateDoc = (ref, data, value) => {
+  if (ref === roomPath) {
+    if (data instanceof FieldPath) updateRoom(data.keys, value);
+    else if ('social.upcoming' in data) updateRoom(['social', 'upcoming'], data['social.upcoming']);
+    else setTestRoom({ ...room, ...data });
+  }
   if (ref === extra) {
     const next = { ...sampleList, ...data };
     for (const key of Object.keys(next)) if (next[key] === 'delete-field') delete next[key];
