@@ -1,3 +1,6 @@
+import { parseFolders, parseMode } from './folders';
+import { parseHome } from '../catalog/personalize';
+import { usePreference } from './usePreference';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { type Track, isTrack } from '../domain/music';
 import { trackKey } from '../domain/tracks';
@@ -11,6 +14,9 @@ function useList<T>(key: string, valid: (item: unknown) => item is T) {
   return [items, set] as const;
 }
 export function usePersonal(uid: string) {
+  const [folders, setFolders] = usePreference('void_folders_' + uid, parseFolders);
+  const [folderMode, setFolderMode] = usePreference('void_folder_mode_' + uid, parseMode);
+  const [home, setHome] = usePreference('void_home_' + uid, parseHome);
   const [hidden, setHidden] = useList('void_hidden_' + uid, isTrack);
   const [pinned, setPinned] = useList('void_pinned_' + uid, isTrack);
   const [pinnedLists, setPinnedLists] = useList(
@@ -26,6 +32,12 @@ export function usePersonal(uid: string) {
       ? songs.filter((item) => trackKey(item) !== trackKey(song))
       : [trimSong(song), ...songs];
   return {
+    folders,
+    setFolders,
+    folderMode,
+    setFolderMode,
+    home,
+    setHome,
     hidden,
     pinned,
     pinnedLists,

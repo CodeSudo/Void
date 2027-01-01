@@ -1,3 +1,4 @@
+import { getMonth, addMonthPlay, type Month } from './recaps';
 import type { FieldValue } from 'firebase/firestore';
 import type { Stats } from '../domain/userdata';
 import {
@@ -23,6 +24,7 @@ interface MixInput {
 export interface Year extends Stats {
   year: number;
   months: number[];
+  details?: Record<string, Month>;
 }
 export function isYear(value: unknown): value is Year {
   return (
@@ -64,7 +66,7 @@ function unique(items: Track[]) {
 }
 
 // A stable ordering for each listener and local day, independent of render frequency.
-function rotate(items: Track[], seed: string) {
+export function rotate(items: Track[], seed: string) {
   let n = 17;
   for (const c of seed) n = (Math.imul(n, 31) + c.charCodeAt(0)) | 0;
   const out = [...items];
@@ -177,7 +179,8 @@ export function addYearPlay(
     countPlay || !before
       ? mergeStats(before, item, seconds, date.getTime())
       : { ...before, seconds: before.seconds + seconds };
-  return { ...totals, months, year };
+  const detail = addMonthPlay(getMonth(before ?? undefined, month), item, seconds, date, countPlay);
+  return { ...totals, months, year, details: { ...before?.details, [month]: detail } };
 }
 
 export function countListen(state: ListenCounter, song: Track | null, seconds: number, date: Date, flush = false) {

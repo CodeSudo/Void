@@ -1,3 +1,4 @@
+import { getMonth, streaks } from './recaps';
 import type { Track, CatalogItem, Artwork, Playlist, Artist } from '../domain/music';
 import { isYear, type Year } from './listening';
 import { useEffect, useMemo, useState } from 'react';
@@ -72,7 +73,16 @@ const month = (i: number) => new Date(2000, i, 1).toLocaleString(undefined, { mo
 const minutes = (seconds: number) => (seconds < 60 ? seconds + ' sec' : fmtDuration(seconds));
 
 export function Recap({ uid, image }: { uid: string; image(art?: Artwork): string }) {
-  const current = new Date().getFullYear();
+  const [today, setToday] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(
+      () => setToday((now) => (calendarDay(now) === calendarDay(new Date()) ? now : new Date())),
+      60000,
+    );
+    return () => clearInterval(id);
+  }, []);
+  const current = today.getFullYear();
+  const [period, setPeriod] = useState(-1);
   const [years, setYears] = useState<Record<string, Year> | null>(null);
   const [year, setYear] = useState(current);
   const [error, setError] = useState(false);
@@ -104,7 +114,16 @@ export function Recap({ uid, image }: { uid: string; image(art?: Artwork): strin
         Loading recap…
       </p>
     );
-  const recap = years[year];
+  const annual = years[year];
+  const streak = streaks(years, today);
+  const detail = getMonth(annual, period);
+  const recap = period < 0 ? annual : detail;
+  const seconds = period < 0 ? annual?.seconds : annual?.months[period];
+  const heading =
+    period < 0
+      ? recapTitle(year, annual?.plays)
+      : new Date(year, period, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const dayCount = Object.values(detail?.days ?? {}).filter((n) => n > 0).length;
   const choices = [...new Set([String(current), ...Object.keys(years)])].sort().reverse();
   const cards: Array<[string, ReturnType<typeof topOf>]> = recap
     ? [
@@ -112,53 +131,118 @@ export function Recap({ uid, image }: { uid: string; image(art?: Artwork): strin
         ['Top artists', topOf(recap.artists)],
       ]
     : [];
-  const peak = Math.max(1, ...(recap?.months || []));
+  const peak = Math.max(1, ...(annual?.months || []));
   return (
     <section className="year-review">
       <header>
-        <h2>{recapTitle(year, recap?.plays)}</h2>
-        <select value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="Recap year">
-          {choices.map((y) => (
-            <option key={y}>{y}</option>
-          ))}
-        </select>
+        <h2>{heading}</h2>
+        <div className="recap-filters">
+          <select value={period} aria-label="Recap period" onChange={(e) => setPeriod(Number(e.target.value))}>
+            <option value={-1}>Full year</option>
+            {Array.from({ length: 12 }, (_, i) => (
+              <option key={i} value={i}>
+                {new Date(2000, i, 1).toLocaleString(undefined, { month: 'long' })}
+              </option>
+            ))}
+          </select>
+          <select value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="Recap year">
+            {choices.map((y) => (
+              <option key={y}>{y}</option>
+            ))}
+          </select>
+        </div>
       </header>
-      {!recap?.plays ? (
+      <div className="streak-card">
+        <div>
+          <strong>{streak.current}</strong> day{streak.current === 1 ? '' : 's'} in a row
+        </div>
+        <div>
+          Longest streak ·{' '}
+          <b>
+            {streak.longest} {streak.longest === 1 ? 'day' : 'days'}
+          </b>
+        </div>
+        <small>
+          {streak.today
+            ? 'You listened today.'
+            : streak.current
+              ? 'Listen today to continue your streak.'
+              : 'One qualifying listen a day builds a streak.'}
+        </small>
+      </div>
+      {!seconds ? (
         <p className="empty">
-          Listen for 30 seconds or half a short track to start. This recap counts new listens from this year.
+          No listens recorded for this period. Play a song for 30 seconds or half of a shorter track to qualify.
         </p>
       ) : (
         <>
           <div className="year-summary">
             <div>
-              <strong>{minutes(recap.seconds)}</strong>
+              <strong>{minutes(seconds)}</strong>
               <span>listened</span>
             </div>
-            <div>
-              <strong>{recap.plays.toLocaleString()}</strong>
-              <span>{recap.plays === 1 ? 'play' : 'plays'}</span>
-            </div>
-            <div>
-              <strong>{month(recap.months.indexOf(peak))}</strong>
-              <span>busiest month</span>
-            </div>
+            {recap && (
+              <>
+                <div>
+                  <strong>{recap.plays.toLocaleString()}</strong>
+                  <span>{recap.plays === 1 ? 'play' : 'plays'}</span>
+                </div>
+                {period < 0 && annual ? (
+                  <div>
+                    <strong>{month(annual.months.indexOf(peak))}</strong>
+                    <span>busiest month</span>
+                  </div>
+                ) : (
+                  <div>
+                    <strong>{dayCount}</strong>
+                    <span>{dayCount === 1 ? 'active day' : 'active days'}</span>
+                  </div>
+                )}
+              </>
+            )}
           </div>
-          <h3>Listening by month</h3>
-          <div className="month-bars">
-            {recap.months.map((seconds, i) => (
-              <div key={i} title={month(i) + ' · ' + minutes(seconds)}>
-                <span className="sr">
-                  {month(i)} {minutes(seconds)}
-                </span>
-                <i
-                  className={seconds === peak ? 'peak' : undefined}
-                  style={{ height: Math.max(3, (seconds * 100) / peak) + '%' }}
-                  aria-hidden="true"
-                />
-                <small aria-hidden="true">{month(i)}</small>
+          {period >= 0 && (!detail || detail.seconds < seconds) && (
+            <p className="hint">
+              Earlier listens only include total time. Daily activity and rankings start with new plays.
+            </p>
+          )}
+          {period >= 0 && detail && (
+            <>
+              <h3>Listening days</h3>
+              <div className="day-grid">
+                {Array.from({ length: new Date(year, period + 1, 0).getDate() }, (_, i) => {
+                  const count = detail.days[i + 1] || 0;
+                  const label = month(period) + ' ' + (i + 1) + ' · ' + count + (count === 1 ? ' play' : ' plays');
+                  return (
+                    <span key={i} className={count ? 'played' : ''} title={label}>
+                      <span aria-hidden="true">{i + 1}</span>
+                      <span className="sr">{label}</span>
+                    </span>
+                  );
+                })}
               </div>
-            ))}
-          </div>
+            </>
+          )}
+          {period < 0 && annual && (
+            <>
+              <h3>Listening by month</h3>
+              <div className="month-bars">
+                {annual.months.map((seconds, i) => (
+                  <div key={i} title={month(i) + ' · ' + minutes(seconds)}>
+                    <span className="sr">
+                      {month(i)} {minutes(seconds)}
+                    </span>
+                    <i
+                      className={seconds === peak ? 'peak' : undefined}
+                      style={{ height: Math.max(3, (seconds * 100) / peak) + '%' }}
+                      aria-hidden="true"
+                    />
+                    <small aria-hidden="true">{month(i)}</small>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
           <div className="year-ranks">
             {cards.map(([title, items]) =>
               items.length ? (
