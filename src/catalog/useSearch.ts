@@ -1,21 +1,19 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
-import { API_BASE, APIs, searchOptions } from './api';
-import { searchSources, type Combined, type SearchSource } from './searchSources';
+import { API_BASE, APIs } from './api';
+import { searchSources, type Combined } from './searchSources';
 import { mixTitle, type MixFilters } from './mixFilters';
-import { groupRecordings } from './versions';
+import { catalogGroups } from './versions';
 import { readList, writeSetting, recentKey, rememberSearch } from '../library/library';
 
 type Results = Partial<Combined> & { state?: 'loading' | 'ready' | 'error' };
 export function useSearch(uid: string, onSearch: () => void, privateMode = false) {
-  const defaultSource = searchOptions[0].id;
-  const [source, setSource] = useState<SearchSource>(defaultSource);
   const [filters, setFilters] = useState<MixFilters>();
 
   const [searchQuery, setSearchQuery] = useState('');
 
   const [results, setResults] = useState<Results>({});
   const { albums: resAlbums = [], artists: resArtists = [], playlists: resPlaylists = [] } = results;
-  const groups = useMemo(() => groupRecordings(results.songs || []), [results.songs]);
+  const groups = useMemo(() => catalogGroups(results.songs || []), [results.songs]);
   const resSongs = useMemo(() => groups.map((group) => group[0]), [groups]);
   const searchRequest = useRef<AbortController | null>(null);
 
@@ -52,10 +50,9 @@ export function useSearch(uid: string, onSearch: () => void, privateMode = false
     }
   };
 
-  const doSearch = async (value = searchQuery, provider = source, criteria?: MixFilters) => {
+  const doSearch = async (value = searchQuery, criteria?: MixFilters) => {
     const term = value.trim();
     searchRequest.current?.abort();
-    setSource(provider);
     onSearch();
     setSearchQuery(term);
     setFilters(criteria);
@@ -75,7 +72,7 @@ export function useSearch(uid: string, onSearch: () => void, privateMode = false
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
       const data = await searchSources(
-        provider,
+        APIs.youtube.apiBase ? 'all' : 'saavn',
         term,
         controller.signal,
         { APIs, API_BASE },
@@ -94,10 +91,8 @@ export function useSearch(uid: string, onSearch: () => void, privateMode = false
   };
 
   return {
-    source,
     filters,
     groups,
-    sourceLabel: source === 'all' ? 'JioSaavn and YouTube' : APIs[source].name,
     searchQuery,
     results,
     resSongs,
@@ -110,7 +105,6 @@ export function useSearch(uid: string, onSearch: () => void, privateMode = false
     searchRef,
     changeSearch,
     doSearch,
-    findVersions: (term: string) => doSearch(term, defaultSource),
   };
 }
 

@@ -1,7 +1,6 @@
 import type { CatalogItem, Provider, Track } from '../domain/music';
 
 export interface Catalog {
-  name: string;
   search(query: string, signal?: AbortSignal): Promise<Track[]>;
 }
 type Section = 'songs' | 'albums' | 'artists' | 'playlists';

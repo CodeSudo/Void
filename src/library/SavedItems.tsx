@@ -2,8 +2,7 @@ import { PlaylistCover } from './PlaylistAppearance';
 import { usePages } from '../ui/usePages';
 import { createPortal } from 'react-dom';
 import { useMemo, useState } from 'react';
-import { providers, type Playlist } from '../domain/music';
-import { APIs } from '../catalog/api';
+import { type Playlist } from '../domain/music';
 import type { Selection } from '../catalog/useSelection';
 import { Ic } from '../ui/icons';
 import Modal from '../ui/Modal';
@@ -118,7 +117,7 @@ export function SmartPlaylists({
         <section className="shelf">
           <h2>{current.name}</h2>
           <p className="sub">
-            {[labels[current.from], current.artist, current.language, current.provider, songs.length + ' matches']
+            {[labels[current.from], current.artist, current.language, songs.length + ' matches']
               .filter(Boolean)
               .join(' · ')}
           </p>
@@ -205,17 +204,11 @@ export function SmartPlaylists({
                   onChange={(e) => setDraft({ ...draft, language: e.target.value })}
                 />
               </label>
-              <label>
-                Music service
-                <select value={draft.provider} onChange={(e) => setDraft({ ...draft, provider: e.target.value })}>
-                  <option value="">All services</option>
-                  {providers.map((p) => (
-                    <option value={p} key={p}>
-                      {APIs[p].name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {draft.provider && (
+                <button type="button" className="link-btn" onClick={() => setDraft({ ...draft, provider: '' })}>
+                  Include all catalog matches
+                </button>
+              )}
               <span role="status">{smartSongs(draft, sources).length} matching songs</span>
               <div className="acts">
                 {index >= 0 && (

@@ -1,3 +1,4 @@
+import { checkRooms } from './rooms.js';
 import { checkDiscovery } from './discovery.js';
 import {checkTools} from './playlist-tools.js';
 import { silence, fixtures, checkPersonalization } from './features.js';
@@ -74,6 +75,7 @@ async function test() {
     await checkPersonalization({ until, checkLayout, click, actions });
     await checkTools({until,checkLayout,click,actions});
     await checkDiscovery({until, checkLayout, click});
+    await checkRooms({until, checkLayout, click, actions});
     const data = silence(1);
     await click('On this device');
     const input = document.querySelector('.device-files input[type=file]');

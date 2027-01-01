@@ -142,11 +142,13 @@ test('automatic folders follow a strict majority as playlists change', () => {
   const group = (mode) => [...groupPlaylists([list], [], mode).groups.values()][0].name;
   assert.equal(group('language'), 'Hindi');
   assert.equal(group('artist'), 'Mixed');
-  assert.equal(group('source'), 'JioSaavn');
+  assert.equal(parseMode('source'),'manual');
+  list.songs = [{...a,year:'1995'},{...b,year:1998},c];
+  assert.equal(group('decade'), '1990s');
   list.songs = [a, { ...a, id: 'other' }, c];
   assert.equal(group('artist'), 'Artist 1');
   list.songs = [];
-  assert.equal(group('source'), 'Empty');
+  assert.equal(group('decade'), 'Empty');
 });
 test('streaks handle calendar boundaries, multiple listens per day, a grace day, gaps and leap day', () => {
   const years = {};

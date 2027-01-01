@@ -3,7 +3,7 @@ import { Ic } from '../ui/icons';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PERKS = [
-  'Search JioSaavn and YouTube in one place.',
+  'Find songs, artists, albums and playlists in one search.',
   'Likes, playlists and history stay with your account on every device.',
   'Synced lyrics, crossfade, an equalizer and a sleep timer built into the player.',
 ];
@@ -86,7 +86,7 @@ export function AuthScreen({ mode, setMode, onSubmit, onReset, notice }: AuthPro
         <div className="mark" role="img" aria-label="Void">
           void
         </div>
-        <p className="auth-tag">Every source. One queue.</p>
+        <p className="auth-tag">All your music in one place.</p>
         <ul className="perks">
           {PERKS.map((p, i) => (
             <li key={p} style={{ '--i': i }}>

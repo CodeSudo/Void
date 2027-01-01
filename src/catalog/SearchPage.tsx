@@ -1,10 +1,9 @@
 import { trackKey, unavailable } from '../domain/tracks';
-import { sourceName } from './labels';
 import { recording } from './versions';
 import { FilterBuilder } from './FilterBuilder';
 import type { Player } from '../player/usePlayer';
 import type { CollectionActions } from '../library/useCollectionActions';
-import { searchOptions, MOODS } from './api';
+import { MOODS } from './api';
 import type { Search } from './useSearch';
 import type { Selection } from './useSelection';
 import type { TrackRow } from '../library/TrackRow';
@@ -21,10 +20,8 @@ export function SearchPage({ search, selection, row, player, collection }: Props
   const { handleCardClick } = selection;
   const { shelf } = createCards(handleCardClick);
   const {
-    source,
     filters,
     groups,
-    sourceLabel,
     searchQuery,
     results,
     resSongs,
@@ -46,20 +43,10 @@ export function SearchPage({ search, selection, row, player, collection }: Props
 
   return (
     <>
-      <h1 className="h1">Search</h1>
-      <div className="chips" role="group" aria-label="Music source">
-        {searchOptions.map(({ id: k, name }) => (
-          <button
-            key={k}
-            aria-pressed={source === k}
-            className={`chip${source === k ? ' on' : ''}`}
-            onClick={() => doSearch(searchQuery, k, filters)}
-          >
-            {name}
-          </button>
-        ))}
+      <div className="catalog-search">
+        <h1 className="h1">Search</h1>
+        <FilterBuilder key={searched} search={search} />
       </div>
-      <FilterBuilder key={searched} search={search} />
       {!searched && (
         <>
           {recent.length > 0 && (
@@ -99,11 +86,11 @@ export function SearchPage({ search, selection, row, player, collection }: Props
       {searched && (
         <p className="search-summary" role="status">
           {results.state === 'loading'
-            ? 'Searching'
+            ? 'Searching for'
             : results.state === 'error'
-              ? 'Search failed on'
-              : 'Results from'}{' '}
-          {sourceLabel} for “{searched}”
+              ? 'Couldn’t search for'
+              : 'Results for'}{' '}
+          “{searched}”
         </p>
       )}
       {results.state === 'loading' && !resSongs.length && (
@@ -117,10 +104,10 @@ export function SearchPage({ search, selection, row, player, collection }: Props
         <div className="notice" role="alert">
           <p>
             {results.missing?.length
-              ? `Couldn’t load ${results.missing.join(', ')}.`
-              : `Couldn’t reach ${sourceLabel}. Try again or choose another source.`}
+              ? 'Some results couldn’t load.'
+              : 'Search is unavailable. Check your connection and try again.'}
           </p>
-          <button className="btn" onClick={() => doSearch(searchQuery, source, filters)}>
+          <button className="btn" onClick={() => doSearch(searchQuery, filters)}>
             Try again
           </button>
         </div>
@@ -149,9 +136,7 @@ export function SearchPage({ search, selection, row, player, collection }: Props
               return (
                 <div className="recording-group" key={trackKey(song)}>
                   {row(song, i, resSongs, {
-                    label: [sourceName(song), others.length || version !== 'Original' ? version : '']
-                      .filter(Boolean)
-                      .join(' · '),
+                    label: others.length || version !== 'Original' ? version : undefined,
                   })}
                   {others.length > 0 && (
                     <details>
@@ -160,7 +145,7 @@ export function SearchPage({ search, selection, row, player, collection }: Props
                       </summary>
                       {others.map((other, j) =>
                         row(other, j, others, {
-                          label: sourceName(other) + ' · ' + recording(other.name).version,
+                          label: recording(other.name).version,
                         }),
                       )}
                     </details>
@@ -179,9 +164,7 @@ export function SearchPage({ search, selection, row, player, collection }: Props
           {filters ? (
             'No matching songs here. Try removing a credit, language or decade.'
           ) : (
-            <>
-              Nothing found for “{searched}” on {sourceLabel}. Try another source or a different spelling.
-            </>
+            <>Nothing found for “{searched}”. Try a different spelling or artist.</>
           )}
         </p>
       )}

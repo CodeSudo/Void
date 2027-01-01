@@ -3,7 +3,6 @@ import { Ic } from '../ui/icons';
 import { reactions, type Reaction } from '../domain/roomQueue';
 import { getName } from '../domain/display';
 import { trackKey } from '../domain/tracks';
-import { sourceName } from '../catalog/labels';
 import type { SharedQueue } from './useRoomQueue';
 
 const icons: Record<Reaction, string> = { heart: '❤️', fire: '🔥', dance: '🕺', encore: '👏' };
@@ -24,7 +23,7 @@ export function RoomQueuePanel({ shared, host, findSong }: Props) {
       <div className="room-current">
         <Ic.radio s={27} />
         <span className="meta">
-          <small>Now playing · {sourceName(playing)}</small>
+          <small>Now playing</small>
           <b title={getName(playing)}>{getName(playing)}</b>
         </span>
       </div>
@@ -80,10 +79,7 @@ export function RoomQueuePanel({ shared, host, findSong }: Props) {
                       </button>
                       <span className="meta">
                         <b title={name}>{name}</b>
-                        <small>
-                          {sourceName(entry.song)}
-                          {own ? ' · Your request' : ''}
-                        </small>
+                        <small>{own ? 'Your request' : 'Room request'}</small>
                       </span>
                     </div>
                     {(own || host) && (
@@ -139,7 +135,6 @@ export function RoomQueuePanel({ shared, host, findSong }: Props) {
               <span>{i + 1}</span>
               <span className="meta">
                 <b title={getName(song)}>{getName(song)}</b>
-                <small>{sourceName(song)}</small>
               </span>
             </li>
           ))}

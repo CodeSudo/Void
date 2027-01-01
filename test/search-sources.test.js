@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupRecordings, recording } from '../src/catalog/versions.ts';
+import { catalogGroups, groupRecordings, recording } from '../src/catalog/versions.ts';
 import { blankFilters, parsePrompt, matchesFilters, mixQuery } from '../src/catalog/mixFilters.ts';
 import { searchSources } from '../src/catalog/searchSources.ts';
 
@@ -31,7 +31,7 @@ test('same recording keeps both providers and versions in a stable playable orde
   const tamil = { ...song, id: 'language', language: 'tamil' };
   const noArtist = { id: 'missing', name: song.name };
   assert.deepEqual(groupRecordings([video, live, song, song, other, tamil, noArtist]), [
-    [song, live, video],
+    [song, video, live],
     [other],
     [tamil],
     [noArtist],
@@ -97,7 +97,7 @@ test('combined search keeps sections, prioritizes JioSaavn and identifies incomp
     songs: [song, video],
     albums: [album],
     playlists: [],
-    missing: ['JioSaavn artists'],
+    missing: ['saavn:artists'],
   });
   assert.deepEqual(partial[0].songs, [video]);
 });
@@ -108,7 +108,7 @@ test('outages preserve the remaining provider and never present total failure as
   });
   assert.deepEqual(await searchSources('all', 'Window', signal, config), {
     songs: [video],
-    missing: ['JioSaavn'],
+    missing: ['saavn'],
   });
   const down = {
     ...config,
@@ -171,4 +171,36 @@ test('remix exclusions recognize stacked suffixes, movie tags and lo-fi versions
   for (const name of ['Window (Remix) (From "Sample")', 'Window - Lo-Fi', 'Window (Remix) [Live]']) {
     assert.equal(matchesFilters({ ...song, name }, f), false);
   }
+});
+
+test('one catalog interleaves both rankings and collapses playable mirrors without dropping distinct versions', async (t) => {
+  const second = { ...song, id: 'b', name: 'Second' };
+  const cut = { ...video, id: 'live', name: 'Window (Live)' };
+  const other = { ...video, id: 'solo', name: 'Other' };
+  t.mock.method(globalThis, 'fetch', async (url) =>
+    Response.json({ data: { results: url.includes('/songs?') ? [song, second] : [] } }),
+  );
+  const data = await searchSources('all', 'Window', new AbortController().signal, {
+    ...config,
+    APIs: { ...config.APIs, youtube: { search: async () => [other, video, cut] } },
+  });
+  assert.deepEqual(data.songs, [song, other, second, video, cut]);
+  assert.deepEqual(catalogGroups(data.songs), [[song, cut], [other], [second]]);
+  assert.deepEqual(catalogGroups([{ ...song, downloadUrl: [] }, video]), [[video]]);
+  assert.equal(
+    catalogGroups([
+      { ...song, duration: 170 },
+      { ...video, duration: 205 },
+    ])[0].length,
+    2,
+  );
+});
+
+test('an original outranks a remix and a hidden mirror cannot hide another cut', () => {
+  const remix = { ...song, id: 'remix', name: 'Window (Remix)' };
+  assert.deepEqual(catalogGroups([remix, video]), [[video, remix]]);
+  const original = { ...song, duration: 170 };
+  const hidden = { ...video, duration: 173 };
+  const longer = { ...song, id: 'longer', duration: 176, downloadUrl: [] };
+  assert.deepEqual(catalogGroups([original, hidden, longer]), [[original, longer]]);
 });

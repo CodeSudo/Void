@@ -1,53 +1,21 @@
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { providers, isProvider, type Provider } from '../domain/music';
 import { APIs } from '../catalog/api';
-import { credit } from '../domain/tracks';
+import { getDesc, getName, formatTime } from '../domain/display';
+import { playableTime } from '../domain/tracks';
 import Modal from '../ui/Modal';
 import { usePages } from '../ui/usePages';
 import { MAX_IMPORT, parseSpotify, type ImportList } from './spotifyPlaylist';
 import { SKIP, UNMATCHED, type ImportJob, type ImportSource, type summary } from './importJob';
 import { useSpotifyImport, type SaveImport } from './useSpotifyImport';
 
-const hasYouTube = Boolean(APIs.youtube.apiBase);
+const matching: ImportSource = APIs.youtube.apiBase ? 'auto' : 'saavn';
 const count = (n: number) => n.toLocaleString('en-US') + (n === 1 ? ' song' : ' songs');
-
-function Catalog({
-  provider,
-  change,
-  label,
-}: {
-  provider: ImportSource;
-  change(p: ImportSource): void;
-  label: string;
-}) {
-  return (
-    <label>
-      {label}
-      <select
-        value={provider}
-        onChange={(e) => {
-          if (e.target.value === 'auto' || isProvider(e.target.value)) change(e.target.value);
-        }}
-      >
-        <option value="auto" disabled={!hasYouTube}>
-          JioSaavn, then YouTube
-        </option>
-        {providers.map((p) => (
-          <option key={p} value={p} disabled={p === 'youtube' && !hasYouTube}>
-            {APIs[p].name}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
 
 function PickExport({ close, start }: { close(): void; start(list: ImportList, provider: ImportSource): void }) {
   const [lists, setLists] = useState<ImportList[]>([]);
   const [index, setIndex] = useState(0);
   const [name, setName] = useState('');
-  const [provider, setProvider] = useState<ImportSource>(hasYouTube ? 'auto' : 'saavn');
   const [error, setError] = useState('');
   const reading = useRef(0);
   const selected = lists[index];
@@ -107,15 +75,9 @@ function PickExport({ close, start }: { close(): void; start(list: ImportList, p
                 Save as
                 <input value={name} onChange={(e) => setName(e.target.value)} />
               </label>
-              <Catalog provider={provider} change={setProvider} label="Match songs on" />
-              {!hasYouTube && (
-                <p className="sub">
-                  YouTube fallback is unavailable on this deployment. Only JioSaavn will be searched.
-                </p>
-              )}
               <p className="sub">
-                {provider === 'auto' && 'Void tries YouTube when JioSaavn has no playable match. '}Only titles and
-                artists go to the selected services. Your file stays on this device.
+                Void searches for matches automatically. Only titles and artists are sent to music services. Your
+                file stays on this device.
                 {selected.skipped > 0 && ' Skipped ' + selected.skipped + ' unsupported entries.'}
               </p>
             </>
@@ -131,7 +93,7 @@ function PickExport({ close, start }: { close(): void; start(list: ImportList, p
           <button
             className="btn pri"
             disabled={!name.trim()}
-            onClick={() => start({ ...selected, name: name.trim() }, provider)}
+            onClick={() => start({ ...selected, name: name.trim() }, matching)}
           >
             Match {count(selected.songs.length)}
           </button>
@@ -150,11 +112,10 @@ function Review({
   results: ReturnType<typeof summary>;
   actions: ReturnType<typeof useSpotifyImport>;
 }) {
-  const [provider, setProvider] = useState(job.plan.provider);
-  const [view, setView] = useState<Provider | 'unmatched' | 'all'>('all');
-  const { unmatched, selected, failed, duplicates, sources } = results;
+  const [view, setView] = useState<'unmatched' | 'all'>('all');
+  const { unmatched, selected, failed, duplicates } = results;
   const { plan, rows } = job;
-  const indexes = view === 'all' ? null : view === 'unmatched' ? unmatched : sources[view].indexes;
+  const indexes = view === 'all' ? null : unmatched;
   const filter = indexes?.length ? view : 'all';
   const page = usePages(indexes?.length || rows.length, 'Review songs', 25);
   function switchView(next: typeof view) {
@@ -168,19 +129,6 @@ function Review({
           <b>{count(selected.length)} selected</b> · {unmatched.length} unmatched
           {failed > 0 && ' (' + failed + ' searches failed)'}
         </p>
-        <div className="import-sources" role="group" aria-label="Filter by source">
-          {providers.map((source) => (
-            <button
-              type="button"
-              key={source}
-              aria-pressed={filter === source}
-              disabled={!sources[source].count}
-              onClick={() => switchView(source)}
-            >
-              {sources[source].count} {APIs[source].name}
-            </button>
-          ))}
-        </div>
       </div>
       {duplicates > 0 && (
         <label className="group-toggle">
@@ -194,20 +142,13 @@ function Review({
       )}
       {unmatched.length > 0 && (
         <div className="import-retry">
-          <Catalog provider={provider} change={setProvider} label="Search again on" />
-          <button className="btn" onClick={() => actions.retry(provider)}>
+          <button className="btn" onClick={() => actions.retry(matching)}>
             Retry unmatched ({unmatched.length})
           </button>
         </div>
       )}
       <div className="import-filter">
-        <b>
-          {filter === 'all'
-            ? 'Review matches'
-            : filter === 'unmatched'
-              ? 'Unmatched songs'
-              : APIs[filter].name + ' matches'}
-        </b>
+        <b>{filter === 'all' ? 'Review matches' : 'Unmatched songs'}</b>
         {(filter !== 'all' || unmatched.length > 0) && (
           <button className="link-btn" onClick={() => switchView(filter === 'all' ? 'unmatched' : 'all')}>
             {filter === 'all' ? 'Show unmatched' : 'Show all'}
@@ -231,7 +172,14 @@ function Review({
                 <option value={SKIP}>Skip this song</option>
                 {row.choices.map((choice, i) => (
                   <option key={i} value={i}>
-                    {APIs[choice.source || 'saavn'].name} · {choice.name} · {credit(choice)}
+                    {[
+                      getName(choice),
+                      getDesc(choice),
+                      choice.year,
+                      playableTime(choice) ? formatTime(playableTime(choice)) : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </option>
                 ))}
               </select>
@@ -316,9 +264,7 @@ export default function SpotifyImport({ uid, visible, open, close, save }: Props
                       </p>
                     )}
                     <p className="sub">
-                      Keep Void open to continue matching on{' '}
-                      {job.plan.provider === 'auto' ? 'JioSaavn and YouTube' : APIs[job.plan.provider].name}. You
-                      can browse while it runs.
+                      Keep Void open while songs are matched. You can browse while it runs.
                       {!temporary && ' Progress is saved on this device after each batch.'}
                     </p>
                   </>

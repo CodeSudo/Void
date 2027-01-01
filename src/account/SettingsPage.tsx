@@ -1,6 +1,5 @@
 import { decode, getName } from '../domain/display';
 import { trackKey } from '../domain/tracks';
-import { sourceName } from '../catalog/labels';
 import { OfflineSettings } from '../offline/OfflineSettings';
 import type { DeviceAudio } from '../offline/DeviceAudio';
 import type { Personal } from '../library/usePersonal';
@@ -162,7 +161,7 @@ export function SettingsPage({
               <div className="set-row" key={trackKey(song)}>
                 <span>
                   {getName(song)}
-                  <small>Song · {sourceName(song)}</small>
+                  <small>Song</small>
                 </span>
                 <button
                   className="link-btn"

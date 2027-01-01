@@ -70,10 +70,10 @@ export async function checkTools({ until, checkLayout, click, actions }) {
   if (find('.list-review input').checked) throw Error('Unexpected automatic replacement');
   change('[aria-label="Replacement search"]', 'Backup');
   find('.repair-search button').click();
-  await until(() => find('.list-review')?.textContent.includes('YouTube'), 'YouTube fallback');
+  await until(() => find('.list-review')?.textContent.includes('Backup'), 'YouTube fallback');
   change('[aria-label="Replacement search"]', 'Missing');
   find('.repair-search button').click();
-  await until(() => find('.list-review')?.textContent.includes('JioSaavn'), 'JioSaavn choice');
+  await until(() => find('.list-review')?.textContent.includes('Missing'), 'JioSaavn choice');
   find('.list-review input').click();
   await click('Replace song');
   await until(() => !find('.modal') && !find('.issue-row'), 'reviewed replacement');

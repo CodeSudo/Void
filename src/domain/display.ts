@@ -14,7 +14,7 @@ export const decode = (s: string) => {
 };
 export const getImg = (i?: Artwork) => (Array.isArray(i) ? i[i.length - 1]?.url || i[0]?.url : i) || FALLBACK;
 export const getName = (i?: Track | null) => decode(i?.name || i?.title || 'Unknown');
-export const getDesc = (song: Track) => decode(credit(song));
+export const getDesc = (song: Track) => decode(credit(song)).replace(/\s*[-–—]\s*Topic$/i, '');
 
 export const formatTime = (s: number) => {
   if (isNaN(s)) return '0:00';

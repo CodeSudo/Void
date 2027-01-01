@@ -5,7 +5,7 @@ import { getName, getDesc, getImg, formatTime } from '../domain/display';
 import { sameTrack, unavailable, playableTime } from '../domain/tracks';
 import type { Player } from '../player/usePlayer';
 import type { CollectionActions } from './useCollectionActions';
-import { sourceName, trackNote } from '../catalog/labels';
+import { trackNote } from '../catalog/labels';
 
 export function createTrackRow(player: Player, collection: CollectionActions) {
   const { currentSong, isPlaying, playSong, playNext, togglePlay } = player;
@@ -20,7 +20,7 @@ export function createTrackRow(player: Player, collection: CollectionActions) {
     const blocked = unavailable(s);
     const seconds = playableTime(on ? currentSong : s);
     const byline = [getDesc(s), s.language, s.year].filter(Boolean).join(' · ');
-    const info = [o.label, byline].filter(Boolean).join(' · ') || sourceName(s);
+    const info = [o.label, byline].filter(Boolean).join(' · ') || 'Song';
     const note = trackNote(s);
     const liked = isLiked(s);
     return (

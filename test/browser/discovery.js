@@ -20,7 +20,7 @@ export async function checkDiscovery({ until, checkLayout, click }) {
     label('Submit search').click();
     await until(
       () =>
-        find('.search-summary')?.textContent.includes('Results from') &&
+        find('.search-summary')?.textContent.includes('Results for') &&
         find('.search-summary')?.textContent.includes(term),
       'search results',
     );
@@ -28,7 +28,7 @@ export async function checkDiscovery({ until, checkLayout, click }) {
   await submit('Outage');
   await until(
     () =>
-      find('.notice')?.textContent.includes('YouTube') &&
+      find('.notice')?.textContent.includes('Some results couldn’t load') &&
       find('.recording-group .meta b')?.textContent === 'First',
     'partial search',
   );
@@ -39,7 +39,7 @@ export async function checkDiscovery({ until, checkLayout, click }) {
   change('.modal [role=combobox]', 'Window');
   const combined = () =>
     Array.from(document.querySelectorAll('#quick-choices [role=option]')).find((el) =>
-      el.textContent.includes('Search all sources'),
+      el.textContent.includes('Search Void for'),
     );
   await until(combined, 'combined palette action');
   combined().click();
@@ -47,22 +47,22 @@ export async function checkDiscovery({ until, checkLayout, click }) {
   const first = find('.recording-group');
   if (
     first.querySelector('.meta b').textContent !== 'Window' ||
-    !first.querySelector('.meta small').textContent.includes('JioSaavn')
+    !first.querySelector('.meta small').textContent.includes('1995')
   )
     throw Error('Wrong preferred recording');
   first.querySelector('summary').click();
   await until(
-    () => first.querySelector('details').open && first.textContent.includes('YouTube · Live'),
+    () =>
+      first.querySelector('details').open &&
+      first.textContent.includes('Window (Live)') &&
+      first.textContent.includes('Window (Remix)'),
     'version labels',
   );
   checkLayout('.search-recordings');
-  await click('YouTube');
-  await until(
-    () => find('.recording-group .meta b')?.textContent === 'Window (Live)' && !find('.recording-group details'),
-    'one source',
-  );
+  if (!find('.search-recordings').textContent.includes('B Side')) throw Error('Missing alternate recording');
+  if (find('[aria-label="Music source"]') || /JioSaavn|YouTube|Sample - Topic/i.test(find('#main').innerText))
+    throw Error('Source UI in combined results');
   label('Clear search').click();
-  await click('All');
   await click('Filters & mixes');
   change('.mix-prompt input', '90s Hindi romantic songs by Sample without remixes');
   await click('Fill filters');

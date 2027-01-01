@@ -94,7 +94,7 @@ export function RoomDialog({ controls, findSong }: { controls: RoomControls; fin
       {!room && (
         <p className="sub">
           {invite
-            ? 'The host controls playback. Joining pauses your player and replaces the queue. Using your own play, pause or seek controls leaves the room. Each song plays through your own provider access. If you interact with a shared queue, signed-in link holders can see your account ID.'
+            ? 'The host controls playback. Joining pauses your player and replaces the queue. Using your own play, pause or seek controls leaves the room. Each device streams independently. If you interact with a shared queue, signed-in link holders can see your account ID.'
             : 'Invite friends to follow your playback. Signed-in listeners with the link can see your account ID, current song and position. Each person streams separately.'}
         </p>
       )}

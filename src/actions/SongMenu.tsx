@@ -7,7 +7,6 @@ import { decode, getName, getImg, getDesc } from '../domain/display';
 import { sameTrack, unavailable } from '../domain/tracks';
 import { creditsOf, albumOf } from '../domain/metadata';
 import { hasQualityOptions, audioSource } from '../domain/quality';
-import { sourceName } from '../catalog/labels';
 import type { Selection } from '../catalog/useSelection';
 import type { Search } from '../catalog/useSearch';
 import type { CollectionActions } from '../library/useCollectionActions';
@@ -158,7 +157,7 @@ export function SongMenu({
           )}
           <span className="meta">
             <b id="song-heading">{page || getName(song)}</b>
-            <small>{page ? getName(song) : getDesc(song) || sourceName(song)}</small>
+            <small>{page ? getName(song) : getDesc(song) || 'Song'}</small>
           </span>
           <button aria-label="Close song menu" onClick={close}>
             <Ic.x s={19} />
@@ -216,7 +215,7 @@ export function SongMenu({
               {sub('mic', 'Song details & lyrics')}
               {act('search', 'Find other versions', () => {
                 exitPlayer();
-                void search.findVersions(recording(getName(song)).name);
+                void search.doSearch(recording(getName(song)).name);
               })}
               {album &&
                 act(
@@ -229,7 +228,7 @@ export function SongMenu({
                         { id: album.id, name: album.name || 'Album', image: song.image },
                         'album',
                       );
-                    else search.doSearch(decode(album.name || song.name), song.source);
+                    else search.doSearch(decode(album.name || song.name));
                   },
                   { hint: decode(album.name) },
                 )}
@@ -240,7 +239,7 @@ export function SongMenu({
                   () => {
                     exitPlayer();
                     if (saavn) selection.openArtist({ id: person.id, name: decode(person.name) });
-                    else search.doSearch(decode(person.name), song.source);
+                    else search.doSearch(decode(person.name));
                   },
                   { hint: person.role === 'Artist' ? '' : person.role },
                 ),
@@ -252,7 +251,7 @@ export function SongMenu({
               ) : (
                 <p className="fixed-quality">
                   <Ic.volume s={17} />
-                  Quality set by {sourceName(song)}
+                  Automatic quality
                 </p>
               )}
               {act('pin', pinned ? 'Unpin song' : 'Pin song', () => personal.togglePin(song))}

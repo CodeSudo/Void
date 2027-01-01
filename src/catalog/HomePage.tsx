@@ -212,7 +212,7 @@ export function HomePage({ audio, openLibrary, personal, user, feed, account, pl
       {launchBusy && !launch.length && !launchErr && (
         <p className="status sub" role="status">
           <span className="spin" aria-hidden="true" />
-          Loading JioSaavn’s home feed…
+          Loading music…
         </p>
       )}
       {launchErr && !launch.length && (
