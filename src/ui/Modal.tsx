@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useLayoutEffect, useRef } from 'react';
 
 const FOCUSABLE =
@@ -77,7 +78,9 @@ export default function Modal({ titleId, onClose, as, children, onSubmit }: Prop
     tabIndex: -1,
   };
   useDialogFocus(box, true, onClose);
-  return (
+  // An animated page creates a containing block for fixed children.
+  // Keep the overlay above the dock and sized to the viewport, even on long pages.
+  return createPortal(
     <div className="modal" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       {as === 'form' ? (
         <form {...props} onSubmit={onSubmit}>
@@ -86,6 +89,7 @@ export default function Modal({ titleId, onClose, as, children, onSubmit }: Prop
       ) : (
         <div {...props}>{children}</div>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }

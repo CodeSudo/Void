@@ -54,6 +54,7 @@ export interface CatalogItem extends Track {
   custom?: boolean;
   shared?: boolean;
   color?: string;
+  description?: string;
   query?: string;
 }
 export interface Artist extends Track {

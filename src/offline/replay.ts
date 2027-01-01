@@ -30,7 +30,8 @@ export async function replay(db: Firestore, uid: string, edit: Change) {
   const ref = doc(db, 'users', uid, 'playlists', edit.id);
   if (edit.kind === 'create') return savePersonal(ref, edit.name, edit.songs);
   const snapshot = await getDocFromServer(ref);
-  if (!snapshot.exists()) throw new EditConflict('This playlist was deleted on another device.');
+  if (!snapshot.exists() || 'deletedAt' in snapshot.data())
+    throw new EditConflict('This playlist was deleted on another device.');
   const current = await personalReader().read(snapshot);
   const conflict = () => new EditConflict('This playlist changed on another device. Review the pending edit.');
   if (edit.kind === 'add' && (current.parts || current.songs.length + edit.songs.length > 200)) {
@@ -47,7 +48,7 @@ export async function replay(db: Firestore, uid: string, edit: Change) {
   }
   await runTransaction(db, async (tx) => {
     const latest = (await tx.get(ref)).data();
-    if (!Array.isArray(latest?.songs)) throw conflict();
+    if (!Array.isArray(latest?.songs) || latest?.deletedAt) throw conflict();
     const visible = trackList(latest.songs);
     if (edit.kind === 'add') {
       const fresh = newTracks(visible, edit.songs);

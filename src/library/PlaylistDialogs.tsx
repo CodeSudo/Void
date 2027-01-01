@@ -118,8 +118,9 @@ export function PlaylistDialogs({ user, collection, shares, selection }: Props) 
         <Modal titleId="delete-title" onClose={() => !savingPlaylist && setDeleteTarget(null)}>
           <h2 id="delete-title">Delete playlist?</h2>
           <p className="sub">
-            “{deleteTarget.name}” will be removed {isGroup(deleteTarget) ? 'for all members' : 'from your library'}
-            . This can’t be undone.
+            {isGroup(deleteTarget)
+              ? 'This ends access for all members. You can restore a private copy for 30 days.'
+              : 'You can restore “' + deleteTarget.name + '” from Recently deleted for 30 days.'}
           </p>
           {deleteTarget.shareId && (
             <p className="sub">

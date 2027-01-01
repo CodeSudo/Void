@@ -170,6 +170,8 @@ export function SongMenu({ uid, target, selection, search, collection, personal,
               {act('next', 'Play next', () => player.playNext(song), { disabled })}
               {act('queue', 'Add to queue', () => player.addToQueue(song), { disabled })}
               {sub('share', 'Share')}
+              {target.repair &&
+                act('search', 'Find replacement', target.repair, { disabled: collection.savingPlaylist })}
               {remove && act('trash', 'Remove from playlist', remove, { disabled: collection.savingPlaylist })}
               {queue &&
                 index != null &&

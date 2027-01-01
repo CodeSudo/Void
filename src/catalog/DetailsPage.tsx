@@ -1,6 +1,10 @@
+import { PlaylistOptions } from '../library/PlaylistOptions';
+import { useState, useMemo } from 'react';
+import { indexPlaylist, playlistView, sortLabels, type Sort, type Entry } from '../library/playlistTools';
+import { EditAppearance } from '../library/PlaylistAppearance';
+import { DuplicateReview, RepairReview } from '../library/PlaylistReview';
+import type { Playlist } from '../domain/music';
 import { usePages } from '../ui/usePages';
-import { SHARE_MAX } from '../domain/userdata';
-import { isGroup } from '../domain/music';
 import { Ic } from '../ui/icons';
 import { getName, getDesc, getImg } from '../domain/display';
 import { unavailable } from '../domain/tracks';
@@ -24,11 +28,43 @@ interface Props {
 export function DetailsPage({ user, collection, shares, selection, player, row, back }: Props) {
   const { selectedItem, loading, custom, detailsSongs } = selection;
   const { playSong, playShuffled } = player;
-  const { rooms, openNewPlaylist, savingPlaylist, setDeleteTarget, removeFromPlaylist } = collection;
-  const { sharing, sharePlaylist, saveShared } = shares;
-  const page = usePages(detailsSongs.length, 'Playlist songs');
+  const { openNewPlaylist, savingPlaylist, removeFromPlaylist } = collection;
+  const { saveShared } = shares;
+  const [options, setOptions] = useState(false);
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<Sort>('saved');
+  const [filter, setFilter] = useState('all');
+  const [review, setReview] = useState<
+    { list: Playlist } & (
+      { mode: 'edit' } | { mode: 'duplicates'; rows: Entry[] } | { mode: 'repair'; index: number }
+    )
+  >();
+  const close = () => setReview(undefined);
+  const { failedTracks } = player;
+  const rows = useMemo(() => indexPlaylist(detailsSongs), [detailsSongs]);
+  const languages = useMemo(() => [...new Set(rows.map((row) => row.language).filter(Boolean))].sort(), [rows]);
+  const duplicates = useMemo(() => rows.filter((row) => row.first !== undefined), [rows]);
+  const issues = useMemo(() => playlistView(rows, '', 'saved', 'issues', failedTracks), [rows, failedTracks]);
+  const matches = useMemo(
+    () => playlistView(rows, query, sort, filter, failedTracks),
+    [rows, query, sort, filter, failedTracks],
+  );
+  const ordered = useMemo(() => matches.map((row) => row.song), [matches]);
+  const playable = useMemo(() => ordered.filter((song) => !unavailable(song)), [ordered]);
+  const filtered = !!query.trim() || filter !== 'all';
+  const page = usePages(matches.length, 'Playlist songs');
+  const reset = () => {
+    setQuery('');
+    setFilter('all');
+    page.show(0);
+  };
+  const repair = (index: number) => {
+    if (custom) setReview({ list: custom, mode: 'repair', index });
+  };
   if (!selectedItem) return null;
   const isCustom = !!custom;
+  const profile = custom || selectedItem;
+  const editable = collection.canEdit && !savingPlaylist;
 
   return (
     <>
@@ -37,9 +73,10 @@ export function DetailsPage({ user, collection, shares, selection, player, row, 
         Back
       </button>
       <div className="detail">
-        <aside>
-          <img src={getImg(selectedItem.image || detailsSongs[0]?.image)} alt="" />
-          <h1 className="h1">{getName(selectedItem)}</h1>
+        <aside style={{ '--list-color': profile.color }}>
+          <img src={getImg(profile.image || detailsSongs[0]?.image)} alt="" />
+          <h1 className="h1">{getName(profile)}</h1>
+          {profile.description && <p className="list-description">{profile.description}</p>}
           <p className="sub">
             {selectedItem.shared
               ? `Shared with you, ${detailsSongs.length} songs`
@@ -50,45 +87,25 @@ export function DetailsPage({ user, collection, shares, selection, player, row, 
           <div className="acts">
             <button
               className="btn pri"
-              disabled={!detailsSongs.some((song) => !unavailable(song))}
-              onClick={() =>
-                playSong(
-                  detailsSongs.filter((song) => !unavailable(song)),
-                  0,
-                )
-              }
+              disabled={!playable.length}
+              onClick={() => playSong(playable, 0, { order: 'sequential' })}
             >
               <Ic.play s={18} />
-              Play
+              {filtered ? 'Play matches' : 'Play'}
             </button>
-            <button className="btn" disabled={!detailsSongs.length} onClick={() => playShuffled(detailsSongs)}>
+            <button className="btn" disabled={!playable.length} onClick={() => playShuffled(playable)}>
               <Ic.shuffle s={18} />
               Shuffle
             </button>
-            {custom && isGroup(custom) && (
-              <button className="btn" onClick={() => rooms.manage(custom.groupId)}>
-                <Ic.share s={18} />
-                {custom.ownerUid === user.uid ? 'Manage invites' : 'Members'} ({custom.members.length})
-              </button>
-            )}
-            {isCustom && !isGroup(custom) && (
+            {custom && (
               <button
-                className="btn"
-                onClick={() =>
-                  openNewPlaylist(detailsSongs, false, true, custom.name.slice(0, 104) + ' · Together')
-                }
+                className="btn playlist-options"
+                aria-label="Playlist options"
+                title="Playlist options"
+                aria-haspopup="dialog"
+                onClick={() => setOptions(true)}
               >
-                Collaborative copy
-              </button>
-            )}
-            {isCustom && !isGroup(custom) && (
-              <button
-                className="btn"
-                disabled={sharing || !detailsSongs.length}
-                onClick={() => sharePlaylist(custom)}
-              >
-                <Ic.share s={18} />
-                {detailsSongs.length > SHARE_MAX ? 'Share first ' + SHARE_MAX : 'Share'}
+                <Ic.more s={20} />
               </button>
             )}
             {selectedItem.mix && (
@@ -106,12 +123,6 @@ export function DetailsPage({ user, collection, shares, selection, player, row, 
                 Save to my library
               </button>
             )}
-            {isCustom && (!isGroup(custom) || custom.ownerUid === user.uid) && (
-              <button className="btn danger" disabled={savingPlaylist} onClick={() => setDeleteTarget(custom)}>
-                <Ic.trash s={18} />
-                Delete
-              </button>
-            )}
           </div>
         </aside>
         <div>
@@ -119,18 +130,123 @@ export function DetailsPage({ user, collection, shares, selection, player, row, 
             skeleton(4)
           ) : detailsSongs.length ? (
             <>
+              <div className="playlist-tools">
+                <div className="library-filter">
+                  <Ic.search s={18} />
+                  <input
+                    type="search"
+                    aria-label="Search this playlist"
+                    placeholder="Song, artist or album"
+                    value={query}
+                    onChange={(e) => {
+                      setQuery(e.target.value);
+                      page.show(0);
+                    }}
+                  />
+                </div>
+                <select
+                  aria-label="Sort songs"
+                  value={sort}
+                  onChange={(e) => {
+                    setSort(e.target.value as Sort);
+                    page.show(0);
+                  }}
+                >
+                  {Object.entries(sortLabels).map(([id, label]) => (
+                    <option value={id} key={id}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Filter songs"
+                  value={filter}
+                  onChange={(e) => {
+                    setFilter(e.target.value);
+                    page.show(0);
+                  }}
+                >
+                  <option value="all">All songs</option>
+                  <option value="saavn">JioSaavn</option>
+                  <option value="youtube">YouTube</option>
+                  <option value="issues">Playback issues ({issues.length})</option>
+                  {languages.map((lang) => (
+                    <option key={lang} value={'lang:' + lang}>
+                      {lang}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="playlist-summary">
+                {filtered && (
+                  <span role="status" className="library-count">
+                    {matches.length} of {rows.length} {rows.length === 1 ? 'song' : 'songs'}
+                  </span>
+                )}
+                {filtered && (
+                  <button className="link-btn" onClick={reset}>
+                    Clear filters
+                  </button>
+                )}
+                {custom && duplicates.length > 0 && (
+                  <button
+                    className="chip"
+                    disabled={!editable}
+                    onClick={() => setReview({ list: custom, mode: 'duplicates', rows: duplicates })}
+                  >
+                    Duplicates ({duplicates.length})
+                  </button>
+                )}
+                {custom && issues.length > 0 && (
+                  <button
+                    className="chip"
+                    aria-pressed={filter === 'issues'}
+                    onClick={() => {
+                      reset();
+                      setFilter('issues');
+                    }}
+                  >
+                    Playback issues ({issues.length})
+                  </button>
+                )}
+              </div>
+              {custom && !collection.canEdit && (
+                <p className="hint">
+                  Connect and finish syncing to edit details, clean duplicates or replace songs.
+                </p>
+              )}
+              {filter === 'issues' && (
+                <p className="hint">
+                  Missing links and playback failures in this session. Temporary connection issues may also appear
+                  here.
+                </p>
+              )}
+              {!matches.length && <p className="empty">No songs match these filters.</p>}
               {page.controls}
               <div className="rows one">
-                {detailsSongs
-                  .slice(page.start, page.end)
-                  .map((s, i) =>
-                    row(
-                      s,
-                      page.start + i,
-                      detailsSongs,
-                      isCustom ? { remove: (song, index) => removeFromPlaylist(custom, song, index) } : {},
-                    ),
-                  )}
+                {matches.slice(page.start, page.end).map(({ song, index }, i) => {
+                  const track = row(
+                    song,
+                    page.start + i,
+                    ordered,
+                    custom
+                      ? {
+                          remove: () => removeFromPlaylist(custom, song, index),
+                          repair: editable ? () => repair(index) : undefined,
+                        }
+                      : {},
+                  );
+                  return custom && filter === 'issues' ? (
+                    <div className="issue-row" key={index}>
+                      {track}
+                      <button className="link-btn" disabled={!editable} onClick={() => repair(index)}>
+                        Find replacement
+                      </button>
+                    </div>
+                  ) : (
+                    track
+                  );
+                })}
               </div>
               {page.controls}
             </>
@@ -139,6 +255,23 @@ export function DetailsPage({ user, collection, shares, selection, player, row, 
           )}
         </div>
       </div>
+      {custom && options && (
+        <PlaylistOptions
+          list={custom}
+          uid={user.uid}
+          collection={collection}
+          shares={shares}
+          close={() => setOptions(false)}
+          edit={() => setReview({ list: custom, mode: 'edit' })}
+        />
+      )}
+      {review?.mode === 'edit' && <EditAppearance list={review.list} collection={collection} close={close} />}
+      {review?.mode === 'duplicates' && (
+        <DuplicateReview list={review.list} rows={review.rows} collection={collection} close={close} />
+      )}
+      {review?.mode === 'repair' && (
+        <RepairReview list={review.list} index={review.index} collection={collection} close={close} />
+      )}
     </>
   );
 }

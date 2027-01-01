@@ -10,8 +10,13 @@ import { sourceName, trackNote } from '../catalog/labels';
 export function createTrackRow(player: Player, collection: CollectionActions) {
   const { currentSong, isPlaying, playSong, playNext, togglePlay } = player;
   const { isLiked, toggleLike, setSongsToAdd, savingPlaylist } = collection;
-  const row = (s: Track, i: number, list: Track[], o: { remove?: (song: Track, index: number) => void } = {}) => {
-    const on = sameTrack(currentSong, s);
+  const row = (
+    s: Track,
+    i: number,
+    list: Track[],
+    o: { repair?: () => void; remove?: (song: Track, index: number) => void } = {},
+  ) => {
+    const on = sameTrack(currentSong, s) && !player.playError;
     const blocked = unavailable(s);
     const seconds = playableTime(on ? currentSong : s);
     const info = [getDesc(s), s.language, s.year].filter(Boolean).join(' · ') || sourceName(s);
@@ -74,7 +79,7 @@ export function createTrackRow(player: Player, collection: CollectionActions) {
               <Ic.trash s={17} />
             </button>
           )}
-          <SongButton song={s} remove={o.remove ? () => o.remove?.(s, i) : undefined} />
+          <SongButton song={s} repair={o.repair} remove={o.remove ? () => o.remove?.(s, i) : undefined} />
         </div>
         {!note && <span className="dur">{seconds ? formatTime(seconds) : '—'}</span>}
       </div>

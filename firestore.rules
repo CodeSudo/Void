@@ -7,7 +7,18 @@ service cloud.firestore {
     match /users/{uid} {
       allow read, create, update: if mine(uid);
       match /playlists/{playlistId} {
-        allow read, write: if mine(uid);
+        allow read: if mine(uid);
+        allow create: if mine(uid) && (!('deletedAt' in request.resource.data)
+          || request.resource.data.deletedAt == request.time);
+        allow update: if mine(uid) && (
+          (!('deletedAt' in resource.data) && (!('deletedAt' in request.resource.data)
+            || (request.resource.data.deletedAt == request.time
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deletedAt']))))
+          || ('deletedAt' in resource.data && request.time < resource.data.deletedAt + duration.value(30, 'd')
+            && !('deletedAt' in request.resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deletedAt','fromGroup'])));
+        allow delete: if mine(uid) && (!('deletedAt' in resource.data)
+          || request.time >= resource.data.deletedAt + duration.value(30, 'd'));
         match /parts/{partId} {
           allow read, delete: if mine(uid);
           allow create: if mine(uid)
@@ -81,7 +92,11 @@ service cloud.firestore {
       function owner() { return mine(resource.data.ownerUid); }
       function valid() {
         let data = request.resource.data;
-        return data.keys().hasOnly(['ownerUid','name','songs','members','joinOpen'])
+        return data.keys().hasOnly(['ownerUid','name','songs','members','joinOpen','color','description','cover'])
+          && data.get('description','') is string && data.get('description','').size() <= 300
+          && data.get('color','') is string && data.get('color','').matches('^(|#[0-9a-fA-F]{6})$')
+          && data.get('cover','') is string && data.get('cover','').size() <= 100000
+          && data.get('cover','').matches('^(|data:image/jpeg;base64,[a-zA-Z0-9+/]+=*)$')
           && data.name is string && data.name.size() > 0 && data.name.size() <= 120
           && data.songs is list && data.songs.size() <= 200
           && data.members is list && data.members.size() <= 30
@@ -101,7 +116,7 @@ service cloud.firestore {
           && request.resource.data.members == resource.data.members.removeAll([request.auth.uid]);
       }
       function manage() {
-        return owner() && changingOnly(['members','joinOpen','name'])
+        return owner() && changingOnly(['members','joinOpen','name','color','description','cover'])
           && resource.data.members.hasAll(request.resource.data.members);
       }
       allow list: if member();

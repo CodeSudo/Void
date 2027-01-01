@@ -1,3 +1,4 @@
+import { RETENTION_MS } from './recovery';
 import { DeviceFiles, type DeviceAudio } from '../offline/DeviceAudio';
 import type { Personal } from './usePersonal';
 import { SmartPlaylists, SavedItems } from './SavedItems';
@@ -55,6 +56,7 @@ export function LibraryPage({ audio, personal, user, account, collection, player
             ['recap', 'Recaps'],
             ['stats', 'Stats'],
             ['hidden', 'Hidden'],
+            ['deleted', 'Recently deleted'],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -74,7 +76,41 @@ export function LibraryPage({ audio, personal, user, account, collection, player
           Collaborative playlists are unavailable. Your personal playlists are still here.
         </p>
       )}
-      {libTab === 'device' ? (
+      {libTab === 'deleted' ? (
+        <section className="deleted-lists">
+          <h2>Recently deleted</h2>
+          <p className="sub">Restore playlists for 30 days. Collaborative playlists return as private copies.</p>
+          {!collection.canEdit ? (
+            <p className="empty">Connect and finish syncing to recover playlists.</p>
+          ) : !account.deleted.length ? (
+            <p className="empty">No playlists to restore.</p>
+          ) : (
+            account.deleted.map((item) => {
+              const expires = item.deletedAt + RETENTION_MS;
+              return (
+                <div key={item.id}>
+                  <span>
+                    <b>{item.name}</b>
+                    <small>
+                      {item.fromGroup ? 'Private copy · ' : ''}Recover until{' '}
+                      {new Date(expires).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+                    </small>
+                  </span>
+                  <button
+                    className="btn"
+                    disabled={collection.savingPlaylist}
+                    onClick={() => collection.restore(item)}
+                    aria-label={'Restore ' + item.name}
+                  >
+                    <Ic.undo s={16} />
+                    Restore
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </section>
+      ) : libTab === 'device' ? (
         <DeviceFiles device={audio} />
       ) : libTab === 'smart' ? (
         <SmartPlaylists

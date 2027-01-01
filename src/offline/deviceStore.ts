@@ -1,3 +1,4 @@
+import { profileFields } from '../library/playlistProfile';
 import type { Change, LibraryCopy, Pending } from './changes';
 import { trackList, isRecord } from '../domain/music';
 
@@ -105,6 +106,7 @@ export async function readCopy(uid: string) {
             {
               id: p.id,
               name: p.name,
+              ...profileFields({ ...p, cover: p.image }),
               songs: trackList(p.songs),
               shareId: typeof p.shareId === 'string' ? p.shareId : undefined,
               parts:

@@ -7,6 +7,7 @@ import { readSong } from '../catalog/readSong';
 export type SongTarget = {
   song: Track;
   remove?: () => void;
+  repair?: () => void;
   queue?: Track[];
   index?: number;
   anchor?: DOMRect;
