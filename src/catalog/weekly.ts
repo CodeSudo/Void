@@ -10,14 +10,15 @@ export function monday(date: Date) {
   day.setDate(day.getDate() - ((day.getDay() + 6) % 7));
   return calendarDay(day);
 }
-export function discoveryQueries(artists: string[], languages: string[], seed: string) {
+export function discoveryQueries(artists: string[], languages: string[], seed: string, previous: string[] = []) {
   const styles = rotate(['indie', 'new releases', 'pop', 'hits'], seed);
-  const queries = rotate([...new Set(artists.filter(Boolean))], seed)
-    .slice(0, 2)
-    .map((name) => name + ' songs');
-  for (let i = 0; queries.length < 4; i++)
-    queries.push([languages[i % languages.length], styles[i]].filter(Boolean).join(' '));
-  return queries;
+  const general = styles.map((style, i) => [languages[i % languages.length], style].filter(Boolean).join(' '));
+  const byArtist = new Set(artists.filter(Boolean).map((name) => name + ' songs'));
+  // Playing a discovery updates history. Keep that from replacing the rest of
+  // the week's picks, but never reuse a query that is no longer eligible.
+  if (previous.length === 4 && previous.every((q) => byArtist.has(q) || general.includes(q))) return previous;
+  const artistPicks = rotate([...byArtist], seed).slice(0, 2);
+  return [...artistPicks, ...general.slice(0, 4 - artistPicks.length)];
 }
 
 // Keep the week's available picks in their original order, then fill gaps

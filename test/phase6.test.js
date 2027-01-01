@@ -49,6 +49,14 @@ test('Discover Weekly rolls over on local Monday across year boundaries', () => 
   assert.equal(discoveryQueries([], ['hindi'], 'a').length, 4);
   assert.ok(discoveryQueries(['Sample'], ['hindi'], 'a').includes('Sample songs'));
 });
+test('weekly queries survive new listens but drop excluded artists and stale language choices', () => {
+  const first = discoveryQueries(['Sample'], ['hindi'], 'this');
+  assert.deepEqual(discoveryQueries(['New', 'Sample', 'Else'], ['hindi'], 'this', first), first);
+  assert.ok(!discoveryQueries([], ['hindi'], 'this', first).includes('Sample songs'));
+  assert.ok(discoveryQueries([], ['tamil'], 'this', first).every((q) => q.startsWith('tamil ')));
+  const coldStart = discoveryQueries([], ['hindi'], 'this');
+  assert.deepEqual(discoveryQueries(['Sample'], ['hindi'], 'this', coldStart), coldStart);
+});
 test('weekly picks use only playable fresh tracks, rotate and retain available previous picks', () => {
   const songs = Array.from({ length: 74 }, (_, i) => song(i, 'Artist ' + (i % 5)));
   const pool = [
@@ -79,6 +87,7 @@ test('regional and mixed script search produces an alternate spelling while pres
     ['தமிழ்', 'tamizh'],
     ['ਪੰਜਾਬੀ', 'panjabi'],
     ['ગીત', 'git'],
+    ['ଗୀତ', 'git'],
     ['పాట', 'pata'],
     ['ഗാനം', 'ganam'],
     ['শ্রেয়া ঘোষাল', 'shreya ghoshal'],

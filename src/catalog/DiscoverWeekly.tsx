@@ -19,15 +19,15 @@ interface Props {
   privateMode: boolean;
   selection: Selection;
 }
-function lastOrder(key: string, week: string): string[] {
+function lastMix(key: string, week: string) {
   try {
     const value = JSON.parse(readSetting(key) || 'null');
-    if (value?.week === week && Array.isArray(value.ids))
-      return value.ids.filter((id: unknown) => typeof id === 'string').slice(0, 30);
+    const strings = (items: unknown, limit: number): string[] =>
+      Array.isArray(items) ? items.slice(0, limit).filter((item) => typeof item === 'string') : [];
+    if (value?.week === week) return { ids: strings(value.ids, 30), queries: strings(value.queries, 4) };
   } catch {
     /* No usable previous picks. */
   }
-  return [];
 }
 export default function DiscoverWeekly({ uid, account, personal, feed, selection, privateMode }: Props) {
   const [busy, setBusy] = useState(false);
@@ -49,13 +49,13 @@ export default function DiscoverWeekly({ uid, account, personal, feed, selection
     const week = monday(new Date());
     const seed = uid + week;
     const key = 'void_weekly_' + uid;
-    const previous = privateMode ? [] : lastOrder(key, week);
+    const previous = privateMode ? undefined : lastMix(key, week);
     const taste = [...account.history, ...account.likedSongs.slice(-60)].filter(personal.recommendable);
     const artists = [
       ...account.followed.filter(personal.artistAllowed).map((a) => a.name),
       ...taste.map(firstArtistName),
     ];
-    const queries = discoveryQueries(artists, feed.langs, seed);
+    const queries = discoveryQueries(artists, feed.langs, seed, previous?.queries);
     try {
       const rows = await Promise.all(
         queries.map(async (q) => {
@@ -70,9 +70,9 @@ export default function DiscoverWeekly({ uid, account, personal, feed, selection
       if (request.signal.aborted) return;
       let pool = [...rows.flat(), ...feed.homeData.trending].filter(personal.recommendable);
       const known = [...account.history, ...account.likedSongs, ...account.userPlaylists.flatMap((p) => p.songs)];
-      const make = () => weeklySongs(pool, known, artists, feed.langs, seed, previous);
+      const make = () => weeklySongs(pool, known, artists, feed.langs, seed, previous?.ids);
       let songs = make();
-      if ((songs.length < 30 || previous.some((id) => id.startsWith('youtube:'))) && APIs.youtube.apiBase) {
+      if ((songs.length < 30 || previous?.ids.some((id) => id.startsWith('youtube:'))) && APIs.youtube.apiBase) {
         const deadline = setTimeout(() => request.abort(), 6000);
         try {
           const extras = await APIs.youtube.search(queries[0], request.signal);
@@ -89,7 +89,7 @@ export default function DiscoverWeekly({ uid, account, personal, feed, selection
         setError('No new tracks found. Try again or change your music languages.');
         return;
       }
-      if (!privateMode) writeSetting(key, JSON.stringify({ week, ids: songs.map(trackKey) }));
+      if (!privateMode) writeSetting(key, JSON.stringify({ week, queries, ids: songs.map(trackKey) }));
       selection.openLocal({
         id: 'weekly-' + week,
         name: 'Discover Weekly',
