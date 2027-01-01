@@ -1,0 +1,84 @@
+/* Use the artwork as a blurred color layer. This works with
+   cross-origin and cached images without reading pixels or sending artwork. */
+.np { isolation:isolate; }
+.np:has(.np-wash) { background:var(--bg); }
+.np-wash { position:absolute; inset:0; pointer-events:none; z-index:-1; overflow:hidden; }
+.np-wash img {
+  width:100%; height:100%; object-fit:cover; opacity:.38;
+  transform:scale(1.25); filter:blur(65px) saturate(1.85);
+  mask-image:linear-gradient(145deg,black 8%,rgba(0,0,0,.25) 55%,black);
+}
+.dock-track,.mini-cover,.mini-disc { touch-action:none; user-select:none; -webkit-user-select:none; }
+button.mini-cover { padding:0; }
+.mini-bracket,.mini-hub { pointer-events:none; }
+@keyframes art-in { from { opacity:.4; transform:translateY(8px) scale(.98); } }
+@keyframes art-shift { to { transform:translate(4%,3%) scale(1.32); } }
+@media(prefers-reduced-motion:no-preference) {
+  .np.open .np-art { animation:art-in .4s var(--ease); }
+  .np.open .np-wash img { animation:art-shift 20s ease-in-out infinite alternate; animation-play-state:paused; }
+  .np.open.sounding .np-wash img { animation-play-state:running; }
+}
+.tabs .lyrics-expand { display:grid; place-items:center; margin-left:auto; padding:8px; }
+.tabs .lyrics-expand+.panel-x { margin-left:0; }
+.np.lyrics-full { display:block; padding:0; overflow:hidden; }
+.np.lyrics-full .np-stage { display:none; }
+.np.lyrics-full .np-panel {
+  position:absolute; inset:0; display:flex; border:0; border-radius:0; box-shadow:none; background:transparent;
+}
+.lyrics-heading,.lyrics-transport { background:color-mix(in srgb,var(--card) 86%,transparent); display:flex; align-items:center; gap:16px; }
+.lyrics-heading { min-height:78px; padding:12px clamp(14px,5vw,90px) 12px 82px; border-bottom:1px solid var(--line); }
+.lyrics-heading span { flex:1; min-width:0; }
+.lyrics-heading b,.lyrics-heading small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.lyrics-heading b { font-size:1.1rem; }
+.lyrics-heading small { color:var(--mute); }
+.lyrics-heading div { display:flex; gap:10px; align-items:center; font-weight:800; font-variant-numeric:tabular-nums; }
+.lyrics-heading button { border:var(--bw) solid; width:44px; height:44px; border-radius:50%; background:var(--card); }
+.lyrics-full .panel-body { padding:0 max(12px,calc((100vw - 900px)/2)); overscroll-behavior:contain; }
+.lyrics-full .lyrics,.lyrics-full .lrc { padding:10vh 0 42vh; }
+.lyrics-full .lyrics,.lyrics-full .lrc li button {
+  font-size:var(--lyric-size); font-weight:800; line-height:1.4; overflow-wrap:anywhere;
+}
+.lyrics-full .lyrics { padding-inline:12px; }
+.lyrics-full .lrc li button { color:var(--ink); opacity:.68; }
+.lyrics-full .lrc li.on button { color:var(--ink); opacity:1; background:var(--yellow); }
+.lyrics-full .lrc li.on button:hover { background:var(--yellow); }
+.lyrics-transport { padding:12px 5vw max(12px,env(safe-area-inset-bottom)); justify-content:center; border-top:1px solid var(--line); }
+.lyrics-transport .wave-row { max-width:540px; }
+.search .open-commands { display:block; width:auto; padding:0 8px; height:28px; border:1px solid var(--line); border-radius:8px; font-weight:700; font-size:.8rem; color:var(--mute); }
+.modal-box:has(#quick-choices) { width:min(560px,94vw); }
+.command-heading { display:flex; justify-content:space-between; gap:10px; align-items:center; margin-bottom:12px; }
+.command-heading h2 { margin:0; }
+.command-heading button { display:grid; place-items:center; min-width:36px; height:36px; }
+#quick-choices { margin:12px 0; max-height:48vh; overflow-y:auto; overscroll-behavior:contain; }
+#quick-choices button { display:flex; width:100%; gap:12px; align-items:center; text-align:left; padding:10px 12px; border-radius:12px; min-height:46px; font-weight:700; }
+#quick-choices button:hover { background:var(--lav); }
+#quick-choices [aria-selected=true] { background:var(--mint); }
+#quick-choices span { overflow-wrap:anywhere; flex:1; min-width:0; }
+#quick-choices kbd { border:1px solid var(--line); font-size:.78rem; }
+.command-hint { font-size:.84rem; font-weight:600; color:var(--mute); }
+@media(max-width:860px){
+  .search .open-commands { display:none; }
+  .lyrics-transport { flex-direction:column; gap:4px; padding-top:4px; }
+  .lyrics-heading { padding-left:72px; gap:8px; }
+  .lyrics-heading div { gap:6px; }
+  .lyrics-heading button { width:38px; height:38px; }
+  .np-panel .tabs { padding:8px; gap:2px; }
+  .np-panel .tabs button { padding-inline:9px; font-size:.9rem; }
+}
+@media(max-height:480px) {
+  .lyrics-heading { min-height:60px; padding-block:6px; }
+  .lyrics-full .np-close { top:7px; }
+  .lyrics-transport { flex-direction:row; padding-block:4px; }
+}
+.np-stage { padding-block:26px 14px; gap:clamp(10px,1.9vh,18px); }
+.np-art { width:min(64vw,39vh,400px); }
+.np-tools button.song-more { padding:0; }
+@media(max-width:860px) {
+  .mini { --w:min(420px,calc(100vw - 16px),calc(100dvh - 175px)); }
+}
+@media(max-height:440px) {
+  .mini { --w:min(315px,calc(100vw - 16px),calc(100dvh - 20px)); bottom:10px; }
+}
+
+.wave-bars { gap:min(2px,.8%); overflow:hidden; }
+.wave-bars i { min-width:0; max-width:none; }

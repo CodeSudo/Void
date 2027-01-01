@@ -1,3 +1,4 @@
+import { useSwipe } from './useSwipe';
 import type { Artwork, Track, PlaybackSnapshot } from '../domain/music';
 import { useEffect, useId, useRef } from 'react';
 import { Ic } from '../ui/icons';
@@ -20,6 +21,7 @@ interface MiniProps extends Omit<PlaybackSnapshot, 'position'> {
     time(sec: number): string;
     playableTime(song: Track): number;
   };
+  onExpand(): void;
   onClose(): void;
   onToggle(): void;
   onPrev(): void;
@@ -47,6 +49,7 @@ export default function MiniPlayer({
   pos,
   setPos,
   h,
+  onExpand,
   onClose,
   onToggle,
   onPrev,
@@ -64,6 +67,7 @@ export default function MiniPlayer({
   const drag = useRef<{ sx: number; sy: number; ox: number; oy: number; rect: DOMRect } | null>(null);
   const turn = useRef<{ x: number; v: number } | null>(null);
   const has = !!song;
+  const swipe = useSwipe(onPrev, onNext, onExpand);
   const pct = Math.round(volume * 100);
   const { start, items } = windowOf(queue, qIndex);
   const art = has ? h.img(song.image) : '';
@@ -154,12 +158,19 @@ export default function MiniPlayer({
         </text>
       </svg>
 
-      <div className={`mini-disc${has ? '' : ' empty'}`}>
+      <button
+        type="button"
+        disabled={!has}
+        aria-label="Expand mini player"
+        className={`mini-disc${has ? '' : ' empty'}`}
+        {...swipe}
+        onClick={onExpand}
+      >
         <div
           className={`mini-art${isPlaying ? '' : ' paused'}`}
           style={art ? { '--art': `url(${JSON.stringify(art)})` } : undefined}
         />
-      </div>
+      </button>
 
       <div className="mini-bracket" aria-hidden="true" />
       <div className="mini-hub" aria-hidden="true" />
@@ -222,9 +233,9 @@ export default function MiniPlayer({
               <span className="v" aria-hidden="true">{`VOL ${pct}`}</span>
             </header>
             {has ? (
-              <div className="mini-cover">
-                <img src={art} alt="" />
-              </div>
+              <button className="mini-cover" aria-label="Expand artwork" {...swipe} onClick={onExpand}>
+                <img src={art} draggable={false} alt="" />
+              </button>
             ) : (
               <div className="mini-cover empty">
                 <Ic.disc s="2.4em" />
@@ -303,10 +314,10 @@ export default function MiniPlayer({
                   <small>Standing by</small>
                 )}
               </div>
-              <button aria-label="Previous" disabled={!has} onClick={onPrev}>
+              <button aria-label="Previous" disabled={qIndex <= 0} onClick={onPrev}>
                 <Ic.prev s="1.1em" />
               </button>
-              <button aria-label="Next" disabled={!has} onClick={onNext}>
+              <button aria-label="Next" disabled={!has || qIndex + 1 >= queue.length} onClick={onNext}>
                 <Ic.next s="1.1em" />
               </button>
             </footer>

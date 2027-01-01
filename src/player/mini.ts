@@ -26,3 +26,10 @@ export function dragDelta(rect: DOMRect, dx: number, dy: number, vw: number, vh:
     dy: clamp(dy, margin - rect.top, vh - margin - rect.bottom),
   };
 }
+
+export function swipeDirection(dx: number, dy: number, elapsed: number) {
+  if (elapsed > 500 || elapsed < 0) return null;
+  if (Math.abs(dx) >= 46 && Math.abs(dx) > Math.abs(dy) * 1.4) return dx < 0 ? 'next' : 'previous';
+  if (dy <= -46 && -dy > Math.abs(dx) * 1.4) return 'expand';
+  return null;
+}

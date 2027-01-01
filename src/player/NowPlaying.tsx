@@ -1,3 +1,4 @@
+import { useSwipe } from './useSwipe';
 import { RoomButton } from './RoomControls';
 import type { RoomControls } from './useRoom';
 import { SongButton } from '../actions/SongButton';
@@ -18,7 +19,10 @@ import type { Selection } from '../catalog/useSelection';
 import { subtitle, sourceName, trackNote } from '../catalog/labels';
 import { SPEEDS, SLEEP } from './controls';
 
+export type PlayerPanel = 'queue' | 'lyrics' | 'full';
 interface Props {
+  panel: PlayerPanel;
+  setPanel(p: PlayerPanel): void;
   player: Player;
   roomControls?: RoomControls;
   collection: CollectionActions;
@@ -31,6 +35,8 @@ interface Props {
   setPop: (open: boolean) => void;
 }
 export function NowPlaying({
+  panel,
+  setPanel,
   roomControls,
   player,
   collection,
@@ -71,14 +77,33 @@ export function NowPlaying({
   } = player;
   const { openArtistOf } = selection;
   const { isLiked, toggleLike, openNewPlaylist } = collection;
-  const [panel, setPanel] = useState<'queue' | 'lyrics'>('queue');
-
-  const openPanel = (p: 'queue' | 'lyrics') => {
+  const full = panel === 'full' && theaterMode;
+  const [textSize, setTextSize] = useState(() => {
+    const size = Number(readSetting('void_lyrics_size'));
+    return Number.isInteger(size) && size >= 20 && size <= 56 ? size : 32;
+  });
+  const resizeLyrics = (delta: number) => {
+    const size = Math.max(20, Math.min(56, textSize + delta));
+    setTextSize(size);
+    writeSetting('void_lyrics_size', String(size));
+  };
+  const expand = () => {
+    if (currentSong) {
+      setTheaterMode(true);
+      setPop(false);
+    }
+  };
+  const swipe = useSwipe(
+    () => playSong(queue, qIndex - 1),
+    () => playSong(queue, qIndex + 1),
+    expand,
+  );
+  const openPanel = (p: PlayerPanel) => {
     setTheaterMode(true);
     setPanel(p);
     setPop(true);
   };
-  const { lyricsData, retryLyrics } = useLyrics(currentSong, panel === 'lyrics' && theaterMode);
+  const { lyricsData, retryLyrics } = useLyrics(currentSong, panel !== 'queue' && theaterMode);
 
   const [miniPos, setMiniPos] = useState(() => {
     try {
@@ -100,10 +125,21 @@ export function NowPlaying({
 
   const playerDialog = useRef<HTMLElement>(null);
   const closePlayer = () => {
+    if (full) {
+      setPanel('lyrics');
+      requestAnimationFrame(() =>
+        playerDialog.current?.querySelector<HTMLButtonElement>('.lyrics-expand')?.focus(),
+      );
+      return;
+    }
     setTheaterMode(false);
     setPop(false);
   };
   useDialogFocus(playerDialog, theaterMode, closePlayer);
+  useEffect(() => {
+    if (full) playerDialog.current?.querySelector<HTMLButtonElement>('.np-close')?.focus();
+    if (!theaterMode && panel === 'full') setPanel('lyrics');
+  }, [full, theaterMode, panel, setPanel]);
 
   const pct = duration ? (progress / duration) * 100 : 0;
 
@@ -168,7 +204,7 @@ export function NowPlaying({
         <div className="dock" data-song>
           <span className={`sticker ${isPlaying ? 's-mint' : 's-peach'}`}>{isPlaying ? 'Playing' : 'Paused'}</span>
           <i className="dock-line" style={{ width: `${pct}%` }} />
-          <button className="dock-track" onClick={() => setTheaterMode(true)} aria-label="Open now playing">
+          <button className="dock-track" {...swipe} onClick={expand} aria-label="Open now playing">
             <img src={getImg(currentSong.image)} alt="" />
             <span className="meta">
               <b>{getName(currentSong)}</b>
@@ -246,6 +282,7 @@ export function NowPlaying({
           pos={miniPos}
           setPos={setMiniPos}
           h={{ name: getName, desc: subtitle, img: getImg, time: formatTime, playableTime }}
+          onExpand={expand}
           onClose={() => setMini(false)}
           onToggle={togglePlay}
           onPrev={() => playSong(queue, qIndex - 1)}
@@ -266,17 +303,27 @@ export function NowPlaying({
         tabIndex={-1}
         aria-modal={theaterMode || undefined}
         inert={theaterMode ? undefined : ''}
-        className={`np${theaterMode ? ' open' : ''}${pop ? ' pop' : ''}`}
+        className={`np${theaterMode ? ' open' : ''}${pop ? ' pop' : ''}${full ? ' lyrics-full' : ''}${isPlaying ? ' sounding' : ''}`}
+        style={{ '--lyric-size': textSize + 'px' }}
         aria-hidden={!theaterMode}
         aria-label="Now playing"
       >
-        <button className="np-close" aria-label="Close now playing" onClick={closePlayer}>
+        {theaterMode && currentSong?.image && (
+          <div className="np-wash" aria-hidden="true">
+            <img key={getImg(currentSong.image)} alt="" src={getImg(currentSong.image)} />
+          </div>
+        )}
+        <button
+          className="np-close"
+          aria-label={full ? 'Exit fullscreen lyrics' : 'Close now playing'}
+          onClick={closePlayer}
+        >
           <Ic.down s={26} />
         </button>
         {currentSong && (
           <>
             <div className="np-stage" data-song>
-              <div className="np-art">
+              <div className="np-art" key={getImg(currentSong.image)}>
                 <img src={getImg(currentSong.image)} alt="" />
                 <span className={`sticker ${isPlaying ? 's-yellow' : 's-peach'}`}>
                   {isPlaying ? 'Now playing' : 'Paused'}
@@ -345,27 +392,55 @@ export function NowPlaying({
               </div>
             </div>
             <aside className="np-panel">
-              <div className="tabs" role="tablist">
-                <button
-                  role="tab"
-                  aria-selected={panel === 'queue'}
-                  className={panel === 'queue' ? 'on' : ''}
-                  onClick={() => setPanel('queue')}
-                >
-                  Up next ({queue.length})
-                </button>
-                <button
-                  role="tab"
-                  aria-selected={panel === 'lyrics'}
-                  className={panel === 'lyrics' ? 'on' : ''}
-                  onClick={() => openPanel('lyrics')}
-                >
-                  Lyrics
-                </button>
-                <button className="panel-x" aria-label="Close panel" onClick={() => setPop(false)}>
-                  <Ic.x s={20} />
-                </button>
-              </div>
+              {full ? (
+                <header className="lyrics-heading">
+                  <span>
+                    <b>{getName(currentSong)}</b>
+                    <small>{getDesc(currentSong)}</small>
+                  </span>
+                  <div role="group" aria-label="Lyrics text size">
+                    <button aria-label="Smaller lyrics" disabled={textSize <= 20} onClick={() => resizeLyrics(-4)}>
+                      A−
+                    </button>
+                    <output aria-label="Text size">{textSize}</output>
+                    <button aria-label="Larger lyrics" disabled={textSize >= 56} onClick={() => resizeLyrics(4)}>
+                      A+
+                    </button>
+                  </div>
+                </header>
+              ) : (
+                <div className="tabs" role="tablist">
+                  <button
+                    role="tab"
+                    aria-selected={panel === 'queue'}
+                    className={panel === 'queue' ? 'on' : ''}
+                    onClick={() => setPanel('queue')}
+                  >
+                    Up next ({queue.length})
+                  </button>
+                  <button
+                    role="tab"
+                    aria-selected={panel === 'lyrics'}
+                    className={panel === 'lyrics' ? 'on' : ''}
+                    onClick={() => openPanel('lyrics')}
+                  >
+                    Lyrics
+                  </button>
+                  {panel === 'lyrics' && (
+                    <button
+                      className="lyrics-expand"
+                      title="Fullscreen lyrics"
+                      aria-label="Fullscreen lyrics"
+                      onClick={() => openPanel('full')}
+                    >
+                      <Ic.expand s={20} />
+                    </button>
+                  )}
+                  <button className="panel-x" aria-label="Close panel" onClick={() => setPop(false)}>
+                    <Ic.x s={20} />
+                  </button>
+                </div>
+              )}
               {panel === 'queue' && queue.length > 0 && (
                 <div className="queue-save">
                   {player.edits.length > 0 && (
@@ -393,9 +468,16 @@ export function NowPlaying({
                   </button>
                 </div>
               )}
-              <div className="panel-body">
-                {panel === 'lyrics' ? (
-                  <Lyrics data={lyricsData} time={progress} canSeek onSeek={seekTo} onRetry={retryLyrics} />
+              <div className="panel-body" key={panel}>
+                {panel !== 'queue' ? (
+                  <Lyrics
+                    size={full ? textSize : undefined}
+                    data={lyricsData}
+                    time={progress}
+                    canSeek
+                    onSeek={seekTo}
+                    onRetry={retryLyrics}
+                  />
                 ) : (
                   <QueueList
                     queue={queue}
@@ -410,6 +492,12 @@ export function NowPlaying({
                   />
                 )}
               </div>
+              {full && (
+                <footer className="lyrics-transport">
+                  {scrub}
+                  {ctl}
+                </footer>
+              )}
             </aside>
           </>
         )}

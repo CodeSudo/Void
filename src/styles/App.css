@@ -596,7 +596,10 @@ kbd { padding: 4px 10px; border: var(--bw) solid var(--ink); border-radius: 8px;
 .mini-now .t { flex: 1; }
 .mini-now button { min-width: 2.2em; }
 @media (max-width: 860px) { .mini { right: 50%; margin-right: calc(var(--w) / -2); bottom: calc(150px + env(safe-area-inset-bottom)); transform: none !important; } .mini-slab { cursor: default; } }
-@media (max-width: 419px) { .mini, .mini-toggle { display: none; } }
+@media (max-width: 419px) {
+  .mini-toggle { width:40px; height:40px; }
+  .mini .mini-screw { width:4em; height:4em; }
+}
 @media (pointer: coarse) { .mini-ctl button, .mini-now button { height: 2.4em; min-width: 3em; } .mini-ctl .go { width: 2.6em; height: 2.6em; } }
 
 .mini-scrub { background: linear-gradient(to right, #e8e9ee var(--p, 0%), #3a3c43 var(--p, 0%)); }
