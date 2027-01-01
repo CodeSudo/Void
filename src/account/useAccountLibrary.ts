@@ -1,3 +1,4 @@
+import { readAlbums, type SavedAlbum } from '../library/albums';
 import { deletion, canRecover, expirePlaylist, type DeletedPlaylist } from '../library/recovery';
 import { useDeviceLibrary } from '../offline/useDeviceLibrary';
 import { useOnline } from '../platform/pwa';
@@ -33,9 +34,10 @@ export default function useAccountLibrary(user: Pick<User, 'uid' | 'email'>) {
   const [likedSongs, setLikedSongs] = useState<Track[]>([]);
   const [userPlaylists, setUserPlaylists] = useState<Playlist[]>([]);
   const [followed, setFollowed] = useState<Artist[]>([]);
+  const [albums, setAlbums] = useState<SavedAlbum[]>([]);
   const live = useMemo(
-    () => ({ liked: likedSongs, playlists: userPlaylists, followed }),
-    [likedSongs, userPlaylists, followed],
+    () => ({ liked: likedSongs, playlists: userPlaylists, followed, albums }),
+    [likedSongs, userPlaylists, followed, albums],
   );
   const device = useDeviceLibrary(uid, online, live, profileReady, listsReady);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -114,11 +116,12 @@ export default function useAccountLibrary(user: Pick<User, 'uid' | 'email'>) {
           return;
         }
         const data = snapshot.data();
-        const signature = JSON.stringify([data.likedSongs, data.followedArtists]);
+        const signature = JSON.stringify([data.likedSongs, data.followedArtists, data.savedAlbums]);
         if (lastLibrary !== signature) {
           lastLibrary = signature;
           setFollowed(trackList(data.followedArtists).map((a) => ({ ...a, id: String(a.id) })));
           setLikedSongs(trackList(data.likedSongs));
+          setAlbums(readAlbums(data.savedAlbums));
           setProfileReady(true);
         }
         if (initialized) return;
@@ -145,6 +148,7 @@ export default function useAccountLibrary(user: Pick<User, 'uid' | 'email'>) {
   return {
     device,
     deleted,
+    albums: device.shown.albums ?? [],
     likedSongs: device.shown.liked,
     setLikedSongs,
     userPlaylists: device.shown.playlists,

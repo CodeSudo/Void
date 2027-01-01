@@ -73,7 +73,7 @@ export function useSelection(
       return;
     }
     if (itemType === 'playlist_custom') return openLocal({ ...item, custom: true });
-    const id = startSelection(item);
+    const id = startSelection(itemType === 'album' ? { ...item, type: 'album' } : item);
     const mood = itemType === 'mood';
     setTab(mood ? 'mood' : 'details');
     setLoading(true);

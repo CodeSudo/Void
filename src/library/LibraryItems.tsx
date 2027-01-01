@@ -1,3 +1,4 @@
+import { getDesc } from '../domain/display';
 import { PlaylistCover } from './PlaylistAppearance';
 import { FolderBar, useFolders } from './FolderBar';
 import { playlistKey } from './folders';
@@ -11,6 +12,7 @@ import { unavailable } from '../domain/tracks';
 
 const labels = {
   playlists: 'Find a playlist, song or artist',
+  albums: 'Find an album or artist',
   artists: 'Find an artist',
   liked: 'Find a liked song or artist',
   recent: 'Find a recent song or artist',
@@ -29,7 +31,13 @@ export default function LibraryItems({
   play,
   shuffle,
   personal,
+  removeAlbum,
+  savingAlbum,
+  online,
 }: {
+  removeAlbum(album: Track): void;
+  savingAlbum: boolean;
+  online: boolean;
   personal: Personal;
   tab: keyof typeof labels;
   items: CatalogItem[];
@@ -136,6 +144,35 @@ export default function LibraryItems({
             </div>
           ))}
         </div>
+      ) : tab === 'albums' ? (
+        matches.length ? (
+          <>
+            {!online && <p className="hint">Connect to open album tracks.</p>}
+            <div className="grid lib">
+              {matches.map((album) => (
+                <div className="playlist-card" key={album.id}>
+                  <button className="card" disabled={!online} onClick={() => open(album, 'album')}>
+                    <span className="cover">
+                      <img src={image(album.image)} alt="" loading="lazy" />
+                    </span>
+                    <b>{name(album)}</b>
+                    <small>{[getDesc(album), album.year].filter(Boolean).join(' · ') || 'Album'}</small>
+                  </button>
+                  <button
+                    className="pin-list"
+                    aria-label={'Remove ' + name(album) + ' from saved albums'}
+                    disabled={savingAlbum}
+                    onClick={() => removeAlbum(album)}
+                  >
+                    <Ic.check s={17} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : (
+          <p className="empty">Open an album and choose Save album to keep it here.</p>
+        )
       ) : tab === 'artists' ? (
         matches.length ? (
           <div className="grid lib">

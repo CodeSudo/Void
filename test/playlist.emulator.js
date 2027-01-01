@@ -1,3 +1,4 @@
+import { albumRef } from '../src/library/albums.ts';
 import { archivePlaylist, deletion, expirePlaylist, restorePlaylist } from '../src/library/recovery.ts';
 import { addYearPlay } from '../src/library/listening.ts';
 // Run from integration/firestore.mjs after loading the rules. Use the app's Firebase
@@ -47,6 +48,20 @@ try {
   await sync(like);
   await sync(like);
   assert.equal((await getDoc(user)).data().likedSongs.length, 1);
+  const album = { kind: 'album', album: albumRef({ ...songs[0], id: 'release' }), saved: true };
+  await Promise.all([sync(album), sync({ ...album, album: { ...album.album, id: 'other' } })]);
+  await sync({ ...album, album: { ...album.album, name: 'New spelling' } });
+  const bookmarks = (await getDoc(user)).data();
+  assert.equal(bookmarks.savedAlbums.length, 2);
+  assert.equal(bookmarks.likedSongs.length, 1);
+  assert.ok(bookmarks.savedAlbums.every((a) => !a.downloadUrl));
+  await sync({ ...album, saved: false });
+  await sync({ ...album, saved: false });
+  assert.deepEqual(
+    (await getDoc(user)).data().savedAlbums.map((a) => a.id),
+    ['other'],
+  );
+  console.log('PASS – concurrent album bookmarks, retry and removal');
   await sync({ ...like, liked: false });
   assert.deepEqual((await getDoc(user)).data().likedSongs, []);
   await sync({ kind: 'create', id: ref.id, name: 'Offline', songs: songs.slice(0, 3) });

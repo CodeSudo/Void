@@ -129,6 +129,13 @@ export async function checkPersonalization({ until, checkLayout, click, actions,
       document.querySelector('.row .meta b')?.textContent === 'First',
     'single album details',
   );
+  await click('Save album');
+  await until(() => document.querySelector('.detail .acts [aria-pressed=true]'), 'saved album');
+  await click('Library');
+  await click('Albums');
+  await until(() => document.querySelector('.lib .card b')?.textContent === 'Test single', 'album in library');
+  document.querySelector('.lib .card').click();
+  await until(() => document.querySelector('.detail .row .meta b')?.textContent === 'First', 'reopened album');
   await click('Home');
   await click('Customize Home');
   checkLayout('.home-editor');

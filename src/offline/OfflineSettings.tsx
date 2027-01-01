@@ -83,8 +83,8 @@ export function OfflineSettings({ device, audio }: { device: Account['device']; 
         </button>
       </div>
       <p className="hint">
-        Liked songs, artists and personal playlists stay in this browser for this account, even after sign-out.
-        Turn this off to remove the copy.
+        Liked songs, albums, artists and personal playlists stay in this browser for this account, even after
+        sign-out. Turn this off to remove the copy.
       </p>
       {device.enabled && (
         <p className="hint">
