@@ -133,7 +133,7 @@ for (const width of [390, 1280]) {
     await run(restarted);
     console.log(
       width,
-      'PASS – offline browser restart, local playback, private library, account isolation, reload and reconnect sync.',
+      'PASS – personalized Home, mood filters, folders, month view, gapless promotion, interrupted fades, offline browser restart, local playback, private library, account isolation, reload and reconnect sync.',
     );
   } finally {
     server.closeAllConnections();

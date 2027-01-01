@@ -1,3 +1,4 @@
+import { silence, fixtures, checkPersonalization } from './features.js';
 import { listFiles, readCopy, pendingChanges } from '../../src/offline/deviceStore.ts';
 import '../../src/index.tsx';
 
@@ -28,7 +29,7 @@ window.YT = {
     pauseVideo() {}
   },
 };
-window.fetch = async () => new Response(JSON.stringify({ data: { results: [] }, ads: [] }));
+window.fetch = fixtures;
 const until = async (test, label) => {
   for (let i = 0; i < 160; i++) {
     if (await test()) return;
@@ -68,29 +69,8 @@ async function test() {
     await click('Explore');
     checkLayout('.home-page');
     await click('For you');
-    // Empty PCM frames for the native audio decoder, with no music or catalog content.
-    const data = new Uint8Array(8044),
-      view = new DataView(data.buffer);
-    const tag = (i, t) => data.set(new TextEncoder().encode(t), i);
-    tag(0, 'RIFF');
-    tag(8, 'WAVEfmt ');
-    tag(36, 'data');
-    for (const [i, v] of [
-      [4, 8036],
-      [16, 16],
-      [24, 8000],
-      [28, 8000],
-      [40, 8000],
-    ])
-      view.setUint32(i, v, true);
-    for (const [i, v] of [
-      [20, 1],
-      [22, 1],
-      [32, 1],
-      [34, 8],
-    ])
-      view.setUint16(i, v, true);
-    data.fill(128, 44);
+    await checkPersonalization({ until, checkLayout, click, actions });
+    const data = silence(1);
     await click('On this device');
     const input = document.querySelector('.device-files input[type=file]');
     const transfer = new DataTransfer();
@@ -128,6 +108,10 @@ async function test() {
     await until(
       () => document.querySelector('.playlist-card b')?.textContent === 'Device test',
       'offline playlist',
+    );
+    await until(
+      () => document.querySelector('.folder-select')?.selectedOptions[0]?.textContent === 'Commute',
+      'restored playlist assignment',
     );
     await click('Liked songs');
     const unlike = document.querySelector('[aria-label="Remove from liked songs"]');

@@ -1,0 +1,129 @@
+// The synthetic catalog only exposes local, silent PCM data to Chrome's decoder.
+export function silence(seconds) {
+  const length = seconds * 8000;
+  // Empty PCM frames for the native audio decoder, with no music or catalog content.
+  const data = new Uint8Array(44 + length),
+    view = new DataView(data.buffer);
+  const tag = (i, t) => data.set(new TextEncoder().encode(t), i);
+  tag(0, 'RIFF');
+  tag(8, 'WAVEfmt ');
+  tag(36, 'data');
+  for (const [i, v] of [
+    [4, 36 + length],
+    [16, 16],
+    [24, 8000],
+    [28, 8000],
+    [40, length],
+  ])
+    view.setUint32(i, v, true);
+  for (const [i, v] of [
+    [20, 1],
+    [22, 1],
+    [32, 1],
+    [34, 8],
+  ])
+    view.setUint16(i, v, true);
+  data.fill(128, 44);
+
+  return data;
+}
+const made = [];
+window.Audio = new Proxy(window.Audio, {
+  construct(target, args) {
+    const audio = new target(...args);
+    made.push(audio);
+    return audio;
+  },
+});
+const year = new Date().getFullYear();
+const songs = ['First', 'Second'].map((name, i) => ({
+  id: 'r' + i,
+  name,
+  year,
+  language: 'Hindi',
+  primaryArtists: 'Sample',
+  source: 'saavn',
+  duration: 6,
+  downloadUrl: [{ url: URL.createObjectURL(new Blob([silence(6)], { type: 'audio/wav' })) }],
+}));
+export async function fixtures(url) {
+  if (String(url).includes('/artists?id=artist&sortBy=latest'))
+    return Response.json({ data: { topSongs: songs, singles: [songs[0]] } });
+  if (String(url).includes('/search/songs?query=tamil'))
+    return Response.json({ data: { results: [songs[0], { ...songs[1], language: 'tamil' }] } });
+  return Response.json({ data: { results: [] }, ads: [] });
+}
+function change(selector, value) {
+  const el = document.querySelector(selector);
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, value);
+  el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+}
+const byLabel = (label) => document.querySelector('[aria-label="' + label + '"]');
+export async function checkPersonalization({ until, checkLayout, click, actions }) {
+  await until(() => byLabel('Play First by Sample'), 'new releases');
+  if (document.querySelectorAll('.releases .card').length !== 2) throw Error('Release duplicates');
+  await click('Customize Home');
+  checkLayout('.home-editor');
+  byLabel('Move Jump back in up').click();
+  await until(() => byLabel('Move Jump back in up').disabled, 'section order');
+  const mood = [...document.querySelectorAll('.home-editor label')].find((el) => el.textContent === 'Mood mixes');
+  mood.click();
+  await click('Done');
+  change('[aria-label="Mix language"]', 'tamil');
+  await click('Chill');
+  await until(() => byLabel('Play Tamil Chill mix'), 'localized mood mix');
+  if (!document.querySelector('.mood-result').textContent.includes('1 song ·'))
+    throw Error('Language leaked into mix');
+  checkLayout('.mood-builder');
+  await click('Playlists');
+  await click('New folder');
+  change('[aria-label="Folder name"]', 'Commute');
+  await click('Create folder');
+  const id = document.querySelector('.folder-select')?.options[1]?.value;
+  if (!id) throw Error('No folder');
+  change('.folder-select', id);
+  await click('Commute · 1');
+  change('[aria-label="Organize playlists"]', 'source');
+  await click('YouTube · 1');
+  checkLayout('.folder-bar');
+  change('[aria-label="Organize playlists"]', 'manual');
+  await click('Recaps');
+  await until(() => byLabel('Recap period'), 'recaps');
+  change('[aria-label="Recap period"]', '0');
+  await until(() => document.querySelectorAll('.day-grid .played').length === 2, 'month activity');
+  checkLayout('.year-review');
+  await click('Home');
+  await until(() => document.querySelector('.mood-builder'), 'saved Home sections');
+
+  const stream = (i) => made.find((el) => !el.ended && el.getAttribute('src') === songs[i].downloadUrl[0].url);
+  const start = async () => {
+    await until(() => byLabel('Play First by Sample'), 'first song');
+    byLabel('Play First by Sample').click();
+    await until(() => stream(0)?.currentTime > 0 && stream(1)?.readyState >= 3, 'preloaded next track');
+  };
+  await start();
+  const prepared = stream(1);
+  stream(0).currentTime = 5.8;
+  await until(
+    () => prepared.currentTime > 0 && !prepared.paused && navigator.mediaSession.metadata?.title === 'Second',
+    'gapless element promotion',
+  );
+  actions.get('pause')();
+  byLabel('Settings and account').click();
+  await until(() => byLabel('Gapless playback'), 'transition settings');
+  byLabel('Gapless playback').click();
+  change('#fade-seconds', '2');
+  await until(() => document.querySelector('.fade-setting output')?.textContent === '2 s', 'fade setting');
+  await click('Home');
+  await start();
+  const outgoing = stream(0),
+    incoming = stream(1);
+  outgoing.currentTime = 4.35;
+  await until(
+    () =>
+      incoming.volume > 0 && incoming.volume < 1 && outgoing.volume < 1 && !incoming.paused && !outgoing.paused,
+    'crossfade overlap',
+  );
+  actions.get('pause')();
+  await until(() => outgoing.paused && incoming.paused && incoming.volume === 1, 'interrupted blend cleanup');
+}
