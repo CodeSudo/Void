@@ -1,3 +1,4 @@
+import { RegionalCharts } from './RegionalCharts';
 import { EditHome, MoodMix, Releases } from './HomeTools';
 import type { Section } from './personalize';
 import { distinctSections } from './homeSections';
@@ -448,6 +449,7 @@ export function HomePage({ audio, openLibrary, personal, user, feed, account, pl
       ) : explore ? (
         <>
           {featured}
+          <RegionalCharts feed={feed} selection={selection} />
           {panels.moods}
           {feedRows}
         </>
