@@ -2,9 +2,26 @@ import { listFiles, readCopy, pendingChanges } from '../../src/offline/deviceSto
 import '../../src/index.tsx';
 
 const send = window.fetch.bind(window);
+// Capture OS control callbacks while retaining Chrome's real Media Session.
+const actions = new Map();
+const register = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession);
+navigator.mediaSession.setActionHandler = (name, act) => {
+  actions.set(name, act);
+  register(name, act);
+};
 window.addEventListener('error', (event) => send('/error', { method: 'POST', body: event.message }));
 let offline = location.search === '?offline';
 Object.defineProperty(navigator, 'onLine', { get: () => !offline });
+if (offline)
+  localStorage.setItem(
+    'void_resume_sample',
+    JSON.stringify({
+      v: 1,
+      queue: [{ id: 'paused', name: 'Paused queue', source: 'youtube' }],
+      qIndex: 0,
+      position: 0,
+    }),
+  );
 window.YT = {
   Player: class {
     destroy() {}
@@ -78,6 +95,7 @@ async function test() {
     const input = document.querySelector('.device-files input[type=file]');
     const transfer = new DataTransfer();
     transfer.items.add(new File([data], 'silence.wav', { type: 'audio/wav' }));
+    transfer.items.add(new File([data], 'silence2.wav', { type: 'audio/wav' }));
     input.files = transfer.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
     await until(() => document.querySelector('[aria-label="Play silence.wav"]'), 'imported file');
@@ -86,14 +104,26 @@ async function test() {
     return;
   }
   await until(() => document.querySelector('.offline'), 'offline indicator');
-  await until(() => button('On this device · 1'), 'saved audio');
+  await until(() => button('On this device · 2'), 'saved audio');
   checkLayout('.home-page');
   if (!sessionStorage.edit) {
-    await click('On this device · 1');
+    await click('On this device · 2');
     document.querySelector('[aria-label="Play silence.wav"]').click();
     await until(() => document.querySelector('.file-dock audio')?.currentTime > 0, 'offline playback');
     checkLayout('.file-dock');
+    const audio = document.querySelector('.file-dock audio');
+    const title = () => navigator.mediaSession.metadata?.title;
+    await until(() => title() === 'silence.wav', 'device file media session');
+    actions.get('pause')();
+    if (!audio.paused) throw Error('Headset pause was ignored');
+    actions.get('play')();
+    await until(() => !audio.paused, 'headset play');
+    actions.get('nexttrack')();
+    await until(() => title() === 'silence2.wav', 'headset next file');
+    actions.get('previoustrack')();
+    await until(() => title() === 'silence.wav', 'headset previous file');
     document.querySelector('[aria-label="Close file player"]').click();
+    await until(() => title() === 'Paused queue' && audio.paused, 'restored catalog session');
     await click('Playlists');
     await until(
       () => document.querySelector('.playlist-card b')?.textContent === 'Device test',

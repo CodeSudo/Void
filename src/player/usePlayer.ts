@@ -12,7 +12,6 @@ import { readSetting, writeSetting } from '../library/library';
 import { createEq, fadeVolume, cancelFade, EQ_PRESETS } from './audioFx';
 import { useHandoff } from './useHandoff';
 import { useListeningStats } from './useListeningStats';
-import { useMediaSession } from './useMediaSession';
 import { useAdBreak } from './useAdBreak';
 import { usePlaybackControls } from './usePlaybackControls';
 import { useYouTubePlayer } from './useYouTubePlayer';
@@ -67,6 +66,7 @@ export function usePlayer({
   const audioRef = useAudioElement();
   const preloaderRef = useAudioElement();
   const altAudioRef = useAudioElement();
+  const deviceAudioRef = useRef<HTMLAudioElement>(null);
 
   const playbackRequest = useRef(0);
   // Player State
@@ -106,7 +106,10 @@ export function usePlayer({
   const { volume, speed, muted, sleepMin, applySleep, applySpeed, toggleMute, changeVol } = usePlaybackControls(
     audioRef,
     ytPlayerRef,
-    () => requestPlayback(false),
+    () => {
+      deviceAudioRef.current?.pause();
+      requestPlayback(false);
+    },
   );
   const ads = useAdBreak<PlayRequest>(user.uid, () => {
     ++playbackRequest.current;
@@ -381,16 +384,6 @@ export function usePlayer({
       }
     }
   }, [qIndex, queue, quality, connectionChange]);
-
-  useMediaSession(currentSong, {
-    playing: isPlaying,
-    requestPlayback,
-    previous: () => playSong(queue, qIndex - 1),
-    next: () => playSong(queue, qIndex + 1),
-  });
-  useEffect(() => {
-    document.title = currentSong ? `${getName(currentSong)} • Void` : 'Void Music';
-  }, [currentSong]);
 
   const [seekVersion, markSeek] = useReducer((x: number) => x + 1, 0);
   const seekTo = (t: number, fromRoom = false) => {
@@ -809,6 +802,7 @@ export function usePlayer({
   }, []);
 
   return {
+    deviceAudioRef,
     queue,
     qIndex,
     currentSong,

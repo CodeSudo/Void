@@ -1,3 +1,4 @@
+import { useMediaSession } from '../player/useMediaSession';
 import { DeviceDock, useDeviceAudio } from '../offline/DeviceAudio';
 import SpotifyImport from '../library/SpotifyImport';
 import { useRoom, type Room } from '../player/useRoom';
@@ -122,6 +123,7 @@ function Workspace({
   });
 
   const deviceAudio = useDeviceAudio(user.uid, player);
+  useMediaSession(player, deviceAudio);
   const roomControls = useRoom(user.uid, player, room, setRoom, privateMode);
   const { currentSong, isPlaying, ad, finishAd, prepareSignOut } = player;
   const collection = useCollectionActions(user, account, active, () => {
@@ -146,7 +148,7 @@ function Workspace({
     () => {
       if (!theaterMode) searchRef.current?.focus();
     },
-    !!deviceAudio.current,
+    deviceAudio,
   );
 
   const lastMain = useRef<Tab>('home');

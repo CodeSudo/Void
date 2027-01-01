@@ -19,7 +19,7 @@ export function useDeviceAudio(uid: string, player: Player) {
   const [current, setCurrent] = useState<FileInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
-  const audio = useRef<HTMLAudioElement>(null);
+  const audio = player.deviceAudioRef;
   const request = useRef(0);
   const url = useRef('');
   const index = files.findIndex((item) => item.id === current?.id);
@@ -46,6 +46,17 @@ export function useDeviceAudio(uid: string, player: Player) {
     void load().catch(() => setProblem('This browser can’t store audio. Allow site storage and try again.'));
   }, [uid]);
   useLayoutEffect(() => release, [uid]);
+  useEffect(() => {
+    if (audio.current) audio.current.volume = player.volume;
+  }, [audio, player.volume]);
+  useEffect(() => {
+    if (audio.current) audio.current.muted = player.muted;
+  }, [audio, player.muted]);
+  useEffect(() => {
+    if (!audio.current) return;
+    audio.current.defaultPlaybackRate = player.speed;
+    audio.current.playbackRate = player.speed;
+  }, [audio, player.speed]);
   useEffect(() => {
     if (player.isPlaying || player.ad || player.buffering) close();
   }, [player.isPlaying, player.ad, player.buffering]);
@@ -115,7 +126,27 @@ export function useDeviceAudio(uid: string, player: Player) {
       setBusy(false);
     }
   }
+  function step(offset: number) {
+    if (index >= 0 && files[index + offset]) void play(files[index + offset]);
+  }
+  const transport = {
+    get playing() {
+      return !!audio.current && !audio.current.paused;
+    },
+    requestPlayback(playing: boolean) {
+      const el = audio.current;
+      if (!el || !url.current) return;
+      if (!playing) el.pause();
+      else
+        void el.play().catch(() => {
+          if (el.src === url.current && url.current) toast.error('Couldn’t resume this file.');
+        });
+    },
+    next: () => step(1),
+    previous: () => step(-1),
+  };
   return {
+    transport,
     files,
     current,
     index,
@@ -133,26 +164,19 @@ export function useDeviceAudio(uid: string, player: Player) {
 export type DeviceAudio = ReturnType<typeof useDeviceAudio>;
 
 export function DeviceDock({ device }: { device: DeviceAudio }) {
-  const { current, index, files, play } = device;
+  const { current, index, files, transport } = device;
   return (
     <div className="dock file-dock" hidden={!current}>
       <div className="meta">
         <small>On this device</small>
         <b>{current?.name}</b>
       </div>
-      <audio
-        controls
-        ref={device.audio}
-        preload="metadata"
-        onEnded={() => {
-          if (files[index + 1]) void play(files[index + 1]);
-        }}
-      />
+      <audio controls ref={device.audio} preload="metadata" onEnded={transport.next} />
       <div className="file-actions">
-        <button aria-label="Previous file" disabled={index <= 0} onClick={() => play(files[index - 1])}>
+        <button aria-label="Previous file" disabled={index <= 0} onClick={transport.previous}>
           <Ic.prev />
         </button>
-        <button aria-label="Next file" disabled={!files[index + 1]} onClick={() => play(files[index + 1])}>
+        <button aria-label="Next file" disabled={!files[index + 1]} onClick={transport.next}>
           <Ic.next />
         </button>
         <button aria-label="Close file player" onClick={device.close}>
