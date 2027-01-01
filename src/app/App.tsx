@@ -1,3 +1,4 @@
+import { DeviceDock, useDeviceAudio } from '../offline/DeviceAudio';
 import SpotifyImport from '../library/SpotifyImport';
 import { useRoom, type Room } from '../player/useRoom';
 import { RoomBanner, RoomDialog } from '../player/RoomControls';
@@ -85,7 +86,7 @@ function Workspace({
 
   const account = useAccountLibrary(user);
   const { addToHistory, stats, setStats } = account;
-  const feed = useHomeFeed();
+  const feed = useHomeFeed(account.device.online);
   const personal = usePersonal(user.uid);
   const [room, setRoom] = useState<Room | null>(null);
   const following = room?.role === 'guest';
@@ -121,6 +122,7 @@ function Workspace({
     },
   });
 
+  const deviceAudio = useDeviceAudio(user.uid, player);
   const roomControls = useRoom(user.uid, player, room, setRoom, privateMode);
   const { currentSong, isPlaying, ad, finishAd, prepareSignOut } = player;
   const collection = useCollectionActions(user, account, active, () => {
@@ -140,9 +142,13 @@ function Workspace({
   );
 
   const { source, searchQuery, searchRef, changeSearch, doSearch } = search;
-  useShortcuts(player, () => {
-    if (!theaterMode) searchRef.current?.focus();
-  });
+  useShortcuts(
+    player,
+    () => {
+      if (!theaterMode) searchRef.current?.focus();
+    },
+    !!deviceAudio.current,
+  );
 
   const lastMain = useRef<Tab>('home');
 
@@ -264,7 +270,16 @@ function Workspace({
             {!online && (
               <p className="offline" role="status">
                 <Ic.wifiOff s={16} />
-                You’re offline. Search, streaming and sign-in need a connection.
+                You’re offline.{' '}
+                <button
+                  className="link-btn"
+                  onClick={() => {
+                    collection.setLibTab('device');
+                    setTab('library');
+                  }}
+                >
+                  Play saved audio
+                </button>
               </p>
             )}
           </header>
@@ -285,6 +300,16 @@ function Workspace({
               </button>
             </div>
           )}
+          {account.device.pending.length > 0 && (
+            <div role="status" className="session-bar">
+              {account.device.syncing
+                ? 'Syncing library…'
+                : account.device.pending.length + ' library edits waiting to sync'}
+              <button className="link-btn" onClick={() => setTab('profile')}>
+                Storage settings
+              </button>
+            </div>
+          )}
           <RoomBanner controls={roomControls} />
           <SpotifyImport
             key={user.uid}
@@ -298,6 +323,12 @@ function Workspace({
           <div className="page" key={`${tab}-${tab === 'details' ? selectedItem?.id : ''}`}>
             {tab === 'home' && (
               <HomePage
+                openLibrary={(section) => {
+                  collection.setLibTab(section);
+                  collection.setLibraryQuery('');
+                  setTab('library');
+                }}
+                audio={deviceAudio}
                 personal={personal}
                 user={user}
                 feed={feed}
@@ -322,6 +353,7 @@ function Workspace({
             )}
             {tab === 'library' && (
               <LibraryPage
+                audio={deviceAudio}
                 personal={personal}
                 user={user}
                 account={account}
@@ -334,6 +366,7 @@ function Workspace({
             {tab === 'artist' && <ArtistPage selection={selection} player={player} row={row} back={back} />}
             {tab === 'profile' && (
               <SettingsPage
+                audio={deviceAudio}
                 user={user}
                 install={install}
                 theme={theme}
@@ -360,6 +393,7 @@ function Workspace({
           pop={pop}
           setPop={setPop}
         />{' '}
+        <DeviceDock device={deviceAudio} />
         {/* Mobile nav */}
         <nav className="bnav" aria-label="Main">
           {NAV.map(([k, label, ic]) => {

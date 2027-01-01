@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { Player } from './usePlayer';
 
-export function useShortcuts(player: Player, focusSearch: () => void) {
+export function useShortcuts(player: Player, focusSearch: () => void, deviceActive = false) {
   const { currentSong, togglePlay, playSong, queue, qIndex, seekTo, progress, duration, toggleMute } = player;
   const handler = useRef<(event: KeyboardEvent) => void>(() => {});
   handler.current = (event) => {
@@ -21,7 +21,7 @@ export function useShortcuts(player: Player, focusSearch: () => void) {
       focusSearch();
       return;
     }
-    if (!currentSong) return;
+    if (!currentSong || deviceActive) return;
     if (event.code === 'Space' && !target.closest('button,a')) {
       event.preventDefault();
       togglePlay();

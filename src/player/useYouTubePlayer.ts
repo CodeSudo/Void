@@ -82,7 +82,12 @@ export function useYouTubePlayer({
     const ready = () => {
       if (!ytPlayerRef.current) initYTPlayer();
     };
-    if (!window.YT?.Player) {
+    const connect = () => {
+      if (navigator.onLine === false) return;
+      if (window.YT?.Player) {
+        ready();
+        return;
+      }
       window.onYouTubeIframeAPIReady = ready;
       const src = 'https://www.youtube.com/iframe_api';
       if (!document.querySelector(`script[src="${src}"]`)) {
@@ -91,8 +96,11 @@ export function useYouTubePlayer({
         tag.onerror = () => tag.remove();
         document.head.appendChild(tag);
       }
-    } else ready();
+    };
+    connect();
+    window.addEventListener('online', connect);
     return () => {
+      window.removeEventListener('online', connect);
       if (window.onYouTubeIframeAPIReady === ready) delete window.onYouTubeIframeAPIReady;
       ytPlayerRef.current?.destroy?.();
       ytPlayerRef.current = null;

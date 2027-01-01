@@ -137,6 +137,8 @@ export function usePlayer({
 
   const playSong = async (list: Track[], idx: number, opts: PlayOptions = {}) => {
     if (!active.current || !list?.[idx]) return;
+    if (navigator.onLine === false)
+      return toast('Offline. Play saved audio from Library → On this device.', { id: 'offline-stream' });
     if (unavailable(list[idx])) return toast.error('This track is unavailable.');
     if (list.some(unavailable)) {
       idx = list.slice(0, idx).filter((song) => !unavailable(song)).length;

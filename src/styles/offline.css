@@ -1,0 +1,58 @@
+.device-files { padding-top: 18px; }
+.file-import, .pending-edits { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding: 20px; border-radius: var(--r-card); border: var(--bw) solid var(--ink); background: var(--mint); }
+.file-import > div { flex: 1 1 260px; }
+.file-import h2 { font: 400 1.16rem var(--font-d); margin-bottom: 6px; }
+.file-import label { cursor: pointer; }
+.file-import label:focus-within { outline: 3px solid var(--ink); outline-offset: 3px; }
+.device-files [role=alert], .offline-settings [role=alert] { color: var(--danger); margin-block: 10px; }
+.pending-edits { background: var(--peach); gap: 8px; margin-block: 10px; }
+.pending-edits p { flex: 1 1 100%; }
+.offline-settings .chip:disabled, .file-actions button:disabled { opacity: .55; cursor: default; }
+.file-dock[hidden], .shell:has(.file-dock:not([hidden])) .dock:not(.file-dock) { display: none; }
+.dock.file-dock { grid-template-columns: minmax(0,1fr) minmax(270px,1.5fr) auto; background: var(--mint); z-index: 21; }
+.file-dock audio { width: 100%; height: 46px; }
+.file-actions { display: flex; gap: 4px; }
+.file-actions button { width: 40px; height: 40px; display: grid; place-items: center; }
+.file-actions button:hover { background: var(--card); border-radius: 100%; }
+@media(max-width:860px) {
+  .dock.file-dock { height: auto; grid-template-columns: minmax(0,1fr) auto; padding: 8px 12px; gap: 4px; }
+  .file-dock audio { grid-area: 2 / 1 / 3 / -1; }
+  .shell:has(.file-dock:not([hidden])) .page { padding-bottom: 220px; }
+}
+
+.home-page .intro-line { margin: 12px 0 20px; }
+.home-heading, .home-tabs, .home-section-title, .home-links, .home-links button { display:flex; align-items:center; gap:12px; }
+.home-page .h1 { font-size:clamp(1.45rem, 2.5vw, 2.15rem); text-transform:none; }
+.home-heading { flex-wrap:wrap; gap:16px; }
+.home-tabs { gap:3px; padding:3px; border:1.5px solid var(--ink); background:var(--card); border-radius:999px; }
+.home-tabs button { min-height:36px; padding-inline:15px; font-weight:750; border-radius:999px; }
+.home-tabs [aria-pressed=true] { background:var(--ink); color:var(--card); }
+.home-links { gap:10px; flex-wrap:wrap; margin-bottom:20px; }
+.home-links button { min-height:42px; padding:8px 14px; gap:8px; border-radius:12px; font-weight:750; background:var(--lav); }
+.home-links button:nth-child(2) { background:var(--peach); }
+.home-links button:last-child { background:var(--mint); }
+.home-links button:hover { box-shadow:inset 0 0 0 2px var(--ink); }
+.home-page .shelf { margin-top:28px; }
+.home-page .shelf h2 { text-transform:none; margin-bottom:12px; }
+.home-page .home-section-title, .home-page .mix-heading { justify-content:space-between; margin-bottom:12px; }
+.home-page .home-section-title h2, .home-page .mix-heading h2 { margin:0; }
+.home-page .feat { grid-template-columns:minmax(0,1fr) min(36%,245px); padding:clamp(18px,2.5vw,28px); }
+.home-page .feat h2 { font-size:clamp(1.45rem,3vw,2.6rem); }
+.home-page .quick { grid-template-columns:repeat(auto-fit, minmax(min(100%,260px),1fr)); gap:10px; }
+.home-page .recent-tile .tile { border-width:1px; border-color:var(--line); border-radius:12px; }
+.home-page .recent-tile .pbtn { display:none; }
+.home-more { display:flex; justify-content:center; margin-top:24px; }
+@media(max-width:760px){
+  .home-page .intro-line { display:grid; grid-template-columns:1fr auto; gap:12px 6px; }
+  .home-heading { display:contents; }
+  .home-page .h1 { grid-column:1/-1; }
+  .home-tabs { justify-self:start; }
+  .home-tabs button,.home-page .language-toggle { padding-inline:10px; font-size:.86rem; }
+  .home-page .language-toggle { max-width:42vw; overflow:hidden; white-space:normal; }
+  .home-links { display:grid; grid-template-columns:1fr 1fr 1.35fr; gap:6px; }
+  .home-links button { padding:8px 4px; gap:5px; font-size:.78rem; flex-direction:column; justify-content:center; text-align:center; }
+  .home-page .quick,.home-page .daily-mixes { display:flex; overflow-x:auto; scroll-snap-type:x proximity; padding-bottom:5px; }
+  .home-page .recent-tile, .home-page .mix-tile, .home-page .quick > .tile { flex:0 0 min(82%,290px); min-width:0; scroll-snap-align:start; }
+  .home-page .shelf { margin-top:22px; }
+  .home-page .feat { grid-template-columns:minmax(0,1fr) 32%; }
+}

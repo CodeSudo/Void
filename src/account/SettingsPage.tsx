@@ -1,3 +1,5 @@
+import { OfflineSettings } from '../offline/OfflineSettings';
+import type { DeviceAudio } from '../offline/DeviceAudio';
 import type { Personal } from '../library/usePersonal';
 import { Ic } from '../ui/icons';
 import Sound from '../player/Sound';
@@ -12,6 +14,7 @@ import { SPEEDS, SLEEP } from '../player/controls';
 interface Props {
   privateMode: boolean;
   togglePrivate(): void;
+  audio: DeviceAudio;
   personal: Personal;
   user: AppProps['user'];
   install: AppProps['install'];
@@ -22,6 +25,7 @@ interface Props {
   setConfirmOut: (open: boolean) => void;
 }
 export function SettingsPage({
+  audio,
   user,
   install,
   theme,
@@ -76,6 +80,7 @@ export function SettingsPage({
             <b>{history.length}</b>
           </div>
         </section>
+        <OfflineSettings audio={audio} device={account.device} />
         <Appearance theme={theme} />
         <section>
           <h2>Listening</h2>
@@ -219,7 +224,10 @@ export function SettingsPage({
               If your browser can install apps, you’ll find an Install option in its address bar or menu.
             </p>
           )}
-          <p className="hint">Offline, the app still opens, but search and streaming need a connection.</p>
+          <p className="hint">
+            Open Void online first and check Offline startup above. Sign-in, streaming and search need an internet
+            connection.
+          </p>
         </section>
         <section>
           <h2>Keyboard shortcuts</h2>

@@ -1,3 +1,4 @@
+import { newTracks, occurrences, type Change } from '../offline/changes';
 import { savePersonal, appendPersonal, deletePersonal, removePartSong } from './playlistStorage';
 import type { User } from 'firebase/auth';
 import { isGroup, type Track, type Playlist } from '../domain/music';
@@ -20,7 +21,8 @@ import { trimSong } from '../domain/userdata';
 import { useGroups, playlistRef } from './Groups';
 import type { Account } from '../account/useAccountLibrary';
 
-type LibraryTab = 'pinned' | 'smart' | 'hidden' | 'playlists' | 'liked' | 'recent' | 'artists' | 'recap' | 'stats';
+type LibraryTab =
+  'device' | 'pinned' | 'smart' | 'hidden' | 'playlists' | 'liked' | 'recent' | 'artists' | 'recap' | 'stats';
 
 export function useCollectionActions(
   user: Pick<User, 'uid'>,
@@ -30,6 +32,21 @@ export function useCollectionActions(
 ) {
   const { likedSongs, setLikedSongs, userPlaylists: personalLists } = account;
   const rooms = useGroups(user.uid);
+  const { device } = account;
+  const queueChange = async (change: Change) => {
+    if (!device.enabled || !device.loaded) {
+      toast.error('Enable offline library storage in Settings and wait for it to load.');
+      return false;
+    }
+    try {
+      await device.enqueue(change);
+      if (active.current) toast.success('Saved on this device. Will sync when connected.');
+      return true;
+    } catch {
+      if (active.current) toast.error('Couldn’t save this edit. Check your device storage.');
+      return false;
+    }
+  };
   const userPlaylists = useMemo(() => [...rooms.groups, ...personalLists], [rooms.groups, personalLists]);
   const [importing, setImporting] = useState(false);
 
@@ -55,6 +72,14 @@ export function useCollectionActions(
     pendingLikes.current.add(key);
     const previous = likedSongs.find((song) => sameTrack(song, item));
     const saved = previous || trimSong(item);
+    if (device.queueEdits) {
+      try {
+        await queueChange({ kind: 'like', track: saved, liked: !previous });
+      } finally {
+        pendingLikes.current.delete(key);
+      }
+      return;
+    }
     const remove = (songs: Track[]) => songs.filter((song) => !sameTrack(song, saved));
     const add = (songs: Track[]) => (songs.some((song) => sameTrack(song, saved)) ? songs : [...songs, saved]);
     setLikedSongs(previous ? remove : add);
@@ -83,6 +108,16 @@ export function useCollectionActions(
     if (!playlistDraft || !name || savingPlaylist) return;
     setSavingPlaylist(true);
     try {
+      if (playlistDraft.collaborative && !device.online)
+        return toast.error('Connect to create a collaborative playlist.');
+      if (!playlistDraft.collaborative && device.queueEdits) {
+        const id = doc(collection(db, 'users', user.uid, 'playlists')).id;
+        if (!(await queueChange({ kind: 'create', id, name, songs: playlistDraft.songs }))) return;
+        setPlaylistDraft(null);
+        setLibraryQuery('');
+        setLibTab('playlists');
+        return;
+      }
       if (playlistDraft.collaborative) await rooms.create(name, playlistDraft.songs);
       else await savePersonal(doc(collection(db, 'users', user.uid, 'playlists')), name, playlistDraft.songs);
       if (!active.current) return;
@@ -102,6 +137,13 @@ export function useCollectionActions(
     if (!target) return;
     setSavingPlaylist(true);
     try {
+      if (isGroup(target) && !device.online) return toast.error('Connect to edit a collaborative playlist.');
+      if (!isGroup(target) && device.queueEdits) {
+        const songs = newTracks(target.songs, songsToAdd).map(trimSong);
+        if (!songs.length) return toast('Already in this playlist');
+        if (await queueChange({ kind: 'add', id: target.id, songs })) setSongsToAdd(null);
+        return;
+      }
       const ref = playlistRef(user.uid, target);
       const large = !isGroup(target) && (target.parts || target.songs.length + songsToAdd.length > 200);
       const added = large
@@ -131,6 +173,8 @@ export function useCollectionActions(
     if (savingPlaylist) return;
     setSavingPlaylist(true);
     try {
+      if (!device.online || device.pending.length)
+        return toast.error('Connect and finish syncing before deleting a playlist.');
       const ref = playlistRef(user.uid, pl);
       if (isGroup(pl)) await deleteDoc(ref);
       else await deletePersonal(ref);
@@ -149,6 +193,17 @@ export function useCollectionActions(
     const ref = playlistRef(user.uid, custom);
     setSavingPlaylist(true);
     try {
+      if (isGroup(custom) && !device.online) return toast.error('Connect to edit a collaborative playlist.');
+      if (!isGroup(custom) && device.queueEdits) {
+        await queueChange({
+          kind: 'remove',
+          id: custom.id,
+          index,
+          track: trimSong(song),
+          occurrences: occurrences(custom.songs, song),
+        });
+        return;
+      }
       // arrayRemove would remove every identical entry from a saved queue.
       const removed = custom.parts
         ? await removePartSong(ref, custom, song, index)

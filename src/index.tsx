@@ -4,6 +4,7 @@ import App from './app/Session';
 import './styles/App.css';
 import './styles/listening.css';
 import './styles/actions.css';
+import './styles/offline.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
