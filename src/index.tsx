@@ -6,6 +6,8 @@ import './styles/listening.css';
 import './styles/actions.css';
 import './styles/offline.css';
 import './styles/personal.css';
+import './styles/playlists.css';
+import './styles/player-tools.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

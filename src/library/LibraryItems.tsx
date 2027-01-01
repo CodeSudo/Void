@@ -1,3 +1,4 @@
+import { PlaylistCover } from './PlaylistAppearance';
 import { FolderBar, useFolders } from './FolderBar';
 import { playlistKey } from './folders';
 import type { Personal } from './usePersonal';
@@ -116,11 +117,7 @@ export default function LibraryItems({
           {matches.map((pl) => (
             <div className="playlist-card" key={playlistKey(pl)}>
               <button className="card" onClick={() => open(pl, 'playlist_custom')}>
-                <span className="cover collage">
-                  {(pl.songs || []).slice(0, 4).map((s, i) => (
-                    <img key={i} src={image(s.image)} alt="" />
-                  ))}
-                </span>
+                <PlaylistCover list={pl} />
                 <b>{pl.name}</b>
                 <small>
                   {'groupId' in pl && 'Collaborative · '}

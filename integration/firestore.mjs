@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import { doc, setDoc, updateDoc, deleteDoc, getDoc, getDocs, collection, query, where,
-  arrayUnion, arrayRemove, serverTimestamp, runTransaction, onSnapshot, setLogLevel } from 'firebase/firestore';
+  arrayUnion, arrayRemove, serverTimestamp,deleteField, runTransaction, onSnapshot, setLogLevel } from 'firebase/firestore';
 import { sessionData, readSession, addYearPlay } from '../src/library/listening.ts';
 
 setLogLevel('error');
@@ -48,6 +48,12 @@ try {
   assert.equal((await changed).songs[0].id, 'sample');
   await assertFails(updateDoc(group(editor), { songs: Array(201).fill(song) }));
   assert.deepEqual((await getDoc(group(owner))).data().songs, [song]);
+  const profile={description:'Favorite songs',cover:'data:image/jpeg;base64,AA==',color:'#b3b3ee'};
+  await assertFails(updateDoc(group(editor),profile));
+  await assertFails(updateDoc(group(owner),{cover:'https://invalid.test/image'}));
+  await assertFails(updateDoc(group(owner),{color:'url(x)'}));
+  await assertFails(updateDoc(group(owner),{description:'a'.repeat(301)}));
+  await assertSucceeds(updateDoc(group(owner),profile));
   await assertFails(updateDoc(group(editor), { ownerUid: 'editor' }));
   await assertFails(updateDoc(group(editor), { members: ['editor'] }));
   await assertFails(updateDoc(group(editor), { joinOpen: false }));
@@ -110,6 +116,19 @@ try {
   await assertSucceeds(getDoc(part(laptop)));
   await assertFails(deleteDoc(part(editor)));
   await assertSucceeds(deleteDoc(part(owner)));
+  const deleted=db=>doc(db,'users/owner/playlists/recover');
+  await assertSucceeds(setDoc(deleted(owner),{name:'Temporary',songs:[song]}));
+  await assertFails(updateDoc(deleted(owner),{deletedAt:new Date(0)}));
+  await assertSucceeds(updateDoc(deleted(owner),{deletedAt:serverTimestamp()}));
+  await assertFails(updateDoc(deleted(owner),{songs:[]}));
+  await assertFails(deleteDoc(deleted(owner)));
+  await assertFails(updateDoc(deleted(visitor),{deletedAt:deleteField()}));
+  await assertSucceeds(updateDoc(deleted(owner),{deletedAt:deleteField()}));
+  await env.withSecurityRulesDisabled(async context=>{
+    await updateDoc(deleted(context.firestore()),{deletedAt:new Date(Date.now()-31*86400_000)});
+  });
+  await assertFails(updateDoc(deleted(owner),{deletedAt:deleteField()}));
+  await assertSucceeds(deleteDoc(deleted(owner)));
   await import('../test/playlist.emulator.js');
   const share = db => doc(db, 'shares/samplelink');
   await assertSucceeds(setDoc(share(owner), { ownerUid: 'owner', songs: [song] }));

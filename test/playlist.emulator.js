@@ -1,3 +1,4 @@
+import { archivePlaylist, deletion, expirePlaylist, restorePlaylist } from '../src/library/recovery.ts';
 import { addYearPlay } from '../src/library/listening.ts';
 // Run from integration/firestore.mjs after loading the rules. Use the app's Firebase
 // dependency here so the actual storage module and the test share the same SDK.
@@ -16,6 +17,8 @@ import {
 import {
   appendPersonal,
   deletePersonal,
+  editPlaylist,
+  updateProfile,
   personalReader,
   removePartSong,
   savePersonal,
@@ -103,6 +106,44 @@ try {
   assert.equal(updated.parts[0].id, before.parts[0].id);
   assert.equal(await appendPersonal(ref, updated, [songs[0], songs[5000], songs[5000]]), 1);
   assert.equal((await read()).songs.at(-1).id, '5000');
+  const edited = await read();
+  const patch = new Map([
+    [1, null],
+    [9999, songs[3]],
+  ]);
+  assert.equal(await editPlaylist(ref, edited, patch), true);
+  const result = await read();
+  assert.equal(result.songs.length, 9999);
+  assert.equal(result.songs[1].id, '2');
+  assert.equal(result.songs.at(-1).id, '3');
+  assert.equal(result.parts[1].id, edited.parts[1].id);
+  assert.equal(await editPlaylist(ref, edited, patch), false);
+  assert.equal((await getDocs(parts)).size, result.parts.length);
+  const profile = {
+    name: 'Updated',
+    description: 'A long commute',
+    color: '#a0a0ee',
+    cover: 'data:image/jpeg;base64,AA==',
+  };
+  assert.equal(await updateProfile(ref, result, profile), true);
+  assert.equal(await updateProfile(ref, result, { ...profile, name: 'Stale' }), false);
+  const styled = await read();
+  assert.equal(styled.image, profile.cover);
+  assert.equal(styled.description, profile.description);
+  await archivePlaylist(ref, styled, 'importer');
+  const gone = deletion(await getDoc(ref));
+  assert.ok(gone.deletedAt);
+  await assert.rejects(read(), /Playlist missing/);
+  await assert.rejects(sync({ kind: 'add', id: ref.id, songs: [songs[1]] }), EditConflict);
+  assert.equal(await editPlaylist(ref, styled, patch), false);
+  assert.equal(await restorePlaylist(ref, gone.deletedAt - 1), false);
+  assert.equal(await restorePlaylist(ref, gone.deletedAt), true);
+  await expirePlaylist(ref, 1);
+  const recovered = await read();
+  assert.deepEqual(recovered.parts, styled.parts);
+  assert.equal(recovered.songs.length, 9999);
+  assert.equal(recovered.color, profile.color);
+  console.log('PASS – large playlist review, stale edits, archive, offline conflict and restore');
   await deletePersonal(ref);
   assert.equal((await getDocs(parts)).size, 0);
   assert.equal((await getDocs(playlists)).size, 0);
@@ -115,6 +156,42 @@ try {
   assert.equal(promoted.parts.length, 2);
   assert.equal(await removePartSong(ref, promoted, songs[200], 200), true);
   assert.equal((await read()).parts.length, 1);
+  await deletePersonal(ref);
+
+  const group = doc(db, 'groups', 'recover-group');
+  await setDoc(group, {
+    ownerUid: 'importer',
+    members: ['importer'],
+    name: 'Together',
+    songs: [songs[1]],
+    joinOpen: true,
+  });
+  await archivePlaylist(group, { groupId: group.id, id: 'group-' + group.id }, 'importer');
+  await assert.rejects(getDoc(group), /permission/i);
+  const [backup] = (await getDocs(playlists)).docs;
+  assert.equal(backup.data().fromGroup, true);
+  assert.equal(backup.data().members, undefined);
+  assert.equal(backup.data().joinOpen, undefined);
+  assert.equal(await restorePlaylist(backup.ref, deletion(backup).deletedAt), true);
+  assert.equal((await reader.read(await getDoc(backup.ref))).songs.length, 1);
+  await deletePersonal(backup.ref);
+
+  const legacy = { id: 'old', name: 'Unsupported', source: 'retired' };
+  await setDoc(ref, { name: 'Mixed library', songs: [legacy, songs[0], songs[0], songs[1]] });
+  const mixed = await read();
+  assert.equal(mixed.songs.length, 3);
+  assert.equal(
+    await editPlaylist(
+      ref,
+      mixed,
+      new Map([
+        [1, null],
+        [2, songs[4]],
+      ]),
+    ),
+    true,
+  );
+  assert.deepEqual((await getDoc(ref)).data().songs, [legacy, songs[0], songs[4]]);
   await deletePersonal(ref);
 
   // Force a rejected header after staging several batches. No broken list or orphaned data.

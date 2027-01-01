@@ -1,3 +1,4 @@
+import { CommandPalette } from './CommandPalette';
 import { useMediaSession } from '../player/useMediaSession';
 import { DeviceDock, useDeviceAudio } from '../offline/DeviceAudio';
 import SpotifyImport from '../library/SpotifyImport';
@@ -35,7 +36,7 @@ import { ArtistPage } from '../catalog/ArtistPage';
 import { LibraryPage } from '../library/LibraryPage';
 import { SettingsPage } from '../account/SettingsPage';
 import { PlaylistDialogs } from '../library/PlaylistDialogs';
-import { NowPlaying } from '../player/NowPlaying';
+import { NowPlaying, type PlayerPanel } from '../player/NowPlaying';
 
 const NAV = [
   ['home', 'Home', 'home'],
@@ -80,6 +81,12 @@ function Workspace({
   const [theaterMode, setTheaterMode] = useState(false);
 
   const [pop, setPop] = useState(false);
+  const [panel, setPanel] = useState<PlayerPanel>('queue');
+  const [palette, setPalette] = useState(false);
+  const dismissPlayer = () => {
+    setTheaterMode(false);
+    setPop(false);
+  };
 
   const containerRef = useRef<HTMLElement>(null);
   const active = useRef(true);
@@ -116,10 +123,7 @@ function Workspace({
     },
     stats,
     setStats,
-    onEmpty: () => {
-      setTheaterMode(false);
-      setPop(false);
-    },
+    onEmpty: dismissPlayer,
   });
 
   const deviceAudio = useDeviceAudio(user.uid, player);
@@ -143,13 +147,26 @@ function Workspace({
   );
 
   const { source, searchQuery, searchRef, changeSearch, doSearch } = search;
-  useShortcuts(
+  const commands = useShortcuts(
     player,
-    () => {
-      if (!theaterMode) searchRef.current?.focus();
-    },
     deviceAudio,
+    () => {
+      dismissPlayer();
+      requestAnimationFrame(() => searchRef.current?.focus());
+    },
+    () => setPalette(true),
+    (next) => {
+      setPanel(next);
+      setTheaterMode(true);
+      setPop(true);
+    },
   );
+  const librarySection = (section: typeof collection.libTab) => {
+    dismissPlayer();
+    collection.setLibTab(section);
+    collection.setLibraryQuery('');
+    setTab('library');
+  };
 
   const lastMain = useRef<Tab>('home');
 
@@ -253,6 +270,15 @@ function Workspace({
                   <Ic.x s={17} />
                 </button>
               )}
+              <button
+                type="button"
+                className="open-commands"
+                aria-label="Quick commands"
+                aria-keyshortcuts="Control+k Meta+k"
+                onClick={() => setPalette(true)}
+              >
+                Ctrl K
+              </button>
               <button type="submit" className="submit-search" aria-label="Submit search">
                 <Ic.search s={20} />
               </button>
@@ -383,6 +409,8 @@ function Workspace({
           </div>
         </main>
         <NowPlaying
+          panel={panel}
+          setPanel={setPanel}
           roomControls={privateMode ? undefined : roomControls}
           player={player}
           collection={collection}
@@ -429,6 +457,51 @@ function Workspace({
         )}
         <RoomDialog controls={roomControls} />
         <PlaylistDialogs user={user} collection={collection} shares={shares} selection={selection} />{' '}
+        {palette && (
+          <CommandPalette
+            commands={[
+              { label: 'Open playlists', run: () => librarySection('playlists') },
+              { label: 'Liked songs', run: () => librarySection('liked') },
+              { label: 'Recently deleted playlists', run: () => librarySection('deleted') },
+              { label: 'On this device', run: () => librarySection('device') },
+              { label: 'New playlist', run: () => collection.openNewPlaylist([]) },
+              {
+                label: 'Settings',
+                run: () => {
+                  dismissPlayer();
+                  setTab('profile');
+                },
+              },
+              {
+                label: 'Toggle mini player',
+                run: () => {
+                  dismissPlayer();
+                  setMini((m) => !m);
+                },
+              },
+              ...commands,
+            ]}
+            playlists={collection.userPlaylists}
+            likes={account.likedSongs}
+            history={account.history}
+            queue={player.queue}
+            audio={deviceAudio}
+            online={online}
+            play={(song) => {
+              dismissPlayer();
+              void player.playSong([song], 0);
+            }}
+            open={(list) => {
+              dismissPlayer();
+              void selection.handleCardClick(list, 'playlist_custom');
+            }}
+            search={(term, provider) => {
+              dismissPlayer();
+              void doSearch(term, provider);
+            }}
+            close={() => setPalette(false)}
+          />
+        )}
         {confirmOut && (
           <Modal titleId="modal-out-h" onClose={() => setConfirmOut(false)}>
             <h2 id="modal-out-h">Sign out of Void?</h2>

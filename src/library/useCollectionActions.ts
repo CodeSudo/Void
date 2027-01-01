@@ -1,28 +1,32 @@
 import { newTracks, occurrences, type Change } from '../offline/changes';
-import { savePersonal, appendPersonal, deletePersonal, removePartSong } from './playlistStorage';
+import { archivePlaylist, restorePlaylist, type DeletedPlaylist } from './recovery';
+import type { PlaylistProfile } from './playlistProfile';
+import type { TrackEdits } from './playlistTools';
+import { savePersonal, appendPersonal, editPlaylist, updateProfile, removePartSong } from './playlistStorage';
 import type { User } from 'firebase/auth';
 import { isGroup, type Track, type Playlist } from '../domain/music';
-import { trackKey } from '../domain/tracks';
+import { trackKey, sameTrack } from '../domain/tracks';
 import { useMemo, useState, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { db } from '../platform/database';
-import {
-  doc,
-  runTransaction,
-  updateDoc,
-  deleteDoc,
-  arrayUnion,
-  arrayRemove,
-  collection,
-} from 'firebase/firestore';
-import { sameTrack } from '../domain/tracks';
+import { doc, runTransaction, updateDoc, arrayUnion, arrayRemove, collection } from 'firebase/firestore';
 import { withoutOccurrence } from './library';
 import { trimSong } from '../domain/userdata';
 import { useGroups, playlistRef } from './Groups';
 import type { Account } from '../account/useAccountLibrary';
 
 type LibraryTab =
-  'device' | 'pinned' | 'smart' | 'hidden' | 'playlists' | 'liked' | 'recent' | 'artists' | 'recap' | 'stats';
+  | 'deleted'
+  | 'device'
+  | 'pinned'
+  | 'smart'
+  | 'hidden'
+  | 'playlists'
+  | 'liked'
+  | 'recent'
+  | 'artists'
+  | 'recap'
+  | 'stats';
 
 export function useCollectionActions(
   user: Pick<User, 'uid'>,
@@ -149,7 +153,8 @@ export function useCollectionActions(
       const added = large
         ? await appendPersonal(ref, target, songsToAdd)
         : await runTransaction(db, async (tx) => {
-            const previous = (await tx.get(ref)).data()?.songs;
+            const data = (await tx.get(ref)).data();
+            const previous = data?.deletedAt ? null : data?.songs;
             if (!Array.isArray(previous)) throw Error('Missing playlist');
             const fresh = songsToAdd
               .filter((item) => !previous.some((song) => sameTrack(song, item)))
@@ -176,11 +181,10 @@ export function useCollectionActions(
       if (!device.online || device.pending.length)
         return toast.error('Connect and finish syncing before deleting a playlist.');
       const ref = playlistRef(user.uid, pl);
-      if (isGroup(pl)) await deleteDoc(ref);
-      else await deletePersonal(ref);
+      await archivePlaylist(ref, pl, user.uid);
       setDeleteTarget(null);
       setLibraryQuery('');
-      toast.success('Playlist deleted');
+      toast.success('Moved to Recently deleted');
       exitPlaylist();
     } catch {
       toast.error('Couldn’t delete the playlist');
@@ -209,6 +213,7 @@ export function useCollectionActions(
         ? await removePartSong(ref, custom, song, index)
         : await runTransaction(db, async (transaction) => {
             const snapshot = await transaction.get(ref);
+            if (snapshot.data()?.deletedAt) return false;
             const songs = withoutOccurrence(snapshot.data()?.songs, index, song);
             if (!songs) return false;
             transaction.update(ref, { songs });
@@ -222,6 +227,38 @@ export function useCollectionActions(
       setSavingPlaylist(false);
     }
   };
+
+  async function saveReviewed(action: () => Promise<boolean>, success: string) {
+    if (savingPlaylist) return false;
+    if (device.queueEdits || !device.loaded) {
+      toast.error('Connect and finish syncing before changing this playlist.');
+      return false;
+    }
+    setSavingPlaylist(true);
+    try {
+      const ok = await action();
+      if (ok) toast.success(success);
+      else toast.error('The playlist changed or expired. Reopen it to review.');
+      return ok;
+    } catch {
+      toast.error('Couldn’t save this change. Check your connection and try again.');
+      return false;
+    } finally {
+      setSavingPlaylist(false);
+    }
+  }
+  const applyEdits = (list: Playlist, edits: TrackEdits) =>
+    saveReviewed(
+      () => editPlaylist(playlistRef(user.uid, list), list, edits),
+      edits.size === 1 ? 'Playlist updated' : edits.size + ' songs updated',
+    );
+  const customize = (list: Playlist, profile: PlaylistProfile) =>
+    saveReviewed(() => updateProfile(playlistRef(user.uid, list), list, profile), 'Playlist updated');
+  const restore = (item: DeletedPlaylist) =>
+    saveReviewed(
+      () => restorePlaylist(doc(db, 'users', user.uid, 'playlists', item.id), item.deletedAt),
+      'Restored to Playlists',
+    );
 
   const exitPlaylist = () => {
     setLibTab('playlists');
@@ -259,6 +296,10 @@ export function useCollectionActions(
     addToPlaylist,
     deletePlaylist,
     removeFromPlaylist,
+    applyEdits,
+    customize,
+    restore,
+    canEdit: device.loaded && !device.queueEdits,
     exitPlaylist,
     saveImport,
   };

@@ -6,12 +6,14 @@ import { activeIndex } from './lrc';
 // Timed lyrics highlight the current line and scroll with the song; touching the list pauses the scrolling for a moment.
 export default function Lyrics({
   data,
+  size,
   time,
   canSeek,
   onSeek,
   onRetry,
 }: {
   data: LyricsState;
+  size?: number;
   time: number;
   canSeek: boolean;
   onSeek(seconds: number): void;
@@ -46,7 +48,7 @@ export default function Lyrics({
       top: el.offsetTop - sc.clientHeight / 2 + el.clientHeight / 2,
       behavior: calm ? 'auto' : 'smooth',
     });
-  }, [idx]);
+  }, [idx, size]);
 
   if (data.status === 'loading')
     return (

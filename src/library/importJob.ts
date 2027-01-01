@@ -86,7 +86,7 @@ export function summary({ plan, rows }: ImportJob) {
 
 type Search = (source: Provider, query: string, signal: AbortSignal) => Promise<Track[]>;
 
-async function candidates(source: Provider, query: string, search: Search, signal: AbortSignal) {
+export async function candidates(source: Provider, query: string, search: Search, signal: AbortSignal) {
   const controller = new AbortController();
   const stop = () => controller.abort();
   const timer = setTimeout(stop, 12_000);

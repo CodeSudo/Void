@@ -234,6 +234,22 @@ export function SettingsPage({
         <section>
           <h2>Keyboard shortcuts</h2>
           <div className="set-row">
+            <span>Quick commands</span>
+            <kbd>Ctrl / ⌘ + K</kbd>
+          </div>
+          <div className="set-row">
+            <span>Volume</span>
+            <kbd>↑ ↓</kbd>
+          </div>
+          <div className="set-row">
+            <span>Queue / fullscreen lyrics</span>
+            <kbd>Q / L</kbd>
+          </div>
+          <div className="set-row">
+            <span>Shuffle / repeat</span>
+            <kbd>S / R</kbd>
+          </div>
+          <div className="set-row">
             <span>Play or pause</span>
             <kbd>Space</kbd>
           </div>
@@ -253,6 +269,13 @@ export function SettingsPage({
             <span>Focus search</span>
             <kbd>/</kbd>
           </div>
+        </section>
+        <section>
+          <h2>Touch controls</h2>
+          <p className="sub">
+            Swipe left or right on the player title or mini player artwork to skip or go back. Swipe up to open Now
+            Playing.
+          </p>
         </section>
         <button className="btn danger" onClick={() => setConfirmOut(true)}>
           <Ic.logout s={18} />

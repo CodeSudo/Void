@@ -1,3 +1,4 @@
+import { profileFields } from './playlistProfile';
 import type { QueryDocumentSnapshot, FieldValue } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 import {
@@ -45,6 +46,7 @@ function fromDocument(snapshot: QueryDocumentSnapshot): Group {
   const songs = trackList(data.songs).map(cleanSong);
   return {
     name: String(data.name),
+    ...profileFields(data),
     ownerUid: String(data.ownerUid),
     members: Array.isArray(data.members) ? data.members.filter((m) => typeof m === 'string') : [],
     joinOpen: data.joinOpen === true,

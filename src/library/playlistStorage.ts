@@ -12,6 +12,8 @@ import {
   type DocumentSnapshot,
   type Transaction,
 } from 'firebase/firestore';
+import { editedTracks, type TrackEdits } from './playlistTools';
+import { profileFields, playlistProfile, type PlaylistProfile } from './playlistProfile';
 import { isTrack, trackList, type Playlist, type Track } from '../domain/music';
 import { sameTrack, trackKey } from '../domain/tracks';
 import { trimSong } from '../domain/userdata';
@@ -49,9 +51,10 @@ export function personalReader() {
   const cache = new Map<string, Map<string, Track[]>>();
   async function read(snapshot: DocumentSnapshot): Promise<Playlist> {
     const data = snapshot.data();
-    if (!data) throw Error('Playlist missing');
+    if (!data || 'deletedAt' in data) throw Error('Playlist missing');
     const playlist: Playlist = {
       id: snapshot.id,
+      ...profileFields(data),
       name: String(data.name || 'Untitled'),
       shareId: typeof data.shareId === 'string' ? data.shareId : undefined,
       songs: trackList(data.songs),
@@ -149,7 +152,7 @@ export async function savePersonal(
 
 function unchanged(current: DocumentSnapshot, list: Playlist) {
   const raw = current.data();
-  if (!raw) return false;
+  if (!raw || 'deletedAt' in raw) return false;
   if (list.parts) return JSON.stringify(raw.parts) === JSON.stringify(list.parts.map((p) => p.id));
   return (
     !raw.parts &&
@@ -205,11 +208,68 @@ export async function removePartSong(ref: DocumentReference, list: Playlist, son
   return false;
 }
 
-export async function deletePersonal(ref: DocumentReference) {
+export async function deletePersonal(ref: DocumentReference, deletedAt?: number) {
   const ids: string[] = await runTransaction(ref.firestore, async (tx) => {
     const list = (await tx.get(ref)).data();
+    if (deletedAt !== undefined && list?.deletedAt?.toMillis?.() !== deletedAt) return [];
     tx.delete(ref);
     return Array.isArray(list?.parts) ? list.parts : [];
   });
   await removeParts(ref, ids);
+}
+
+// Apply the reviewed changes together. Reuse immutable parts outside the edit
+// and publish their replacements only if the original manifest still matches.
+export async function editPlaylist(ref: DocumentReference, list: Playlist, edits: TrackEdits) {
+  if (!edits.size || [...edits.keys()].some((i) => !Number.isInteger(i) || !list.songs[i])) return false;
+  if (!list.parts) {
+    return runTransaction(ref.firestore, async (tx) => {
+      const current = await tx.get(ref);
+      const data = current.data();
+      if (!data || 'deletedAt' in data || data.parts || !Array.isArray(data.songs)) return false;
+      const visible = trackList(data.songs);
+      if (visible.length !== list.songs.length || !visible.every((song, i) => sameTrack(song, list.songs[i])))
+        return false;
+      tx.update(ref, { songs: editedTracks(data.songs, edits) });
+      return true;
+    });
+  }
+  const staged: string[] = [];
+  const retired: string[] = [];
+  const manifest: (number | string)[] = [];
+  let offset = 0;
+  for (const part of list.parts) {
+    const chunk = list.songs.slice(offset, offset + part.count);
+    if (chunk.some((_, i) => edits.has(offset + i))) {
+      retired.push(part.id);
+      for (const json of packTracks(editedTracks(chunk, edits, offset))) manifest.push(staged.push(json) - 1);
+    } else manifest.push(part.id);
+    offset += part.count;
+  }
+  if (offset !== list.songs.length) return false;
+  const committed = await publish(ref, staged, (tx, current, ids) => {
+    if (!unchanged(current, list)) return false;
+    const parts = manifest.map((x) => (typeof x === 'string' ? x : ids[x]));
+    tx.update(ref, parts.length ? { parts } : { parts: deleteField(), songs: [] });
+    return true;
+  });
+  if (committed) await removeParts(ref, retired).catch(() => {});
+  return committed;
+}
+
+export async function updateProfile(ref: DocumentReference, list: Playlist, next: PlaylistProfile) {
+  return runTransaction(ref.firestore, async (tx) => {
+    const raw = (await tx.get(ref)).data();
+    if (!raw || 'deletedAt' in raw) return false;
+    const before = playlistProfile(list);
+    if (
+      raw.name !== before.name ||
+      (raw.description ?? '') !== before.description ||
+      (raw.color ?? '') !== before.color ||
+      (raw.cover ?? '') !== before.cover
+    )
+      return false;
+    tx.update(ref, { ...next });
+    return true;
+  });
 }

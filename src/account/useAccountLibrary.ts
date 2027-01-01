@@ -1,3 +1,4 @@
+import { deletion, canRecover, expirePlaylist, type DeletedPlaylist } from '../library/recovery';
 import { useDeviceLibrary } from '../offline/useDeviceLibrary';
 import { useOnline } from '../platform/pwa';
 import { personalReader } from '../library/playlistStorage';
@@ -17,6 +18,18 @@ export default function useAccountLibrary(user: Pick<User, 'uid' | 'email'>) {
   const online = useOnline();
   const [profileReady, setProfileReady] = useState(false);
   const [listsReady, setListsReady] = useState(false);
+  const [trash, setTrash] = useState<DeletedPlaylist[]>([]);
+  const [now, setNow] = useState(Date.now);
+  const deleted = useMemo(() => trash.filter((item) => canRecover(item.deletedAt, now)), [trash, now]);
+  useEffect(() => {
+    if (!online || !trash.length) return;
+    for (const item of trash) {
+      if (item.deletedAt && !canRecover(item.deletedAt, now))
+        void expirePlaylist(doc(db, 'users', uid, 'playlists', item.id), item.deletedAt).catch(() => {});
+    }
+    const timer = setTimeout(() => setNow(Date.now()), 60_000);
+    return () => clearTimeout(timer);
+  }, [uid, trash, online, now]);
   const [likedSongs, setLikedSongs] = useState<Track[]>([]);
   const [userPlaylists, setUserPlaylists] = useState<Playlist[]>([]);
   const [followed, setFollowed] = useState<Artist[]>([]);
@@ -60,15 +73,21 @@ export default function useAccountLibrary(user: Pick<User, 'uid' | 'email'>) {
       async (snapshot) => {
         if (snapshot.metadata.fromCache) return;
         const token = ++version;
-        playlists.prune(new Set(snapshot.docs.map((d) => d.id)));
-        const loaded = await Promise.all(snapshot.docs.map((d) => playlists.read(d).catch(() => null)));
+        const removed: DeletedPlaylist[] = [];
+        const docs = snapshot.docs.filter((d) => {
+          const entry = deletion(d);
+          if (entry) removed.push(entry);
+          return !entry;
+        });
+        setTrash(removed.sort((a, b) => b.deletedAt - a.deletedAt));
+        setNow(Date.now());
+        playlists.prune(new Set(docs.map((d) => d.id)));
+        const loaded = await Promise.all(docs.map((d) => playlists.read(d).catch(() => null)));
         if (!active || token !== version) return;
         if (loaded.includes(null)) {
           toast.error('A playlist couldn’t be loaded. Check your connection and refresh.');
           setUserPlaylists((previous) =>
-            loaded.flatMap(
-              (list, index) => list ?? previous.find((item) => item.id === snapshot.docs[index].id) ?? [],
-            ),
+            loaded.flatMap((list, index) => list ?? previous.find((item) => item.id === docs[index].id) ?? []),
           );
           setListsReady(false);
           return;
@@ -125,6 +144,7 @@ export default function useAccountLibrary(user: Pick<User, 'uid' | 'email'>) {
 
   return {
     device,
+    deleted,
     likedSongs: device.shown.liked,
     setLikedSongs,
     userPlaylists: device.shown.playlists,

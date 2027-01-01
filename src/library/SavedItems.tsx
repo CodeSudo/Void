@@ -1,8 +1,8 @@
+import { PlaylistCover } from './PlaylistAppearance';
 import { usePages } from '../ui/usePages';
 import { createPortal } from 'react-dom';
 import { useMemo, useState } from 'react';
 import { providers, type Playlist } from '../domain/music';
-import { getImg } from '../domain/display';
 import { APIs } from '../catalog/api';
 import type { Selection } from '../catalog/useSelection';
 import { Ic } from '../ui/icons';
@@ -36,11 +36,7 @@ export function SavedItems({
           {lists.map((pl) => (
             <div className="playlist-card" key={pl.id}>
               <button className="card" onClick={() => open(pl, 'playlist_custom')}>
-                <span className="cover collage">
-                  {pl.songs.slice(0, 4).map((song, i) => (
-                    <img key={i} src={getImg(song.image)} alt="" />
-                  ))}
-                </span>
+                <PlaylistCover list={pl} />
                 <b>{pl.name}</b>
                 <small>{pl.songs.length} songs</small>
               </button>

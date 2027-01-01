@@ -31,7 +31,7 @@ const { outputFiles } = await build({
   jsx: 'automatic',
   define: {
     'process.env.NODE_ENV': '"production"',
-    'import.meta.env': JSON.stringify({ BASE_URL: './', PROD: true }),
+    'import.meta.env': JSON.stringify({ BASE_URL: './', PROD: true, VITE_YT_API_BASE: 'https://fixture.invalid' }),
   },
   plugins: [
     {
@@ -133,7 +133,7 @@ for (const width of [390, 1280]) {
     await run(restarted);
     console.log(
       width,
-      'PASS – personalized Home, mood filters, folders, month view, gapless promotion, interrupted fades, offline browser restart, local playback, private library, account isolation, reload and reconnect sync.',
+      'PASS – playlist tools, recovery, gestures, commands, fullscreen lyrics, personalized Home, mood filters, folders, month view, gapless promotion, interrupted fades, offline browser restart, local playback, private library, account isolation, reload and reconnect sync.',
     );
   } finally {
     server.closeAllConnections();

@@ -49,7 +49,7 @@ export function rememberSearch(recent: string[], value: string) {
 }
 
 // Preserve the order of the filtered list for Play all.
-const fold = (value: unknown) =>
+export const fold = (value: unknown) =>
   String(value || '')
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
