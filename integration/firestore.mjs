@@ -1,3 +1,4 @@
+import {checkRoomQueue} from './roomQueue.mjs';
 import assert from 'node:assert/strict';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import { doc, setDoc, updateDoc, deleteDoc, getDoc, getDocs, collection, query, where,
@@ -26,6 +27,7 @@ try {
   const editor = env.authenticatedContext('editor').firestore();
   const visitor = env.authenticatedContext('visitor').firestore();
   const anon = env.unauthenticatedContext().firestore();
+  await checkRoomQueue(env, owner, editor, visitor, anon);
   const group = db => doc(db, 'groups', 'testgroup');
   const song = { id: 'sample', name: 'Test song' };
   const changes = { members: arrayUnion('editor') };
