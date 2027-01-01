@@ -19,7 +19,6 @@ import { useSearch } from '../catalog/useSearch';
 import { useShortcuts } from '../player/useShortcuts';
 import { getName } from '../domain/display';
 import { readSetting, writeSetting } from '../library/library';
-import { useOnline } from '../platform/pwa';
 import AdBreak from '../player/AdBreak';
 import type { Tab, AppProps } from './types';
 import { useCollectionActions } from '../library/useCollectionActions';
@@ -163,7 +162,7 @@ function Workspace({
     writeSetting('void_mini', mini ? '1' : '0');
   }, [mini]);
 
-  const online = useOnline();
+  const { online } = account.device;
 
   // ───────── Auth, sign-out and player status ─────────
   const [confirmOut, setConfirmOut] = useState(false);

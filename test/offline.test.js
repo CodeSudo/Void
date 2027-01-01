@@ -1,3 +1,4 @@
+import { savedCovers } from '../src/offline/artwork.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -51,6 +52,35 @@ test('Home deduplicates the feature and repeated rows without collapsing differe
     [[b, album], [c]],
   );
   assert.equal(sections[0].items.length, 3);
+});
+test('artwork preparation is limited, deduplicated and skips streams and unfamiliar hosts', () => {
+  const cover = 'https://c.saavncdn.com/tiles/album.JPG';
+  const video = 'https://i.ytimg.com/vi/id/hqdefault.jpg';
+  const copy = {
+    ...base,
+    liked: [
+      { ...a, image: [{ url: cover }] },
+      { ...b, image: 'https://c.saavncdn.com/track.mp3' },
+      { ...a, image: 'https://c.saavncdn.com.unrelated.test/art.jpg' },
+      { ...a, image: 'https://c.saavncdn.com@unrelated.test/art.jpg' },
+      { ...a, image: cover },
+    ],
+    playlists: [{ ...base.playlists[0], songs: [{ ...b, image: video }] }],
+  };
+  assert.deepEqual(savedCovers(copy), [cover, video]);
+  const many = Array.from({ length: 10000 }, (_, i) => ({ ...a, image: cover + '?id=' + i }));
+  assert.equal(
+    savedCovers({
+      ...copy,
+      liked: many,
+      playlists: Array.from({ length: 10 }, (_, i) => ({
+        ...base.playlists[0],
+        songs: many.slice(i * 4, i * 4 + 4),
+      })),
+      followed: many,
+    }).length,
+    16,
+  );
 });
 test('offline audio accepts files only and never treats a streaming URL as a file', () => {
   assert.throws(() => saveAudio('x', 'https://example.test/song.mp3'));

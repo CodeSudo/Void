@@ -1,3 +1,4 @@
+import { prepareCovers } from './artwork';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { db } from '../platform/database';
 import { readSetting, writeSetting } from '../library/library';
@@ -58,6 +59,10 @@ export function useDeviceLibrary(
       channel.current = null;
     };
   }, [uid, key, refresh]);
+
+  useEffect(() => {
+    if (online && enabled && stored) return prepareCovers(stored);
+  }, [online, enabled, stored]);
 
   // Never let an empty startup snapshot erase yesterday's library.
   useEffect(() => {

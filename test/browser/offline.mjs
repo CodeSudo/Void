@@ -70,16 +70,17 @@ const types = {
 };
 for (const width of [390, 1280]) {
   const profile = mkdtempSync(join(tmpdir(), 'void-offline-'));
-  const result = Promise.withResolvers();
+  const installed = Promise.withResolvers();
+  const restarted = Promise.withResolvers();
   let disconnected = false;
   const server = createServer(async (req, res) => {
     if (req.method === 'POST') {
-      if (req.url === '/disconnect') disconnected = true;
-      if (req.url === '/pass' && disconnected) result.resolve();
+      if (req.url === '/disconnect') installed.resolve();
+      if (req.url === '/pass' && disconnected) restarted.resolve();
       if (req.url === '/error') {
         let message = '';
         for await (const chunk of req) message += chunk;
-        result.reject(Error(message));
+        (disconnected ? restarted : installed).reject(Error(message));
       }
       res.end();
       return;
@@ -95,38 +96,46 @@ for (const width of [390, 1280]) {
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  const chrome = spawn(
-    process.env.CHROME_BIN || 'google-chrome',
-    [
-      '--headless',
-      '--disable-gpu',
-      '--disable-dev-shm-usage',
-      '--disable-background-networking',
-      '--no-first-run',
-      '--autoplay-policy=no-user-gesture-required',
-      '--user-data-dir=' + profile,
-      '--window-size=' + width + ',844',
-      'http://127.0.0.1:' + server.address().port + '/',
-    ],
-    { stdio: 'ignore' },
-  );
-  chrome.on('error', result.reject);
-  chrome.on('exit', (code) => result.reject(Error('Browser exited ' + code)));
-  const timer = setTimeout(
-    () => result.reject(Error('Browser timed out ' + (disconnected ? 'after' : 'before') + ' disconnect')),
-    45000,
-  );
+  async function run(result) {
+    const chrome = spawn(
+      process.env.CHROME_BIN || 'google-chrome',
+      [
+        '--headless',
+        '--disable-gpu',
+        '--disable-dev-shm-usage',
+        '--disable-background-networking',
+        '--no-first-run',
+        '--autoplay-policy=no-user-gesture-required',
+        '--user-data-dir=' + profile,
+        '--window-size=' + width + ',844',
+        'http://127.0.0.1:' + server.address().port + (disconnected ? '/?offline' : '/'),
+      ],
+      { stdio: 'ignore' },
+    );
+    chrome.on('error', result.reject);
+    chrome.on('exit', (code) => result.reject(Error('Browser exited ' + code)));
+    const timer = setTimeout(
+      () => result.reject(Error('Browser timed out ' + (disconnected ? 'after' : 'before') + ' disconnect')),
+      45000,
+    );
+    try {
+      await result.promise;
+    } finally {
+      clearTimeout(timer);
+      chrome.kill();
+      if (chrome.pid && chrome.exitCode === null)
+        await Promise.race([once(chrome, 'exit'), new Promise((r) => setTimeout(r, 2000))]);
+    }
+  }
   try {
-    await result.promise;
+    await run(installed);
+    disconnected = true;
+    await run(restarted);
     console.log(
       width,
-      'PASS – offline reload, local playback, private library, account isolation and reconnect sync.',
+      'PASS – offline browser restart, local playback, private library, account isolation, reload and reconnect sync.',
     );
   } finally {
-    clearTimeout(timer);
-    chrome.kill();
-    if (chrome.pid && chrome.exitCode === null)
-      await Promise.race([once(chrome, 'exit'), new Promise((r) => setTimeout(r, 2000))]);
     server.closeAllConnections();
     server.close();
     rmSync(profile, { recursive: true, force: true, maxRetries: 3 });

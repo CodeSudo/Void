@@ -250,6 +250,10 @@ export function usePlayer({
       return;
     }
     if (!currentSong || ads.isOpen()) return;
+    if (navigator.onLine === false) {
+      toast('Offline. Play saved audio from Library → On this device.', { id: 'offline-stream' });
+      return;
+    }
     if (pendingLoad.current || playError) {
       playSong(queue, qIndex, { fromRoom });
       return;

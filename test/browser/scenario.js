@@ -1,9 +1,9 @@
-import { listFiles, readCopy, saveAudio, removeAudio, pendingChanges } from '../../src/offline/deviceStore.ts';
+import { listFiles, readCopy, pendingChanges } from '../../src/offline/deviceStore.ts';
 import '../../src/index.tsx';
 
 const send = window.fetch.bind(window);
 window.addEventListener('error', (event) => send('/error', { method: 'POST', body: event.message }));
-let offline = !!sessionStorage.offline;
+let offline = location.search === '?offline';
 Object.defineProperty(navigator, 'onLine', { get: () => !offline });
 window.YT = {
   Player: class {
@@ -27,13 +27,29 @@ async function click(label) {
   await new Promise((r) => setTimeout(r, 80));
 }
 
+function checkLayout(selector) {
+  const el = document.querySelector(selector);
+  if (!el || el.scrollWidth > el.clientWidth + 1)
+    throw Error(
+      selector +
+        ' overflows at ' +
+        innerWidth +
+        'px, content ' +
+        el?.scrollWidth +
+        'px vs ' +
+        el?.clientWidth +
+        'px',
+    );
+}
 async function test() {
   await until(() => document.querySelector('.home-page'), 'Home');
   if (!offline) {
     await navigator.serviceWorker.ready;
     await until(() => navigator.serviceWorker.controller, 'activated worker');
     await until(async () => (await readCopy('sample'))?.liked.length === 1, 'cached library');
+    checkLayout('.home-page');
     await click('Explore');
+    checkLayout('.home-page');
     await click('For you');
     // Empty PCM frames for the native audio decoder, with no music or catalog content.
     const data = new Uint8Array(8044),
@@ -58,30 +74,56 @@ async function test() {
     ])
       view.setUint16(i, v, true);
     data.fill(128, 44);
-    await saveAudio('sample', new File([data], 'silence.wav', { type: 'audio/wav' }));
+    await click('On this device');
+    const input = document.querySelector('.device-files input[type=file]');
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([data], 'silence.wav', { type: 'audio/wav' }));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    await until(() => document.querySelector('[aria-label="Play silence.wav"]'), 'imported file');
     if ((await listFiles('other')).length || (await readCopy('other'))) throw Error('Account isolation failed');
-    sessionStorage.offline = 'yes';
     await send('/disconnect', { method: 'POST' });
-    location.reload();
     return;
   }
   await until(() => document.querySelector('.offline'), 'offline indicator');
   await until(() => button('On this device · 1'), 'saved audio');
-  await click('On this device · 1');
-  document.querySelector('[aria-label="Play silence.wav"]').click();
-  await until(() => document.querySelector('.file-dock audio')?.currentTime > 0, 'offline playback');
-  document.querySelector('[aria-label="Close file player"]').click();
-  await click('Playlists');
-  await until(() => document.querySelector('.playlist-card b')?.textContent === 'Device test', 'offline playlist');
-  await click('Liked songs');
-  const unlike = document.querySelector('[aria-label="Remove from liked songs"]');
-  if (!unlike) throw Error('Missing cached like');
-  unlike.click();
-  await until(async () => (await pendingChanges('sample')).length === 1, 'durable edit');
+  checkLayout('.home-page');
+  if (!sessionStorage.edit) {
+    await click('On this device · 1');
+    document.querySelector('[aria-label="Play silence.wav"]').click();
+    await until(() => document.querySelector('.file-dock audio')?.currentTime > 0, 'offline playback');
+    checkLayout('.file-dock');
+    document.querySelector('[aria-label="Close file player"]').click();
+    await click('Playlists');
+    await until(
+      () => document.querySelector('.playlist-card b')?.textContent === 'Device test',
+      'offline playlist',
+    );
+    await click('Liked songs');
+    const unlike = document.querySelector('[aria-label="Remove from liked songs"]');
+    if (!unlike) throw Error('Missing cached like');
+    unlike.click();
+    await until(async () => (await pendingChanges('sample')).length === 1, 'durable edit');
+    sessionStorage.edit = 'pending';
+    location.reload();
+    return;
+  }
+  await until(async () => (await pendingChanges('sample')).length === 1, 'unsynced changes after reload');
+  document.querySelector('[aria-label="Settings and account"]').click();
+  await until(
+    () => document.querySelector('.offline-settings')?.textContent.includes('Ready'),
+    'offline settings status',
+  );
+  checkLayout('.offline-settings');
   offline = false;
   window.dispatchEvent(new Event('online'));
   await until(async () => window.synced && (await pendingChanges('sample')).length === 0, 'replayed change');
-  await removeAudio('sample');
+  await until(async () => (await readCopy('sample'))?.liked.length === 0, 'synced library copy');
+  window.confirm = () => true;
+  await click('Remove all files');
+  await until(async () => !(await listFiles('sample')).length, 'managed audio');
+  document.querySelector('[aria-label="Keep a library copy"]').click();
+  await until(async () => !(await readCopy('sample')), 'library copy clear');
   if ((await listFiles('sample')).length) throw Error('Audio cleanup failed');
   await send('/pass', { method: 'POST' });
 }
