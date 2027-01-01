@@ -245,6 +245,7 @@ export default function MiniPlayer({
               className="scrub mini-scrub"
               type="range"
               aria-label="Seek"
+              aria-valuetext={h.time(progress) + ' of ' + h.time(duration)}
               min="0"
               max={duration || 0}
               step="1"

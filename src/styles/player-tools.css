@@ -18,6 +18,8 @@ button.mini-cover { padding:0; }
   .np.open .np-wash img { animation:art-shift 20s ease-in-out infinite alternate; animation-play-state:paused; }
   .np.open.sounding .np-wash img { animation-play-state:running; }
 }
+.tabs [role=tablist] { display:flex; gap:inherit; align-items:center; min-width:0; }
+.panel-body:focus-visible { outline-offset:-3px; }
 .tabs .lyrics-expand { display:grid; place-items:center; margin-left:auto; padding:8px; }
 .tabs .lyrics-expand+.panel-x { margin-left:0; }
 .np.lyrics-full { display:block; padding:0; overflow:hidden; }

@@ -16,6 +16,10 @@ navigator.mediaSession.setActionHandler = (name, act) => {
 window.addEventListener('error', (event) => send('/error', { method: 'POST', body: event.message }));
 let offline = location.search === '?offline';
 Object.defineProperty(navigator, 'onLine', { get: () => !offline });
+function setOnline(connected) {
+  offline = !connected;
+  window.dispatchEvent(new Event(connected ? 'online' : 'offline'));
+}
 if (offline)
   localStorage.setItem(
     'void_resume_sample',
@@ -82,7 +86,7 @@ async function test() {
     await click('Explore');
     checkLayout('.home-page');
     await click('For you');
-    await checkPersonalization({ until, checkLayout, click, actions });
+    await checkPersonalization({ until, checkLayout, click, actions, setOnline });
     await checkTools({ until, checkLayout, click, actions });
     await checkDiscovery({ until, checkLayout, click });
     await checkRooms({ until, checkLayout, click, actions });
@@ -145,8 +149,7 @@ async function test() {
     'offline settings status',
   );
   checkLayout('.offline-settings');
-  offline = false;
-  window.dispatchEvent(new Event('online'));
+  setOnline(true);
   await until(async () => window.synced && (await pendingChanges('sample')).length === 0, 'replayed change');
   await until(async () => (await readCopy('sample'))?.liked.length === 0, 'synced library copy');
   window.confirm = () => true;

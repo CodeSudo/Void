@@ -1,8 +1,7 @@
 import { createPortal } from 'react-dom';
 import { useLayoutEffect, useRef } from 'react';
 
-const FOCUSABLE =
-  'a[href],button:not([disabled]),input:not([disabled]),select,textarea,[tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'a[href],button,input,select,textarea,summary,audio[controls],[tabindex]';
 const DIALOG = '[role="dialog"][aria-modal="true"]';
 
 // Shared by the player and popups that may open in front of it.
@@ -15,7 +14,8 @@ export function useDialogFocus(box: React.RefObject<HTMLElement>, open: boolean,
     const opener = document.activeElement;
     const controls = () =>
       [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-        (el) => el.getClientRects().length && !el.closest('[inert]'),
+        (el) =>
+          el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length && !el.closest('[inert]'),
       );
     const topmost = () => [...document.querySelectorAll(DIALOG)].at(-1) === root;
     const focusFirst = () =>
