@@ -1,3 +1,4 @@
+import { catalogList } from './catalog';
 import { type CatalogItem } from '../domain/music';
 import type { Shelf } from './api';
 import { useState, useRef, useEffect } from 'react';
@@ -8,19 +9,18 @@ import { LANGS } from './languages';
 export { LANGS } from './languages';
 
 export const SHELVES = [
-  ['Top charts', 'charts', 'playlist'],
-  ['New albums', 'newAlbums', 'album'],
-  ['Artists to know', 'topArtists', 'artist'],
-  ['Editors’ picks', 'editorial', 'playlist'],
-  ['Fresh hits', 'fresh', 'playlist'],
-  ['Best of the 90s', 'nineties', 'playlist'],
-  ['New Hindi pop', 'hindiPop', 'album'],
-  ['Artist radio', 'radio', 'artist'],
+  ['Top charts', 'charts', 'playlist', 'Top Charts'],
+  ['New albums', 'newAlbums', 'album', 'New'],
+  ['Artists to know', 'topArtists', 'artist', 'Top Artists'],
+  ['Editors’ picks', 'editorial', 'playlist', 'Editors Pick'],
+  ['Fresh hits', 'fresh', 'playlist', 'Fresh Hits'],
+  ['Best of the 90s', 'nineties', 'playlist', '90s Bollywood'],
+  ['New Hindi pop', 'hindiPop', 'album', 'New Hindi Pop'],
+  ['Artist radio', 'radio', 'artist', 'Best'],
 ] as const;
 
 export function useHomeFeed(online = true) {
-  const latestLaunch = useRef(0);
-  const fallbackPending = useRef(false);
+  const pending = useRef<AbortController>();
   const [loading, setLoading] = useState(false);
 
   const [showLanguages, setShowLanguages] = useState(false);
@@ -48,80 +48,49 @@ export function useHomeFeed(online = true) {
     return saved.length ? saved : ['hindi', 'english'];
   });
 
-  const fetchHomeFallback = async () => {
-    if (fallbackPending.current) return;
-    fallbackPending.current = true;
-    setLoading(true);
-    try {
-      const results = await Promise.all([
-        fetchJson(`${API_BASE}/search/playlists?query=Top Charts&limit=15`),
-        fetchJson(`${API_BASE}/search/albums?query=New&limit=15`),
-        fetchJson(`${API_BASE}/search/playlists?query=Editors Pick&limit=15`),
-        fetchJson(`${API_BASE}/search/artists?query=Best&limit=15`),
-        fetchJson(`${API_BASE}/search/artists?query=Top Artists&limit=15`),
-        fetchJson(`${API_BASE}/search/playlists?query=Fresh Hits&limit=15`),
-        fetchJson(`${API_BASE}/search/playlists?query=90s Bollywood&limit=15`),
-        fetchJson(`${API_BASE}/search/albums?query=New Hindi Pop&limit=15`),
-      ]);
-
-      setHomeData((previous) => ({
-        ...previous,
-        charts: results[0]?.data?.results || [],
-        newAlbums: results[1]?.data?.results || [],
-        editorial: results[2]?.data?.results || [],
-        radio: results[3]?.data?.results || [],
-        topArtists: results[4]?.data?.results || [],
-        fresh: results[5]?.data?.results || [],
-        nineties: results[6]?.data?.results || [],
-        hindiPop: results[7]?.data?.results || [],
-      }));
-    } catch (e) {
-      console.error('Home Error', e);
-    } finally {
-      fallbackPending.current = false;
-      setLoading(false);
-    }
-  };
-
-  // JioSaavn home feed: use the live feed, fall back to the old search-based rows if it can't be reached
   const fetchHome = async (ls = langs) => {
-    const request = ++latestLaunch.current;
+    pending.current?.abort();
+    const request = new AbortController();
+    pending.current = request;
+    const { signal } = request;
     setLaunchBusy(true);
+    setLoading(false);
     setLaunchErr('');
-    // One playable track list supplies the daily mixes. Only load the other
-    // eight fallback rows when the main feed actually fails.
+    const search = async (type: string, query: string) => {
+      const data = await fetchJson(
+        API_BASE + '/search/' + type + 's?query=' + encodeURIComponent(query) + '&limit=15',
+        8000,
+        signal,
+      );
+      return catalogList(data.data?.results);
+    };
     if (!homeData.trending.length) {
-      void fetchJson(`${API_BASE}/search/songs?query=Top 50&limit=15`)
-        .then((result) => {
-          if (request === latestLaunch.current)
-            setHomeData((prev) => ({ ...prev, trending: result?.data?.results || [] }));
-        })
-        .catch(() => {});
+      void search('song', 'Top 50').then((trending) => {
+        if (!signal.aborted) setHomeData((old) => ({ ...old, trending }));
+      });
     }
-    try {
-      const res = await fetchLaunch(ls);
-      if (request !== latestLaunch.current) return;
-      const sections = res.sections;
-      if (sections.length) setLaunch(sections);
-      else {
-        setLaunch([]);
-        if (!homeData.charts.length) void fetchHomeFallback();
-        setLaunchErr(res?.error || 'The feed came back empty.');
-      }
-    } catch (e) {
-      if (request !== latestLaunch.current) return;
-      setLaunch([]);
-      if (!homeData.charts.length) void fetchHomeFallback();
-      setLaunchErr(String(e instanceof Error ? e.message : e));
-    } finally {
-      if (request === latestLaunch.current) setLaunchBusy(false);
-    }
+
+    const result = await fetchLaunch(ls, signal);
+    if (signal.aborted) return;
+    setLaunchBusy(false);
+    setLaunch(result.sections);
+    if (result.sections.length) return;
+    setLaunchErr(result.error || 'The feed came back empty.');
+    // Derive the fallback requests from the same list that controls display.
+    // Only retry missing shelves. A late response cannot replace newer picks.
+    const missing = SHELVES.filter(([, key]) => !homeData[key].length);
+    if (!missing.length) return;
+    setLoading(true);
+    const rows = await Promise.all(
+      missing.map(async ([, key, type, query]) => [key, await search(type, query)] as const),
+    );
+    if (signal.aborted) return;
+    setHomeData((old) => ({ ...old, ...Object.fromEntries(rows) }));
+    setLoading(false);
   };
   useEffect(() => {
     if (online) void fetchHome();
-    return () => {
-      latestLaunch.current++;
-    };
+    return () => pending.current?.abort();
   }, [online]);
   const toggleLang = (l: string) => {
     const next = langs.includes(l) ? langs.filter((x) => x !== l) : [...langs, l];

@@ -2,7 +2,7 @@ import { songMetadata } from '../domain/metadata';
 import { artistIdOf } from '../domain/userdata';
 import { isRecord, type CatalogItem, type Credits, type Resource, type Track } from '../domain/music';
 import { credit } from '../domain/tracks';
-import { fetchResults, list } from './catalog';
+import { catalogList, fetchResults, list } from './catalog';
 
 interface Video extends Credits {
   videoId: string;
@@ -10,6 +10,10 @@ interface Video extends Credits {
   title?: string;
   thumbnails?: Resource[];
   duration?: number;
+}
+function videoCover(images: Video['thumbnails']) {
+  const url = Array.isArray(images) ? images.at(-1)?.url : undefined;
+  return typeof url === 'string' ? url.replace(/=w\d+-h\d+.*/, '=w500-h500-l90-rj') : '';
 }
 export interface Shelf {
   id: string;
@@ -41,7 +45,7 @@ export const APIs = {
         `${API_BASE}/search/songs?query=${encodeURIComponent(query)}`,
         { signal },
       );
-      return list(data.data?.results).map((item) => ({
+      return catalogList(list(data.data?.results)).map((item) => ({
         id: item.id,
         name: item.name,
         primaryArtists: credit(item),
@@ -66,14 +70,23 @@ export const APIs = {
           signal,
         },
       );
-      return list(data).map((item) => ({
-        id: item.videoId,
-        name: item.name || item.title || 'Unknown',
-        primaryArtists: credit(item),
-        image: [{ url: item.thumbnails?.at(-1)?.url?.replace(/=w\d+-h\d+.*/, '=w500-h500-l90-rj') || '' }],
-        duration: item.duration || 0,
-        source: 'youtube',
-      }));
+      return list(data)
+        .filter(
+          (item) =>
+            item &&
+            typeof item.videoId === 'string' &&
+            item.videoId.trim() &&
+            ((typeof item.name === 'string' && item.name.trim()) ||
+              (typeof item.title === 'string' && item.title.trim())),
+        )
+        .map((item) => ({
+          id: item.videoId,
+          name: typeof item.name === 'string' && item.name.trim() ? item.name : item.title || 'Unknown',
+          primaryArtists: credit(item),
+          image: [{ url: videoCover(item.thumbnails) }],
+          duration: item.duration || 0,
+          source: 'youtube',
+        }));
     },
   },
 };
@@ -133,19 +146,21 @@ export function normalizeLaunch(json: unknown): Shelf[] {
 }
 
 // Returns { sections, error }. `error` is a short, readable reason whenever the live feed couldn't be used.
-export async function fetchLaunch(langs = ['hindi', 'english']): Promise<{ sections: Shelf[]; error: string }> {
+export async function fetchLaunch(
+  langs = ['hindi', 'english'],
+  signal?: AbortSignal,
+): Promise<{ sections: Shelf[]; error: string }> {
   if (!HOME_URL)
     return {
       sections: [],
       error:
         'VITE_HOME_API isn’t set in this build. Vite bakes it in at build time, so restart the dev server or redeploy after adding it.',
     };
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 7000);
+  const request = timedRequest(7000, signal);
   try {
     const res = await fetch(
       `${HOME_URL}${HOME_URL.includes('?') ? '&' : '?'}languages=${encodeURIComponent(langs.join(','))}`,
-      { signal: ctrl.signal },
+      { signal: request.signal },
     );
     const body = await res.json().catch(() => null);
     if (!res.ok || !body) {
@@ -179,24 +194,23 @@ export async function fetchLaunch(langs = ['hindi', 'english']): Promise<{ secti
           : `Couldn’t reach the proxy (${err.message}).`,
     };
   } finally {
-    clearTimeout(timer);
+    request.close();
   }
 }
 
 // Home-feed songs carry no stream URL, so look the song up (by id, then by title) to get a playable one.
-export async function resolveSong(it: CatalogItem): Promise<Track | null> {
+export async function resolveSong(it: CatalogItem, signal?: AbortSignal): Promise<Track | null> {
   try {
-    const r = await fetch(`${API_BASE}/songs?id=${encodeURIComponent(it.id)}`).then((x) => x.json());
-    const d = Array.isArray(r?.data) ? r.data[0] : r?.data?.songs?.[0] || r?.data;
+    const r = await fetch(`${API_BASE}/songs?id=${encodeURIComponent(it.id)}`, { signal }).then((x) => x.json());
+    const records = catalogList(Array.isArray(r?.data) ? r.data : (r?.data?.songs ?? [r?.data]));
+    const d = records.find((song) => String(song.id) === String(it.id));
     if (d?.downloadUrl?.length)
       return {
         id: String(d.id),
         name: d.name,
         ...songMetadata(d),
         primaryArtists: credit(d),
-        artistId: String(d.primaryArtistsId || d.artists?.primary?.[0]?.id || '')
-          .split(',')[0]
-          .trim(),
+        artistId: artistIdOf(d),
         image: d.image,
         downloadUrl: d.downloadUrl,
         duration: d.duration,
@@ -205,12 +219,37 @@ export async function resolveSong(it: CatalogItem): Promise<Track | null> {
   } catch {
     /* fall through to search */
   }
-  const found = await APIs.saavn.search(`${it.name} ${(it.subtitle || '').split(' - ')[0]}`);
-  return found.find((x) => String(x.id) === it.id) || found[0] || null;
+  if (signal?.aborted) return null;
+  const found = await APIs.saavn.search(`${it.name} ${(it.subtitle || '').split(' - ')[0]}`, signal);
+  return found.find((x) => String(x.id) === String(it.id)) || null;
 }
 
-// fetch + parse JSON, resolving to {} on any failure or after `ms`, so one slow endpoint can never stall a screen.
-export const fetchJson = <T = CatalogResponse>(url: string, ms = 8000): Promise<T | Record<string, never>> =>
-  fetch(url, { signal: AbortSignal.timeout(ms) })
-    .then((r) => r.json())
-    .catch(() => ({}));
+// Combine caller cancellation and a timeout, including on browsers without AbortSignal.any.
+function timedRequest(ms: number, parent?: AbortSignal) {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (parent?.aborted) cancel();
+  else parent?.addEventListener('abort', cancel, { once: true });
+  const timer = setTimeout(cancel, ms);
+  return {
+    signal: controller.signal,
+    close: () => {
+      clearTimeout(timer);
+      parent?.removeEventListener('abort', cancel);
+    },
+  };
+}
+
+export async function fetchJson(url: string, ms = 8000, parent?: AbortSignal): Promise<CatalogResponse> {
+  const request = timedRequest(ms, parent);
+  try {
+    const response = await fetch(url, { signal: request.signal });
+    if (!response.ok) return {};
+    const data = await response.json();
+    return isRecord(data) && data.success !== false ? data : {};
+  } catch {
+    return {};
+  } finally {
+    request.close();
+  }
+}

@@ -3,7 +3,7 @@ import { EditHome, MoodMix, Releases } from './HomeTools';
 import type { Section } from './personalize';
 import { distinctSections } from './homeSections';
 import type { DeviceAudio } from '../offline/DeviceAudio';
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState, useEffect, useRef } from 'react';
 import type { Personal } from '../library/usePersonal';
 import { SongButton } from '../actions/SongButton';
 import { type CatalogItem } from '../domain/music';
@@ -96,20 +96,35 @@ export function HomePage({ audio, openLibrary, personal, user, feed, account, pl
   const { handleCardClick, openLocal } = selection;
   const { playSong, addToQueue, handoff } = player;
   const { shelf } = createCards(handleCardClick);
+  const lookup = useRef<AbortController>();
+  useEffect(() => () => lookup.current?.abort(), [player.currentSong, player.qIndex]);
   const openLaunchItem = async (it: CatalogItem) => {
+    lookup.current?.abort();
     if (['album', 'playlist', 'artist'].includes(it.type || '')) return handleCardClick(it, it.type);
+    const controller = new AbortController();
+    lookup.current = controller;
+    const timer = setTimeout(() => {
+      if (!controller.signal.aborted) {
+        controller.abort();
+        toast.error('Loading took too long. Try again.');
+      }
+    }, 12000);
     const tid = toast.loading(`Loading ${getName(it)}…`);
     try {
       // Radio stations, mixes and shows have no feed endpoint in this API, so they play a search on their title
       const list =
         it.type === 'song'
-          ? [await resolveSong(it)].filter((item) => item !== null)
-          : await APIs.saavn.search(it.name);
-      toast.dismiss(tid);
+          ? [await resolveSong(it, controller.signal)].filter((item) => item !== null)
+          : await APIs.saavn.search(it.name, controller.signal);
+      if (controller.signal.aborted) return;
       if (list.length) playSong(list, 0);
       else toast.error('Nothing playable found for this one');
     } catch {
-      toast.error('Couldn’t load this one', { id: tid });
+      if (!controller.signal.aborted) toast.error('Couldn’t load this one');
+    } finally {
+      toast.dismiss(tid);
+      clearTimeout(timer);
+      if (lookup.current === controller) lookup.current = undefined;
     }
   };
 
@@ -155,7 +170,8 @@ export function HomePage({ audio, openLibrary, personal, user, feed, account, pl
   );
   const fallback = featureVisible ? homeData.trending.slice(1) : homeData.trending;
   const show = explore ? limit : followed.length && personal.home.includes('releases') ? 1 : 2;
-  const total = launch.length ? sections.length : SHELVES.length;
+  const fallbackShelves = SHELVES.filter(([, key]) => homeData[key].length);
+  const total = launch.length ? sections.length : fallbackShelves.length;
   function more() {
     setExplore(true);
     setLimit(explore ? limit + 3 : 3);
@@ -242,13 +258,13 @@ export function HomePage({ audio, openLibrary, personal, user, feed, account, pl
               {skeleton()}
             </section>
           )}
-          {SHELVES.slice(0, show).map(([t, k, ty]) => shelf(t, homeData[k], ty))}
-          {!loading && !homeData.trending.length && !homeData.charts.length && (
+          {fallbackShelves.slice(0, show).map(([t, k, ty]) => shelf(t, homeData[k], ty))}
+          {!loading && !launchBusy && !homeData.trending.length && !fallbackShelves.length && (
             <p className="empty">We couldn’t load your picks. Try searching for a song or artist.</p>
           )}
         </>
       )}
-      {total > show && !launchBusy && (launch.length > 0 || homeData.charts.length > 0) && (
+      {total > show && !launchBusy && (
         <div className="home-more">
           <button className="btn" onClick={more}>
             {explore ? 'Show more' : 'Explore more music'}

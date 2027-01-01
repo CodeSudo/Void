@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { catalogGroups, groupRecordings, recording } from '../src/catalog/versions.ts';
 import { blankFilters, parsePrompt, matchesFilters, mixQuery } from '../src/catalog/mixFilters.ts';
+import { catalogList } from '../src/catalog/catalog.ts';
 import { searchSources } from '../src/catalog/searchSources.ts';
 
 const song = {
@@ -203,4 +204,25 @@ test('an original outranks a remix and a hidden mirror cannot hide another cut',
   const hidden = { ...video, duration: 173 };
   const longer = { ...song, id: 'longer', duration: 176, downloadUrl: [] };
   assert.deepEqual(catalogGroups([original, hidden, longer]), [[original, longer]]);
+});
+
+test('broken catalog rows are isolated and invalid sections remain retryable', async (t) => {
+  const valid = { id: 'example', name: 'Example' };
+  assert.deepEqual(catalogList({ wrong: true }), []);
+  assert.deepEqual(
+    catalogList([
+      null,
+      {},
+      { name: '  ', id: 'invalid' },
+      { ...valid, language: {}, year: [], image: false, contributors: 'invalid' },
+    ]),
+    [valid],
+  );
+  t.mock.method(globalThis, 'fetch', async (url) =>
+    Response.json({ data: { results: url.includes('/artists?') ? [{}] : [valid, null] } }),
+  );
+  const result = await searchSources('all', 'Window', new AbortController().signal, config);
+  assert.deepEqual(result.songs, [valid, video]);
+  assert.deepEqual(result.albums, [valid]);
+  assert.deepEqual(result.missing, ['saavn:artists']);
 });
