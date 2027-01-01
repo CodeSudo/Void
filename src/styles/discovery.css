@@ -46,8 +46,9 @@
 .recording-group details .row + .row { margin-top: 8px; }
 @media (max-width: 540px) {
   .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; }
-  .filter-grid label:first-child, .filter-grid label:last-child { grid-column: 1 / -1; }
+  .filter-grid label:first-child { grid-column: 1 / -1; }
   .filter-grid label { font-size: .85rem; }
+  .filter-grid select { padding: 0 5px; }
   .mix-prompt button, .mix-actions h2 { width: 100%; }
   .mix-actions .btn, .filter-builder .btn { padding: 0 13px; }
   .chips[aria-label="Music source"] { gap: 6px; }
@@ -84,4 +85,16 @@
   .chart-controls .chips { gap: 6px; }
   .chart-controls .chip { padding: 0 10px; }
   .chart-controls label { flex: 1 1 110px; }
+}
+.recent-terms .chip { min-width:0; max-width: 100%; }
+.recent-terms .chip span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.recording-label::after { content: ' · '; }
+@media (max-width: 640px) {
+  .recording-label { display:block; overflow:hidden; text-overflow:ellipsis; font-size:.76rem; }
+  .recording-label::after { content:none; }
+}
+@media (min-width: 980px) {
+  .filter-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .filter-grid label { grid-column: span 3; }
+  .filter-grid label:nth-child(-n+3) { grid-column: span 4; }
 }

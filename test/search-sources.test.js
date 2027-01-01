@@ -149,3 +149,26 @@ test('mix builder checks credits after retrieving relevant mood playlists and ho
   assert.deepEqual((await searchSources('youtube', '', signal, config, f)).songs, []);
   assert.equal(requested.length, 3);
 });
+
+test('dual-role credits and dotted initials work without treating a music label as a composer', () => {
+  const both = {
+    ...song,
+    primaryArtists: 'A. R. Sample',
+    artists: {
+      all: [
+        { name: 'A. R. Sample', role: 'singer' },
+        { name: 'A. R. Sample', role: 'music' },
+        { name: 'Test label', role: 'music label' },
+      ],
+    },
+  };
+  const filters = { ...blankFilters, singer: 'AR Sample', composer: 'AR Sample' };
+  assert.ok(matchesFilters(both, filters));
+  assert.ok(!matchesFilters(both, { ...filters, composer: 'Test label' }));
+});
+test('remix exclusions recognize stacked suffixes, movie tags and lo-fi versions', () => {
+  const f = { ...blankFilters, version: 'Without remixes' };
+  for (const name of ['Window (Remix) (From "Sample")', 'Window - Lo-Fi', 'Window (Remix) [Live]']) {
+    assert.equal(matchesFilters({ ...song, name }, f), false);
+  }
+});

@@ -1,11 +1,10 @@
-import { providers } from '../domain/music';
 import { trackKey, unavailable } from '../domain/tracks';
 import { sourceName } from './labels';
 import { recording } from './versions';
 import { FilterBuilder } from './FilterBuilder';
 import type { Player } from '../player/usePlayer';
 import type { CollectionActions } from '../library/useCollectionActions';
-import { APIs, MOODS } from './api';
+import { searchOptions, MOODS } from './api';
 import type { Search } from './useSearch';
 import type { Selection } from './useSelection';
 import type { TrackRow } from '../library/TrackRow';
@@ -38,10 +37,8 @@ export function SearchPage({ search, selection, row, player, collection }: Props
     doSearch,
   } = search;
   const playable = resSongs.filter((song) => !unavailable(song));
-  const sources = APIs.youtube.apiBase ? (['all', ...providers] as const) : (['saavn'] as const);
   const noResults =
     results.state === 'ready' &&
-    !results.missing?.length &&
     !resSongs.length &&
     !resAlbums.length &&
     !resArtists.length &&
@@ -50,16 +47,15 @@ export function SearchPage({ search, selection, row, player, collection }: Props
   return (
     <>
       <h1 className="h1">Search</h1>
-      <div className="chips" role="tablist" aria-label="Music source">
-        {sources.map((k) => (
+      <div className="chips" role="group" aria-label="Music source">
+        {searchOptions.map(({ id: k, name }) => (
           <button
             key={k}
-            role="tab"
-            aria-selected={source === k}
+            aria-pressed={source === k}
             className={`chip${source === k ? ' on' : ''}`}
             onClick={() => doSearch(searchQuery, k, filters)}
           >
-            {k === 'all' ? 'All' : APIs[k].name}
+            {name}
           </button>
         ))}
       </div>
@@ -74,10 +70,10 @@ export function SearchPage({ search, selection, row, player, collection }: Props
                   Clear all
                 </button>
               </div>
-              <div className="chips">
+              <div className="chips recent-terms">
                 {recent.map((r) => (
                   <button key={r} className="chip" onClick={() => doSearch(r)}>
-                    {r}
+                    <span>{r}</span>
                   </button>
                 ))}
               </div>
@@ -121,7 +117,7 @@ export function SearchPage({ search, selection, row, player, collection }: Props
         <div className="notice" role="alert">
           <p>
             {results.missing?.length
-              ? `Couldn’t load ${results.missing.join(', ')}. Other results are still available.`
+              ? `Couldn’t load ${results.missing.join(', ')}.`
               : `Couldn’t reach ${sourceLabel}. Try again or choose another source.`}
           </p>
           <button className="btn" onClick={() => doSearch(searchQuery, source, filters)}>
@@ -181,7 +177,7 @@ export function SearchPage({ search, selection, row, player, collection }: Props
       {noResults && (
         <p className="empty" role="status">
           {filters ? (
-            'No songs matched all filters. Try removing a credit, language or decade.'
+            'No matching songs here. Try removing a credit, language or decade.'
           ) : (
             <>
               Nothing found for “{searched}” on {sourceLabel}. Try another source or a different spelling.

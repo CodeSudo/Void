@@ -73,6 +73,7 @@ export function mixQuery(f: MixFilters, keywords: string) {
 const simple = (value: string) =>
   fold(value)
     .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
+    .replace(/\b(?:[a-z] ){1,3}[a-z]\b/g, (initials) => initials.replaceAll(' ', ''))
     .trim();
 const matches = (actual: string, wanted: string) => {
   const term = simple(wanted);
@@ -88,7 +89,7 @@ export function matchesFilters(song: Track, f: MixFilters) {
     if (f.version === noRemix ? version === 'Remix' : version !== f.version) return false;
   }
   if (f.singer || f.composer) {
-    const people = creditsOf(song);
+    const people = creditsOf(song, true);
     if (
       f.singer &&
       !people.some(
@@ -100,7 +101,12 @@ export function matchesFilters(song: Track, f: MixFilters) {
       return false;
     if (
       f.composer &&
-      !people.some((p) => /composer|music|composer_lyricist/i.test(p.role) && matches(p.name, f.composer))
+      !people.some(
+        (p) =>
+          /^(?:composer(?:_lyricist)?|music(?:[ _]director)?|music[ _]composer|composer[ _]music)$/i.test(
+            p.role,
+          ) && matches(p.name, f.composer),
+      )
     )
       return false;
   }

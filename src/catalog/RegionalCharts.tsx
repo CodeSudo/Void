@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { isRecord, isTrack, type CatalogItem } from '../domain/music';
+import { isTrack, type CatalogItem } from '../domain/music';
 import { getImg, getName } from '../domain/display';
 import { API_BASE } from './api';
 import { fetchResults, list } from './catalog';
@@ -15,7 +15,7 @@ async function findCharts(query: string, signal: AbortSignal) {
     API_BASE + '/search/playlists?query=' + encodeURIComponent(query) + '&limit=15',
     { signal },
   );
-  return list(response.data?.results).filter((item) => isRecord(item) && isTrack(item));
+  return list(response.data?.results).filter(isTrack);
 }
 
 export function RegionalCharts({ feed, selection }: { feed: HomeFeed; selection: Selection }) {

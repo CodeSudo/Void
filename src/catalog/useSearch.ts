@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
-import { API_BASE, APIs } from './api';
+import { API_BASE, APIs, searchOptions } from './api';
 import { searchSources, type Combined, type SearchSource } from './searchSources';
 import { mixTitle, type MixFilters } from './mixFilters';
 import { groupRecordings } from './versions';
@@ -7,11 +7,10 @@ import { readList, writeSetting, recentKey, rememberSearch } from '../library/li
 
 type Results = Partial<Combined> & { state?: 'loading' | 'ready' | 'error' };
 export function useSearch(uid: string, onSearch: () => void, privateMode = false) {
-  const defaultSource = APIs.youtube.apiBase ? 'all' : 'saavn';
+  const defaultSource = searchOptions[0].id;
   const [source, setSource] = useState<SearchSource>(defaultSource);
   const [filters, setFilters] = useState<MixFilters>();
 
-  // Data
   const [searchQuery, setSearchQuery] = useState('');
 
   const [results, setResults] = useState<Results>({});

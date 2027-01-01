@@ -48,7 +48,9 @@ async function searchMix(
   ];
   // Generic terms work best as playlists. Never broaden a specific keyword search.
   if (!term && (f.mood || f.decade || (!f.movie && !f.composer && !f.singer))) {
-    const context = [f.language, f.decade && f.decade + 's', f.mood, 'songs'].filter(Boolean).join(' ');
+    const era = f.decade && (Number(f.decade) < 2000 ? f.decade.slice(-2) : f.decade) + 's';
+    const context =
+      [f.language, era, f.mood === 'Romantic' ? 'Romance' : f.mood].filter(Boolean).join(' ') || query;
     requests.push(playlistSongs(context, f, signal, config.API_BASE));
   }
   const groups = await Promise.allSettled(requests);

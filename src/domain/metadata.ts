@@ -12,7 +12,7 @@ export function albumOf(song: Track) {
 }
 
 // Prefer structured credits. Older saved tracks only have a comma-separated byline.
-export function creditsOf(song: Track) {
+export function creditsOf(song: Track, separateRoles = false) {
   const people = new Map<string, Contributor>();
   function add(value: unknown, fallback: string, ids: unknown = '') {
     const values = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : [value];
@@ -23,7 +23,9 @@ export function creditsOf(song: Track) {
       if (!name) return;
       const id = label(obj?.id ?? keys[index]);
       const role = label(obj?.role || obj?.type) || fallback;
-      const key = name.toLowerCase();
+      // Search needs every role even when the same person sang and composed.
+      // Saved bylines and contributor menus still show each person once.
+      const key = name.toLowerCase() + (separateRoles ? ':' + role.toLowerCase() : '');
       const previous = people.get(key);
       if (!previous) people.set(key, { name, id, role });
       else {

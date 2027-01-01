@@ -19,17 +19,20 @@ export function recording(title: string) {
   let name = title.trim();
   const trimLabel = (text: string) => {
     const label = patterns.find(([, re]) => re.test(text));
-    if (label && version === 'Original') version = label[0];
+    if (label && (version === 'Original' || label[0] === 'Remix')) version = label[0];
     return (
       !!label ||
+      /^from\s+["“‘\x27]/i.test(text) ||
       /^(?:(?:official|full|hd|music|original|lyric(?:al)?|audio|video|version|song|4k)\s*)+$/i.test(text)
     );
   };
   // Multiple suffixes are common, e.g. (Acoustic) [Official Video].
   for (let i = 0; i < 5; i++) {
-    const suffix = name.match(/(?:\(([^()]*)\)|\[([^\[\]]*)\]|\s[-–—|]\s([^-|–—]+))$/u);
-    if (!suffix || !suffix.index || !trimLabel((suffix[1] || suffix[2] || suffix[3] || '').trim())) break;
-    name = name.slice(0, suffix.index).trim();
+    const suffix = name.match(/\(([^()]*)\)$|\[([^\[\]]*)\]$/u);
+    const at =
+      suffix?.index ?? Math.max(...[' - ', ' – ', ' — ', ' | '].map((divider) => name.lastIndexOf(divider)));
+    if (at <= 0 || !trimLabel((suffix ? suffix[1] || suffix[2] || '' : name.slice(at + 3)).trim())) break;
+    name = name.slice(0, at).trim();
   }
   const plain = name.match(
     /\s+((?:remix|unplugged|acoustic|live|instrumental|karaoke|cover|lo[ -]?fi)(?: version)?)$/i,

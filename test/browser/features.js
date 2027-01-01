@@ -47,6 +47,32 @@ export const songs = ['First', 'Second'].map((name, i) => ({
   downloadUrl: [{ url: URL.createObjectURL(new Blob([silence(6)], { type: 'audio/wav' })) }],
 }));
 export async function fixtures(url) {
+  const path = String(url);
+  if (
+    path.includes('/search/playlists?query=Hindi%20Daily') ||
+    path.includes('/search/playlists?query=Tamil%20Weekly')
+  )
+    return Response.json({
+      data: {
+        results: [{ id: 'chart', name: path.includes('Hindi') ? 'Hindi Daily Top 10' : 'Tamil Weekly Top 10' }],
+      },
+    });
+  if (path.includes('/playlists?id=chart')) return Response.json({ success: true, data: { songs } });
+  if (path.includes('/search/songs?query=Window') || path.includes('/search/songs?query=Sample%20Romantic')) {
+    const first = { ...songs[0], id: 'window', name: 'Window', year: '1995' };
+    return Response.json({
+      data: { results: [first, { ...first, name: 'Window (Remix)', id: 'remix' }, { ...songs[1], year: '2000' }] },
+    });
+  }
+  if (
+    path.includes('fixture.invalid/api/stream?query=Window') ||
+    path.includes('fixture.invalid/api/stream?query=Sample%20Romantic')
+  )
+    return Response.json([
+      { videoId: 'yt-live', name: 'Window (Live)', channelName: 'Sample - Topic', duration: 6 },
+    ]);
+  if (path.includes('/search/songs?query=Outage')) return Response.json({ data: { results: [songs[0]] } });
+
   if (String(url).includes('lrclib.net/'))
     return Response.json([
       {

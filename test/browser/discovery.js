@@ -1,0 +1,121 @@
+import { change } from './features.js';
+
+const find = (selector) => document.querySelector(selector);
+const label = (name) => find('[aria-label="' + name + '"]');
+export async function checkDiscovery({ until, checkLayout, click }) {
+  await click('Home');
+  if (find('.regional-charts')) throw Error('Charts should stay in Explore');
+  await click('Explore');
+  await until(() => find('.regional-list button')?.textContent === 'Hindi Daily Top 10', 'daily charts');
+  change('.chart-controls select', 'tamil');
+  await click('Weekly');
+  await until(() => find('.regional-list button')?.textContent === 'Tamil Weekly Top 10', 'weekly charts');
+  checkLayout('.regional-charts');
+  await click('Tamil Weekly Top 10');
+  await until(() => find('.detail .row .meta b')?.textContent === 'First', 'chart contents');
+  await click('Search');
+  const submit = async (term) => {
+    change('[aria-label="Search music"]', term);
+    await until(() => label('Search music').value === term, 'query');
+    label('Submit search').click();
+    await until(
+      () =>
+        find('.search-summary')?.textContent.includes('Results from') &&
+        find('.search-summary')?.textContent.includes(term),
+      'search results',
+    );
+  };
+  await submit('Outage');
+  await until(
+    () =>
+      find('.notice')?.textContent.includes('YouTube') &&
+      find('.recording-group .meta b')?.textContent === 'First',
+    'partial search',
+  );
+  document.activeElement.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }),
+  );
+  await until(() => find('#quick-choices'), 'quick search');
+  change('.modal [role=combobox]', 'Window');
+  const combined = () =>
+    Array.from(document.querySelectorAll('#quick-choices [role=option]')).find((el) =>
+      el.textContent.includes('Search all sources'),
+    );
+  await until(combined, 'combined palette action');
+  combined().click();
+  await until(() => find('.recording-group summary')?.textContent === '2 other versions', 'two versions');
+  const first = find('.recording-group');
+  if (
+    first.querySelector('.meta b').textContent !== 'Window' ||
+    !first.querySelector('.meta small').textContent.includes('JioSaavn')
+  )
+    throw Error('Wrong preferred recording');
+  first.querySelector('summary').click();
+  await until(
+    () => first.querySelector('details').open && first.textContent.includes('YouTube · Live'),
+    'version labels',
+  );
+  checkLayout('.search-recordings');
+  await click('YouTube');
+  await until(
+    () => find('.recording-group .meta b')?.textContent === 'Window (Live)' && !find('.recording-group details'),
+    'one source',
+  );
+  label('Clear search').click();
+  await click('All');
+  await click('Filters & mixes');
+  change('.mix-prompt input', '90s Hindi romantic songs by Sample without remixes');
+  await click('Fill filters');
+  checkLayout('#mix-fields');
+  await click('Build mix');
+  await until(() => find('.mix-actions')?.textContent.includes('Play mix · 1'), 'single matching recording');
+  if (find('.search-recordings').textContent.includes('Remix')) throw Error('Remix in filtered mix');
+  await click('Save playlist');
+  await until(() => label('Playlist name')?.value.includes('Sample'), 'mix save dialog');
+  await click('Cancel');
+  async function action(name) {
+    const entry = () =>
+      Array.from(document.querySelectorAll('.song-sheet .song-action')).find(
+        (el) => el.querySelector('span')?.textContent === name,
+      );
+    await until(entry, name);
+    entry().click();
+  }
+  async function controls() {
+    label('More options for Window').click();
+    await action('Recommendations');
+    await until(
+      () =>
+        find('.song-sheet .song-action')?.textContent.includes('song in recommendations') ||
+        find('.song-sheet .song-action')?.textContent.includes('Exclude song'),
+      'controls',
+    );
+  }
+  await controls();
+  await click('Exclude song from recommendations');
+  await controls();
+  await action('Snooze Sample');
+  if (!find('.recording-group')) throw Error('Exclusions must keep explicit search usable');
+  await click('Home');
+  if (find('.releases')) throw Error('Snoozed artist releases still visible');
+  await click('Library');
+  await click('Playlists');
+  await until(() => find('.playlist-card b')?.textContent === 'Device test', 'personal playlist');
+  find('.playlist-card b').click();
+  await until(() => label('Playlist options'), 'playlist menu');
+  label('Playlist options').click();
+  await click('Exclude playlist from recommendations');
+  await click('Cancel');
+  await click('Settings');
+  await until(() => find('.taste-settings summary')?.textContent.includes('(3)'), 'all controls persisted');
+  find('.taste-settings summary').click();
+  checkLayout('.taste-settings');
+  for (const name of ['Unsnooze Sample', 'Allow playlist Device test', 'Allow song Window']) {
+    await until(() => label(name), name);
+    label(name).click();
+  }
+  await until(() => find('.taste-settings summary')?.textContent.includes('(0)'), 'exclusions removed');
+  await click('Home');
+  await until(() => label('Play First by Sample'), 'artist returns to releases');
+  await click('Library');
+}

@@ -43,7 +43,7 @@ export function FilterBuilder({ search }: { search: Search }) {
       composer: draft.composer.trim(),
     };
     if (!Object.values(clean).some(Boolean) && !searchQuery.trim()) {
-      setFeedback('Choose a filter or interpret your description first.');
+      setFeedback('Choose a filter or use Fill filters above.');
       return;
     }
     setExpanded(false);
@@ -93,7 +93,7 @@ export function FilterBuilder({ search }: { search: Search }) {
             />
           </label>
           <button className="btn" disabled={!prompt.trim()}>
-            Read description
+            Fill filters
           </button>
         </form>
         {feedback && (
@@ -126,7 +126,7 @@ export function FilterBuilder({ search }: { search: Search }) {
                   <option value="">Any</option>
                   {values.map((v) => (
                     <option value={v} key={v}>
-                      {key === 'decade' ? v + 's' : v[0].toUpperCase() + v.slice(1)}
+                      {key === 'decade' ? v + 's' : v === noRemix ? 'No remixes' : v[0].toUpperCase() + v.slice(1)}
                     </option>
                   ))}
                 </select>
