@@ -9,6 +9,7 @@ const coverPath =
 export function savedCovers(copy: LibraryCopy) {
   const tracks = [
     ...copy.liked.slice(-8).reverse(),
+    ...(copy.albums ?? []).slice(0, 4),
     ...copy.playlists.slice(0, 4).flatMap((list) => list.songs.slice(0, 4)),
     ...copy.followed.slice(0, 4),
   ];

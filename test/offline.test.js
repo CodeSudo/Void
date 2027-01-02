@@ -7,6 +7,19 @@ import { previewChanges, newTracks, removalState } from '../src/offline/changes.
 import { distinctSections } from '../src/catalog/homeSections.ts';
 import { saveAudio } from '../src/offline/deviceStore.ts';
 
+test('offline album edits preserve other albums and replay by album ID', () => {
+  const album = { id: 'one', name: 'Album', type: 'album' };
+  const another = { ...album, id: 'two' };
+  const pending = [
+    { change: { kind: 'album', album, saved: true } },
+    { change: { kind: 'album', album: another, saved: true } },
+    { change: { kind: 'album', album, saved: false } },
+  ];
+  const edited = previewChanges({ liked: [], followed: [], playlists: [] }, pending);
+  assert.deepEqual(edited.albums, [another]);
+  assert.deepEqual(previewChanges(edited, pending), edited);
+});
+
 const a = { id: '1', name: 'A', source: 'saavn' },
   b = { id: '1', name: 'B', source: 'youtube' },
   c = { id: '3', name: 'C', source: 'youtube' };

@@ -1,3 +1,5 @@
+import { artistName, recording } from '../catalog/versions';
+import { credit, unavailable } from '../domain/tracks';
 import type { Track } from '../domain/music';
 import { trackKey } from '../domain/tracks';
 
@@ -27,9 +29,50 @@ export function shuffledQueue(songs: Track[], current = -1, random = Math.random
   return { original: songs, order, queue: order.map((i) => songs[i]) };
 }
 
+// Only the queue copy is marked. A like, saved playlist or remote handoff
+// must not turn a suggested recording into a permanent recommendation.
+const extra = Symbol('Smart Shuffle');
+export const suggested = (song: Track) => extra in song;
+export function songSignature(song: Track) {
+  const who = artistName(credit(song));
+  const { name, version } = recording(song.name);
+  return who ? JSON.stringify([who, name.toLowerCase(), version]) : trackKey(song);
+}
+
+export function smartQueue(songs: Track[], candidates: Track[], random = Math.random) {
+  const plan = shuffledQueue(songs, -1, random);
+  const ids = new Set(songs.map(trackKey));
+  const titles = new Set(songs.map(songSignature));
+  const suggestions = candidates.filter((song) => {
+    if (unavailable(song) || ids.has(trackKey(song)) || titles.has(songSignature(song))) return false;
+    ids.add(trackKey(song));
+    titles.add(songSignature(song));
+    return true;
+  });
+  const queue: Track[] = [];
+  const order: number[] = [];
+  let at = 0;
+  plan.queue.forEach((song, i) => {
+    queue.push(song);
+    order.push(plan.order[i]);
+    if ((i + 1) % 3 === 0 || (songs.length < 3 && i === songs.length - 1)) {
+      const pick = suggestions[at++];
+      if (pick) {
+        const copy = { ...pick, [extra]: true };
+        queue.push(copy);
+        order.push(-1);
+      }
+    }
+  });
+  return { original: songs, queue, order };
+}
+
 // Keep the listening history intact when switching shuffle off. An explicit
 // queue edit takes precedence over restoring a previous order.
 export function restoreUpcoming(plan: ReturnType<typeof shuffledQueue>, current: number) {
-  const remaining = plan.order.slice(current + 1).sort((a, b) => a - b);
+  const remaining = plan.order
+    .slice(current + 1)
+    .filter((i) => i >= 0)
+    .sort((a, b) => a - b);
   return [...plan.queue.slice(0, current + 1), ...remaining.map((i) => plan.original[i])];
 }

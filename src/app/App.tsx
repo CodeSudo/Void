@@ -1,3 +1,6 @@
+import { LyricIndex, LyricsContext } from '../catalog/lyricIndex';
+import { SearchBox } from '../catalog/SearchBox';
+import { hintIndex } from '../catalog/suggestions';
 import { CommandPalette } from './CommandPalette';
 import { useMediaSession } from '../player/useMediaSession';
 import { DeviceDock, useDeviceAudio } from '../offline/DeviceAudio';
@@ -10,7 +13,7 @@ import { SongMenu } from '../actions/SongMenu';
 import { SelectionBar } from '../actions/SelectionBar';
 import { radioSongs, uniqueTracks } from '../library/discovery';
 import { usePersonal } from '../library/usePersonal';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import toast, { Toaster } from 'react-hot-toast';
 import { Ic } from '../ui/icons';
 import Modal from '../ui/Modal';
@@ -57,13 +60,16 @@ const TOAST = {
 
 export default function App(props: AppProps) {
   const [privateMode, setPrivateMode] = useState(false);
+  const lyricIndex = useMemo(() => new LyricIndex(), [privateMode, props.user.uid]);
   return (
-    <Workspace
-      key={String(privateMode)}
-      {...props}
-      privateMode={privateMode}
-      togglePrivate={() => setPrivateMode(!privateMode)}
-    />
+    <LyricsContext.Provider value={lyricIndex}>
+      <Workspace
+        key={String(privateMode)}
+        {...props}
+        privateMode={privateMode}
+        togglePrivate={() => setPrivateMode(!privateMode)}
+      />
+    </LyricsContext.Provider>
   );
 }
 
@@ -134,6 +140,24 @@ function Workspace({
   const selection = useSelection(user, account, collection.userPlaylists, player.playSong, setTab);
   const { selectedItem } = selection;
   const shares = useSharing(user, collection.userPlaylists, selection);
+  const localHints = useMemo(
+    () =>
+      hintIndex({
+        initial: true,
+        albums: account.albums,
+        people: account.followed,
+        songs: [...account.history, ...account.likedSongs.slice(-250), ...feed.homeData.trending],
+        lists: collection.userPlaylists.slice(0, 100),
+      }),
+    [
+      account.albums,
+      account.followed,
+      account.history,
+      account.likedSongs,
+      feed.homeData.trending,
+      collection.userPlaylists,
+    ],
+  );
   const search = useSearch(
     user.uid,
     () => {
@@ -141,9 +165,10 @@ function Workspace({
       containerRef.current?.scrollTo({ top: 0 });
     },
     privateMode,
+    localHints,
   );
 
-  const { searchQuery, searchRef, changeSearch, doSearch } = search;
+  const { searchRef, changeSearch, doSearch } = search;
   const commands = useShortcuts(
     player,
     deviceAudio,
@@ -235,47 +260,12 @@ function Workspace({
         <main className="main" id="main" tabIndex={-1} ref={containerRef}>
           <header className="top">
             <div className="m-logo">void</div>
-            <form
-              className="search"
-              role="search"
-              onSubmit={(e) => {
-                e.preventDefault();
-                doSearch();
-              }}
-            >
-              <input
-                ref={searchRef}
-                aria-label="Search music"
-                placeholder="Search for music"
-                value={searchQuery}
-                enterKeyHint="search"
-                onChange={(e) => changeSearch(e.target.value)}
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  aria-label="Clear search"
-                  onClick={() => {
-                    changeSearch('');
-                    searchRef.current?.focus();
-                  }}
-                >
-                  <Ic.x s={17} />
-                </button>
-              )}
-              <button
-                type="button"
-                className="open-commands"
-                aria-label="Quick commands"
-                aria-keyshortcuts="Control+k Meta+k"
-                onClick={() => setPalette(true)}
-              >
-                Ctrl K
-              </button>
-              <button type="submit" className="submit-search" aria-label="Submit search">
-                <Ic.search s={20} />
-              </button>
-            </form>
+            <SearchBox
+              search={search}
+              online={online}
+              privateMode={privateMode}
+              commands={() => setPalette(true)}
+            />
             <button
               className="mini-toggle"
               aria-pressed={mini}
@@ -360,6 +350,7 @@ function Workspace({
             )}
             {tab === 'search' && (
               <SearchPage
+                weekly={{ uid: user.uid, account, personal, feed, privateMode }}
                 player={player}
                 collection={collection}
                 search={search}

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { loadEnv } from 'vite';
 
 // Scan generated files, including lazy chunks. Never print a matched secret or file contents.
-const keys = ['VITE_PRIVATE_CANARY', 'RAZORPAY_KEY_SECRET', 'FIREBASE_SERVICE_ACCOUNT'];
+const keys = ['VITE_PRIVATE_CANARY', 'RAZORPAY_KEY_SECRET', 'FIREBASE_SERVICE_ACCOUNT', 'MUSIXMATCH_API_KEY'];
 const env = loadEnv('production', process.cwd(), keys);
 const values = keys.map((key) => env[key]).filter((value) => value?.length >= 10);
 const forbidden = [...keys, ...values, '-----BEGIN PRIVATE KEY-----'];

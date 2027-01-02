@@ -9,6 +9,7 @@ const sections = {
   liked: ['Liked songs', 'heart'],
   recent: ['Recent', 'history'],
   device: ['On this device', 'download'],
+  albums: ['Albums', 'disc'],
   artists: ['Artists', 'user'],
   pinned: ['Pinned', 'pin'],
   smart: ['Smart playlists', 'tune'],

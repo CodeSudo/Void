@@ -1,9 +1,10 @@
+import { suggested } from './shuffle';
 import { PlayerTabs } from './PlayerTabs';
 import { useSwipe } from './useSwipe';
 import { RoomButton } from './RoomControls';
 import type { RoomControls } from './useRoom';
 import { SongButton } from '../actions/SongButton';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { Ic } from '../ui/icons';
 import Wave from './Wave';
 import { useDialogFocus } from '../ui/Modal';
@@ -128,15 +129,19 @@ export function NowPlaying({
   const closePlayer = () => {
     if (full) {
       setPanel('lyrics');
-      requestAnimationFrame(() =>
-        playerDialog.current?.querySelector<HTMLButtonElement>('.lyrics-expand')?.focus(),
-      );
       return;
     }
     setTheaterMode(false);
     setPop(false);
   };
   useDialogFocus(playerDialog, theaterMode, closePlayer);
+  const wasFull = useRef(false);
+  useLayoutEffect(() => {
+    // Restore focus in the closing commit, before a later shortcut can move it.
+    if (wasFull.current && !full && theaterMode && panel === 'lyrics')
+      playerDialog.current?.querySelector<HTMLButtonElement>('.lyrics-expand')?.focus();
+    wasFull.current = full;
+  }, [full, theaterMode, panel]);
   useEffect(() => {
     if (full) playerDialog.current?.querySelector<HTMLButtonElement>('.np-close')?.focus();
     if (!theaterMode && panel === 'full') setPanel('lyrics');
@@ -479,7 +484,7 @@ export function NowPlaying({
                     playing={isPlaying}
                     name={getName}
                     image={getImg}
-                    describe={subtitle}
+                    describe={(song) => (suggested(song) ? 'Suggested · ' : '') + subtitle(song)}
                     select={(i) => (i === qIndex ? togglePlay() : playSong(queue, i))}
                     move={moveInQueue}
                     remove={removeFromQueue}

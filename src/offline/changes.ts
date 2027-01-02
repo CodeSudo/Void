@@ -1,12 +1,15 @@
+import { changeAlbum, type SavedAlbum } from '../library/albums';
 import type { Artist, Playlist, Track } from '../domain/music';
 import { sameTrack, trackKey } from '../domain/tracks';
 
 export interface LibraryCopy {
   liked: Track[];
+  albums?: SavedAlbum[];
   playlists: Playlist[];
   followed: Artist[];
 }
 export type Change =
+  | { kind: 'album'; album: SavedAlbum; saved: boolean }
   | { kind: 'like'; track: Track; liked: boolean }
   | { kind: 'create'; id: string; name: string; songs: Track[] }
   | { kind: 'add'; id: string; songs: Track[] }
@@ -37,9 +40,10 @@ export function removalState(songs: Track[], edit: Extract<Change, { kind: 'remo
 
 export function previewChanges(base: LibraryCopy, pending: Pending[]): LibraryCopy {
   if (!pending.length) return base;
-  let { liked, playlists } = base;
+  let { liked, playlists, albums } = base;
   for (const { change } of pending) {
-    if (change.kind === 'like') {
+    if (change.kind === 'album') albums = changeAlbum(albums ?? [], change.album, change.saved);
+    else if (change.kind === 'like') {
       if (!change.liked) liked = liked.filter((t) => !sameTrack(t, change.track));
       else if (!liked.some((t) => sameTrack(t, change.track))) liked = [...liked, change.track];
     } else if (change.kind === 'create') {
@@ -54,5 +58,5 @@ export function previewChanges(base: LibraryCopy, pending: Pending[]): LibraryCo
           : p;
       });
   }
-  return { ...base, liked, playlists };
+  return { ...base, liked, playlists, albums };
 }

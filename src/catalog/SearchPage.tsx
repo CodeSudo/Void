@@ -1,3 +1,7 @@
+import DiscoverWeekly from './DiscoverWeekly';
+import LyricFinder from './LyricFinder';
+import { Ic } from '../ui/icons';
+import { useState, type ComponentProps } from 'react';
 import { MoodArt } from './MoodArt';
 import { trackKey, unavailable } from '../domain/tracks';
 import { recording } from './versions';
@@ -5,7 +9,7 @@ import { FilterBuilder } from './FilterBuilder';
 import type { Player } from '../player/usePlayer';
 import type { CollectionActions } from '../library/useCollectionActions';
 import { MOODS } from './api';
-import type { Search } from './useSearch';
+import { categories, type Search } from './useSearch';
 import type { Selection } from './useSelection';
 import type { TrackRow } from '../library/TrackRow';
 import { createCards } from './Cards';
@@ -16,11 +20,16 @@ interface Props {
   collection: CollectionActions;
   selection: Selection;
   row: TrackRow;
+  weekly: Omit<ComponentProps<typeof DiscoverWeekly>, 'selection'>;
 }
-export function SearchPage({ search, selection, row, player, collection }: Props) {
+export function SearchPage({ search, selection, row, player, collection, weekly }: Props) {
+  const [lyrics, setLyrics] = useState(false);
   const { handleCardClick } = selection;
   const { shelf } = createCards(handleCardClick);
   const {
+    category,
+    setCategory,
+    suggestion,
     filters,
     groups,
     searchQuery,
@@ -35,12 +44,13 @@ export function SearchPage({ search, selection, row, player, collection }: Props
     doSearch,
   } = search;
   const playable = resSongs.filter((song) => !unavailable(song));
+  const show = (label: string) => category === 'All' || category === label;
   const noResults =
     results.state === 'ready' &&
-    !resSongs.length &&
-    !resAlbums.length &&
-    !resArtists.length &&
-    !resPlaylists.length;
+    !(show('Songs') && resSongs.length) &&
+    !(show('Albums') && resAlbums.length) &&
+    !(show('Artists') && resArtists.length) &&
+    !(show('Playlists') && resPlaylists.length);
 
   return (
     <>
@@ -48,8 +58,24 @@ export function SearchPage({ search, selection, row, player, collection }: Props
         <h1 className="h1">Search</h1>
         <FilterBuilder key={searched} search={search} />
       </div>
+      {lyrics && (
+        <LyricFinder initial={searchQuery} close={() => setLyrics(false)} search={(term) => void doSearch(term)} />
+      )}
       {!searched && (
         <>
+          <div className="search-shortcuts">
+            <DiscoverWeekly {...weekly} selection={selection} />
+            <button className="find-lyrics" onClick={() => setLyrics(true)}>
+              <span className="lyrics-art">
+                <Ic.mic s={28} />
+              </span>
+              <span>
+                <b>Find by lyrics</b>
+                <small>Start with a line you know</small>
+              </span>
+              <Ic.back s={21} />
+            </button>
+          </div>
           {recent.length > 0 && (
             <section className="shelf">
               <div className="recent-head">
@@ -86,14 +112,41 @@ export function SearchPage({ search, selection, row, player, collection }: Props
         </>
       )}
       {searched && (
-        <p className="search-summary" role="status">
-          {results.state === 'loading'
-            ? 'Searching for'
-            : results.state === 'error'
-              ? 'Couldn’t search for'
-              : 'Results for'}{' '}
-          “{searched}”
-        </p>
+        <div className="search-overview">
+          <p className="search-summary" role="status">
+            {results.state === 'loading'
+              ? 'Searching for'
+              : results.state === 'error'
+                ? 'Couldn’t search for'
+                : 'Results for'}{' '}
+            “{searched}”
+          </p>
+          {!filters && (
+            <button className="link-btn lyric-again" onClick={() => setLyrics(true)}>
+              <Ic.mic s={17} /> Find by lyrics
+            </button>
+          )}
+        </div>
+      )}
+      {!!searched && !filters && (
+        <>
+          <div className="search-categories" role="group" aria-label="Search categories">
+            {categories.map((name) => (
+              <button key={name} type="button" aria-pressed={category === name} onClick={() => setCategory(name)}>
+                {name}
+              </button>
+            ))}
+          </div>
+          {suggestion && results.state !== 'loading' && (
+            <p className="spelling">
+              Did you mean{' '}
+              <button className="link-btn" onClick={() => doSearch(suggestion)}>
+                {suggestion}
+              </button>
+              ?
+            </p>
+          )}
+        </>
       )}
       {results.state === 'loading' && !resSongs.length && (
         <div className="result-skeleton" aria-hidden="true">
@@ -114,7 +167,7 @@ export function SearchPage({ search, selection, row, player, collection }: Props
           </button>
         </div>
       )}
-      {resSongs.length > 0 && (
+      {show('Songs') && resSongs.length > 0 && (
         <section className="shelf">
           <div className="mix-actions">
             <h2>{filters ? 'Your mix' : 'Songs'}</h2>
@@ -158,12 +211,19 @@ export function SearchPage({ search, selection, row, player, collection }: Props
           </div>
         </section>
       )}
-      {shelf('Albums', resAlbums, 'album')}
-      {shelf('Artists', resArtists, 'artist')}
-      {shelf('Playlists', resPlaylists, 'playlist')}
-      {noResults && (
+      {show('Albums') && shelf('Albums', resAlbums, 'album')}
+      {show('Artists') && shelf('Artists', resArtists, 'artist')}
+      {show('Playlists') && shelf('Playlists', resPlaylists, 'playlist')}
+      {noResults && !(category === 'All' && results.missing?.length) && (
         <p className="empty" role="status">
-          {filters ? (
+          {category !== 'All' ? (
+            <>
+              No matching {category.toLowerCase()}.{' '}
+              <button className="link-btn" onClick={() => setCategory('All')}>
+                See all results
+              </button>
+            </>
+          ) : filters ? (
             'No matching songs here. Try removing a credit, language or decade.'
           ) : (
             <>Nothing found for “{searched}”. Try a different spelling or artist.</>

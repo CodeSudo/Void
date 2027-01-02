@@ -1,3 +1,5 @@
+import { albumRef } from './albums';
+import { replay } from '../offline/replay';
 import { newTracks, occurrences, type Change } from '../offline/changes';
 import { archivePlaylist, restorePlaylist, type DeletedPlaylist } from './recovery';
 import type { PlaylistProfile } from './playlistProfile';
@@ -24,6 +26,7 @@ type LibraryTab =
   | 'playlists'
   | 'liked'
   | 'recent'
+  | 'albums'
   | 'artists'
   | 'recap'
   | 'stats';
@@ -68,6 +71,25 @@ export function useCollectionActions(
   const [libraryQuery, setLibraryQuery] = useState('');
 
   const isLiked = (song: Track) => likedSongs.some((s) => sameTrack(s, song));
+
+  const [savingAlbum, setSavingAlbum] = useState(false);
+  const hasAlbum = (item: Track) => account.albums.some((album) => album.id === String(item.id));
+  const toggleAlbum = async (item: Track) => {
+    if (savingAlbum) return;
+    const change = { kind: 'album', album: albumRef(item), saved: !hasAlbum(item) } as const;
+    setSavingAlbum(true);
+    try {
+      if (device.queueEdits) await queueChange(change);
+      else {
+        await replay(db, user.uid, change);
+        if (active.current) toast.success(change.saved ? 'Album saved to Library' : 'Album removed from Library');
+      }
+    } catch {
+      if (active.current) toast.error('Couldn’t update your albums. Please try again.');
+    } finally {
+      if (active.current) setSavingAlbum(false);
+    }
+  };
 
   const pendingLikes = useRef(new Set<string>());
   const toggleLike = async (item: Track) => {
@@ -285,6 +307,9 @@ export function useCollectionActions(
     setSongsToAdd,
     newPlaylistName,
     setNewPlaylistName,
+    savingAlbum,
+    hasAlbum,
+    toggleAlbum,
     libTab,
     setLibTab,
     libraryQuery,

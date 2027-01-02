@@ -133,6 +133,11 @@ async function test() {
       () => document.querySelector('.folder-select')?.selectedOptions[0]?.textContent === 'Commute',
       'restored playlist assignment',
     );
+    await click('Albums');
+    await until(
+      () => document.querySelector('.lib .card:disabled b')?.textContent === 'Test single',
+      'offline album',
+    );
     await click('Liked songs');
     const unlike = document.querySelector('[aria-label="Remove from liked songs"]');
     if (!unlike) throw Error('Missing cached like');

@@ -46,8 +46,35 @@ export const songs = ['First', 'Second'].map((name, i) => ({
   duration: 6,
   downloadUrl: [{ url: URL.createObjectURL(new Blob([silence(6)], { type: 'audio/wav' })) }],
 }));
-export async function fixtures(url) {
+export async function fixtures(url, init) {
+  if (url === '/api/lyric-search') {
+    const term = JSON.parse(init.body).phrase;
+    if (init.headers.Authorization !== 'Bearer fixture-token') return new Response('', { status: 401 });
+    return Response.json(
+      term === 'Fictional words'
+        ? { available: true, tracks: [{ name: 'Window', artist: 'Sample' }] }
+        : { available: false },
+    );
+  }
   const path = String(url);
+  if (path.includes('/search/artists?query=Nova'))
+    return Response.json({
+      data: {
+        results: [
+          { id: 'a', name: 'Nova Artist', image: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=' },
+        ],
+      },
+    });
+  if (path.includes('/search/') && path.includes('query=kumar%20sanu')) {
+    const kind = path.split('/search/')[1].split('?')[0];
+    return Response.json({ data: { results: [{ ...songs[0], name: 'Result ' + kind, id: 'kumar-' + kind }] } });
+  }
+  if (path.includes('/search/songs?') && path.includes('&limit=30'))
+    return Response.json({
+      data: {
+        results: Array.from({ length: 35 }, (_, i) => ({ ...songs[0], name: 'Discovery ' + i, id: 'new-' + i })),
+      },
+    });
   if (path.includes('/songs?id=window'))
     return Response.json({ data: [{ ...songs[0], id: 'window', name: 'Window' }] });
   if (path.includes('/songs?id=r0')) return Response.json({ data: [songs[0]] });
@@ -129,6 +156,13 @@ export async function checkPersonalization({ until, checkLayout, click, actions,
       document.querySelector('.row .meta b')?.textContent === 'First',
     'single album details',
   );
+  await click('Save album');
+  await until(() => document.querySelector('.detail .acts [aria-pressed=true]'), 'saved album');
+  await click('Library');
+  await click('Albums');
+  await until(() => document.querySelector('.lib .card b')?.textContent === 'Test single', 'album in library');
+  document.querySelector('.lib .card').click();
+  await until(() => document.querySelector('.detail .row .meta b')?.textContent === 'First', 'reopened album');
   await click('Home');
   await click('Customize Home');
   checkLayout('.home-editor');

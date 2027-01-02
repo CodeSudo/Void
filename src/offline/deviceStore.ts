@@ -1,3 +1,4 @@
+import { readAlbums } from '../library/albums';
 import { profileFields } from '../library/playlistProfile';
 import type { Change, LibraryCopy, Pending } from './changes';
 import { trackList, isRecord } from '../domain/music';
@@ -99,6 +100,7 @@ export async function readCopy(uid: string) {
   return {
     updated: Number(data.updated) || 0,
     liked: trackList(data.liked),
+    albums: readAlbums(data.albums),
     followed: trackList(data.followed).map((a) => ({ ...a, id: String(a.id) })),
     playlists: data.playlists.flatMap((p) =>
       isRecord(p) && typeof p.id === 'string' && typeof p.name === 'string'

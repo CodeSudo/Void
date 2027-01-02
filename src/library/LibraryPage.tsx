@@ -123,7 +123,18 @@ export function LibraryPage({ audio, personal, user, account, collection, player
               key={libTab}
               personal={personal}
               tab={libTab}
-              items={{ playlists: userPlaylists, liked: likedSongs, recent: history, artists: followed }[libTab]}
+              removeAlbum={collection.toggleAlbum}
+              savingAlbum={collection.savingAlbum}
+              online={account.device.online}
+              items={
+                {
+                  albums: account.albums,
+                  playlists: userPlaylists,
+                  liked: likedSongs,
+                  recent: history,
+                  artists: followed,
+                }[libTab]
+              }
               query={libraryQuery}
               onQuery={setLibraryQuery}
               row={row}

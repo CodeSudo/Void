@@ -6,6 +6,7 @@ import {
   arrayUnion,
   type Firestore,
 } from 'firebase/firestore';
+import { readAlbums, changeAlbum } from '../library/albums';
 import { trackList } from '../domain/music';
 import { sameTrack } from '../domain/tracks';
 import { withoutOccurrence } from '../library/library';
@@ -17,6 +18,15 @@ export class EditConflict extends Error {}
 // Replay operations against the latest account data rather than replacing a
 // whole playlist with the potentially stale offline copy.
 export async function replay(db: Firestore, uid: string, edit: Change) {
+  if (edit.kind === 'album') {
+    const ref = doc(db, 'users', uid);
+    await runTransaction(db, async (tx) => {
+      const before = readAlbums((await tx.get(ref)).data()?.savedAlbums);
+      const savedAlbums = changeAlbum(before, edit.album, edit.saved);
+      if (before.length !== savedAlbums.length) tx.set(ref, { savedAlbums }, { merge: true });
+    });
+    return;
+  }
   if (edit.kind === 'like') {
     const ref = doc(db, 'users', uid);
     await runTransaction(db, async (tx) => {

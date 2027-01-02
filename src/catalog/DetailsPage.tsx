@@ -99,6 +99,36 @@ export function DetailsPage({ personal, user, collection, shares, selection, pla
               <Ic.shuffle s={18} />
               Shuffle
             </button>
+            {selectedItem.type !== 'album' && !!playable.length && (
+              <button
+                className="btn smart-shuffle"
+                title="Shuffle with suggestions in your queue"
+                onClick={() => playShuffled(playable, true)}
+              >
+                <Ic.star s={17} />
+                Smart Shuffle
+              </button>
+            )}
+            {selectedItem.type === 'album' && !custom && (
+              <button
+                className="btn"
+                disabled={collection.savingAlbum}
+                aria-pressed={collection.hasAlbum(selectedItem)}
+                onClick={() => collection.toggleAlbum(selectedItem)}
+              >
+                {collection.hasAlbum(selectedItem) ? (
+                  <>
+                    <Ic.check s={17} />
+                    Saved album
+                  </>
+                ) : (
+                  <>
+                    <Ic.plus s={17} />
+                    Save album
+                  </>
+                )}
+              </button>
+            )}
             {custom && (
               <button
                 className="btn playlist-options"
@@ -137,7 +167,7 @@ export function DetailsPage({ personal, user, collection, shares, selection, pla
                   <Ic.search s={18} />
                   <input
                     type="search"
-                    aria-label="Search this playlist"
+                    aria-label={selectedItem.type === 'album' ? 'Search this album' : 'Search this playlist'}
                     placeholder="Song, artist or album"
                     value={query}
                     onChange={(e) => {

@@ -176,6 +176,7 @@ export function useDeviceLibrary(
     () =>
       previewChanges(
         {
+          albums: profileReady ? live.albums : copy.albums,
           liked: profileReady ? live.liked : copy.liked,
           followed: profileReady ? live.followed : copy.followed,
           playlists: listsReady || live.playlists.length ? live.playlists : copy.playlists,

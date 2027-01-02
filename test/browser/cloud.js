@@ -1,5 +1,5 @@
 // Local-only catalog and signed-in account fixture. No real credentials or remote requests.
-export const auth = { currentUser: { uid: 'sample' } },
+export const auth = { currentUser: { uid: 'sample', getIdToken: async () => 'fixture-token' } },
   getFirestore = () => ({});
 const noop = () => {};
 export const doc = (_, ...path) => path.join('/'),

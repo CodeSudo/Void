@@ -1,12 +1,16 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { API_BASE, APIs } from './api';
-import { searchSources, type Combined } from './searchSources';
+import { alternateSpelling, searchKey } from './searchWords';
+import { correction, hintIndex, type Hint } from './suggestions';
+import { searchSpellings, searchSources, type Combined } from './searchSources';
 import { mixTitle, type MixFilters } from './mixFilters';
 import { catalogGroups } from './versions';
 import { readList, writeSetting, recentKey, rememberSearch } from '../library/library';
 
 type Results = Partial<Combined> & { state?: 'loading' | 'ready' | 'error' };
-export function useSearch(uid: string, onSearch: () => void, privateMode = false) {
+export const categories = ['All', 'Songs', 'Artists', 'Albums', 'Playlists'] as const;
+export function useSearch(uid: string, onSearch: () => void, privateMode = false, local: Hint[] = []) {
+  const [category, setCategory] = useState<(typeof categories)[number]>('All');
   const [filters, setFilters] = useState<MixFilters>();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -32,6 +36,23 @@ export function useSearch(uid: string, onSearch: () => void, privateMode = false
       : readList(recentKey(uid), (term): term is string => typeof term === 'string' && !!term.trim()).slice(0, 8),
   );
 
+  const hints = useMemo(
+    () => [
+      ...local,
+      ...hintIndex({
+        recent,
+        people: results.artists,
+        songs: results.songs,
+        albums: results.albums,
+        lists: results.playlists,
+      }),
+    ],
+    [local, recent, results],
+  );
+  const suggestion = useMemo(
+    () => (searched && !filters ? correction(searched, hints) : ''),
+    [searched, filters, hints],
+  );
   const searchRef = useRef<HTMLInputElement>(null);
 
   const saveRecent = (term: string) => setRecent((prev) => rememberSearch(prev, term));
@@ -56,6 +77,7 @@ export function useSearch(uid: string, onSearch: () => void, privateMode = false
     onSearch();
     setSearchQuery(term);
     setFilters(criteria);
+    setCategory('All');
 
     const description = criteria ? mixTitle(criteria, term) : term;
     if (!description) {
@@ -71,16 +93,22 @@ export function useSearch(uid: string, onSearch: () => void, privateMode = false
     setResults({ state: 'loading' });
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
-      const data = await searchSources(
-        APIs.youtube.apiBase ? 'all' : 'saavn',
-        term,
-        controller.signal,
-        { APIs, API_BASE },
-        criteria,
-        (partial) => {
-          if (searchRequest.current === controller)
-            setResults((current) => (current.songs ? current : { ...partial, state: 'loading' }));
-        },
+      const key = searchKey(term);
+      const alternate = criteria
+        ? ''
+        : alternateSpelling(term) || local.find((h) => h.key === key && alternateSpelling(h.title))?.title || '';
+      const data = await searchSpellings(term, alternate, (query) =>
+        searchSources(
+          APIs.youtube.apiBase ? 'all' : 'saavn',
+          query,
+          controller.signal,
+          { APIs, API_BASE },
+          criteria,
+          (partial) => {
+            if (searchRequest.current === controller)
+              setResults((current) => (current.songs ? current : { ...partial, state: 'loading' }));
+          },
+        ),
       );
       if (searchRequest.current === controller) setResults({ ...data, state: 'ready' });
     } catch {
@@ -91,6 +119,10 @@ export function useSearch(uid: string, onSearch: () => void, privateMode = false
   };
 
   return {
+    hints,
+    category,
+    setCategory,
+    suggestion,
     filters,
     groups,
     searchQuery,
