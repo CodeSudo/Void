@@ -4,8 +4,8 @@ export const auth = { currentUser: { uid: 'sample', getIdToken: async () => 'fix
 const noop = () => {};
 export const doc = (_, ...path) => path.join('/'),
   collection = doc,
-  query = (x) => x,
-  where = noop,
+  query = (x, q) => (x.endsWith('listeningHistory') ? { path: x, ...q } : x),
+  where = (field, op, value) => ({ field, op, value }),
   documentId = noop;
 export const deleteDoc = async (ref) => {
     if (ref === roomPath) setTestRoom(null);
@@ -82,8 +82,31 @@ const snapshot = (ref) => ({
 export const getDoc = async (ref) => snapshot(ref),
   getDocFromServer = getDoc,
   getDocs = async () => ({ docs: [] });
+const pages = new Map();
+const pageObservers = new Set();
+export function saveTestPlays(id, entry) {
+  const page = pages.get(id) ?? { day: entry.day, plays: {} };
+  Object.assign(page.plays, entry.plays);
+  for (const [key, value] of Object.entries(entry)) {
+    if (key.startsWith('plays.') && value === 'delete-field') delete page.plays[key.slice(6)];
+  }
+  pages.set(id, page);
+  for (const fn of pageObservers) fn();
+}
 export const onSnapshot = (ref, options, cb) => {
   const listener = typeof options === 'function' ? options : cb;
+  if (ref.path?.endsWith('listeningHistory')) {
+    const send = () =>
+      listener({
+        metadata: { fromCache: false },
+        docs: [...pages]
+          .filter(([, v]) => (ref.op === '<' ? v.day < ref.value : v.day >= ref.value))
+          .map(([id, value]) => ({ id, data: () => value })),
+      });
+    pageObservers.add(send);
+    send();
+    return () => pageObservers.delete(send);
+  }
   listeners.set(ref, listener);
   if (ref === roomPath || ref === 'users/sample' || ref.endsWith('sessions/current')) listener(snapshot(ref));
   else
@@ -100,6 +123,7 @@ export const onSnapshot = (ref, options, cb) => {
 export const arrayRemove = () => [],
   arrayUnion = (...tracks) => tracks;
 export const updateDoc = (ref, data, value) => {
+  if (ref.includes('/listeningHistory/')) saveTestPlays(ref.split('/').pop(), data);
   if (ref === roomPath) {
     if (data instanceof FieldPath) updateRoom(data.keys, value);
     else if ('social.upcoming' in data) updateRoom(['social', 'upcoming'], data['social.upcoming']);

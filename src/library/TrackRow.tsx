@@ -14,9 +14,15 @@ export function createTrackRow(player: Player, collection: CollectionActions) {
     s: Track,
     i: number,
     list: Track[],
-    o: { label?: string; repair?: () => void; remove?: (song: Track, index: number) => void } = {},
+    o: {
+      occurrence?: boolean;
+      label?: string;
+      repair?: () => void;
+      remove?: (song: Track, index: number) => void;
+    } = {},
   ) => {
-    const on = sameTrack(currentSong, s) && !player.playError;
+    const on =
+      sameTrack(currentSong, s) && !player.playError && (!o.occurrence || player.queue[player.qIndex] === s);
     const blocked = unavailable(s);
     const seconds = playableTime(on ? currentSong : s);
     const byline = [getDesc(s), s.language, s.year].filter(Boolean).join(' · ');

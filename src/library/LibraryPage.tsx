@@ -1,3 +1,4 @@
+import { HistoryPage } from './HistoryPage';
 import { LibraryNavigation } from './LibraryNavigation';
 import { RETENTION_MS } from './recovery';
 import { DeviceFiles, type DeviceAudio } from '../offline/DeviceAudio';
@@ -29,7 +30,7 @@ interface Props {
   row: TrackRow;
 }
 export function LibraryPage({ audio, personal, user, account, collection, player, selection, row }: Props) {
-  const { stats, likedSongs, history, followed } = account;
+  const { stats, likedSongs, followed } = account;
   const { rooms, userPlaylists, libTab, setLibTab, libraryQuery, setLibraryQuery, setImporting, openNewPlaylist } =
     collection;
   const { playSong, playShuffled } = player;
@@ -59,7 +60,9 @@ export function LibraryPage({ audio, personal, user, account, collection, player
               Collaborative playlists are unavailable. Your personal playlists are still here.
             </p>
           )}
-          {libTab === 'deleted' ? (
+          {libTab === 'recent' ? (
+            <HistoryPage account={account} player={player} row={row} />
+          ) : libTab === 'deleted' ? (
             <section className="deleted-lists">
               <h2>Recently deleted</h2>
               <p className="sub">
@@ -131,7 +134,6 @@ export function LibraryPage({ audio, personal, user, account, collection, player
                   albums: account.albums,
                   playlists: userPlaylists,
                   liked: likedSongs,
-                  recent: history,
                   artists: followed,
                 }[libTab]
               }

@@ -3,7 +3,6 @@ import { PlaylistCover } from './PlaylistAppearance';
 import { FolderBar, useFolders } from './FolderBar';
 import { playlistKey } from './folders';
 import type { Personal } from './usePersonal';
-import { trackKey } from '../domain/tracks';
 import type { Track, CatalogItem, Artwork } from '../domain/music';
 import { useMemo, useRef } from 'react';
 import { Ic } from '../ui/icons';
@@ -15,7 +14,6 @@ const labels = {
   albums: 'Find an album or artist',
   artists: 'Find an artist',
   liked: 'Find a liked song or artist',
-  recent: 'Find a recent song or artist',
 };
 
 export default function LibraryItems({
@@ -55,7 +53,7 @@ export default function LibraryItems({
   const folder = useFolders(items, personal, tab === 'playlists');
   const { shown } = folder;
   const matches = useMemo(() => filterLibrary(shown, query), [shown, query]);
-  const tracks = tab === 'liked' || tab === 'recent';
+  const tracks = tab === 'liked';
   const playable = useMemo(() => (tracks ? matches.filter((song) => !unavailable(song)) : []), [matches, tracks]);
   const filtered = !!query.trim();
   const countLabel = tracks ? 'songs' : tab;
@@ -201,29 +199,9 @@ export default function LibraryItems({
           <p className="empty">Open an artist and tap Follow to save them here.</p>
         )
       ) : matches.length ? (
-        <div className="rows one">
-          {matches.map((song, i) =>
-            tab !== 'recent' ? (
-              row(song, i, matches)
-            ) : (
-              <div className="recent-entry" key={trackKey(song)}>
-                <small>
-                  {song.playedAt && Number.isFinite(song.playedAt)
-                    ? new Date(song.playedAt).toLocaleString(undefined, {
-                        dateStyle: 'medium',
-                        timeStyle: 'short',
-                      })
-                    : 'Earlier'}
-                </small>
-                {row(song, i, matches)}
-              </div>
-            ),
-          )}
-        </div>
+        <div className="rows one">{matches.map((song, i) => row(song, i, matches))}</div>
       ) : (
-        <p className="empty">
-          {tab === 'recent' ? 'Your last 15 songs will appear here.' : 'Tap the heart on a song to save it here.'}
-        </p>
+        <p className="empty">Tap the heart on a song to save it here.</p>
       )}
     </>
   );

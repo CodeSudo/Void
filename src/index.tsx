@@ -12,6 +12,7 @@ import './styles/discovery.css';
 import './styles/rooms.css';
 import './styles/workspace.css';
 import './styles/search.css';
+import './styles/listening-history.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

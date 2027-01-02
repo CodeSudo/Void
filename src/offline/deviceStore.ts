@@ -1,3 +1,4 @@
+import type { Listen } from '../library/playHistory';
 import { readAlbums } from '../library/albums';
 import { profileFields } from '../library/playlistProfile';
 import type { Change, LibraryCopy, Pending } from './changes';
@@ -88,6 +89,16 @@ export const enqueueChange = (uid: string, change: Change) =>
 
 export const acknowledge = (key: number) =>
   transaction(['pending'], true, (tx) => tx.objectStore('pending').delete(key));
+
+// A separate compound key keeps unsynced history independent of library downloads.
+export const holdPlay = (uid: string, entry: Listen) =>
+  transaction(['library'], true, (tx) => tx.objectStore('library').put(entry, [uid, 'play', entry.id]));
+export const forgetHeldPlay = (uid: string, id: string) =>
+  transaction(['library'], true, (tx) => tx.objectStore('library').delete([uid, 'play', id]));
+export const heldPlays = (uid: string): Promise<Listen[]> =>
+  transaction(['library'], false, (tx) =>
+    tx.objectStore('library').getAll(IDBKeyRange.bound([uid, 'play', ''], [uid, 'play', '\uffff'])),
+  );
 
 export const saveCopy = (uid: string, copy: LibraryCopy) =>
   transaction(['library'], true, (tx) => tx.objectStore('library').put({ ...copy, updated: Date.now() }, uid));

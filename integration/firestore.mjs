@@ -28,6 +28,21 @@ try {
   const visitor = env.authenticatedContext('visitor').firestore();
   const anon = env.unauthenticatedContext().firestore();
   await checkRoomQueue(env, owner, editor, visitor, anon);
+  const page = db => doc(db,'users/owner/listeningHistory/a');
+  const payload = {day: 20300,plays:{a:'event'}};
+  await assertSucceeds(setDoc(page(owner),payload));
+  await assertSucceeds(getDoc(page(laptop)));
+  await assertSucceeds(getDocs(query(collection(laptop,'users/owner/listeningHistory'),where('day','>=',0))));
+  for (const outsider of [editor,anon]) {
+    await assertFails(getDoc(page(outsider)));
+    await assertFails(getDocs(collection(outsider,'users/owner/listeningHistory')));
+    await assertFails(setDoc(page(outsider),payload));
+    await assertFails(deleteDoc(page(outsider)));
+  }
+  await assertFails(setDoc(page(owner),{...payload,plays:[]}));
+  await assertFails(setDoc(page(owner),{...payload,plays:Object.fromEntries(Array.from({length:65},(_,i)=>['k'+i,'a']))}));
+  await assertSucceeds(deleteDoc(page(laptop)));
+  console.log('PASS – private listening history access, query and page limits');
   const group = db => doc(db, 'groups', 'testgroup');
   const song = { id: 'sample', name: 'Test song' };
   const changes = { members: arrayUnion('editor') };

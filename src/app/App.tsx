@@ -146,7 +146,7 @@ function Workspace({
         initial: true,
         albums: account.albums,
         people: account.followed,
-        songs: [...account.history, ...account.likedSongs.slice(-250), ...feed.homeData.trending],
+        songs: [...account.history.slice(0, 250), ...account.likedSongs.slice(-250), ...feed.homeData.trending],
         lists: collection.userPlaylists.slice(0, 100),
       }),
     [
@@ -467,6 +467,7 @@ function Workspace({
             commands={[
               { label: 'Open playlists', run: () => librarySection('playlists') },
               { label: 'Liked songs', run: () => librarySection('liked') },
+              { label: 'Listening history', run: () => librarySection('recent') },
               { label: 'Recently deleted playlists', run: () => librarySection('deleted') },
               { label: 'On this device', run: () => librarySection('device') },
               { label: 'New playlist', run: () => collection.openNewPlaylist([]) },

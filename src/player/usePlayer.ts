@@ -111,7 +111,16 @@ export function usePlayer({
 
   const onTrackEndRef = useRef(() => {});
 
+  // Arm once per selected occurrence and consume only after a transport confirms playback.
+  const pendingPlay = useRef<Track | null>(null);
+  const confirmPlay = (video: boolean) => {
+    const song = pendingPlay.current;
+    if (!song || (song.source === 'youtube') !== video) return;
+    pendingPlay.current = null;
+    addToHistory(song);
+  };
   const { ytPlayerRef, ytReady, startVideo } = useYouTubePlayer({
+    onPlaying: () => confirmPlay(true),
     currentSong,
     currentSongRef,
     isPlaying,
@@ -149,7 +158,7 @@ export function usePlayer({
       if (!current()) return;
       setBuffering(false);
       setIsPlaying(!element.paused);
-      if (song && !element.paused) addToHistory(song);
+      if (song && !element.paused) confirmPlay(false);
     } catch (error) {
       if (!current()) return;
       setIsPlaying(false);
@@ -192,6 +201,7 @@ export function usePlayer({
     dispatch({ type: 'select', queue: list, index: idx });
     if (shufflePlan.current?.queue !== list) shufflePlan.current = null;
     const s = list[idx];
+    if (!opts.retry) pendingPlay.current = s;
     const resumeAt =
       opts.resumeAt ?? (pendingLoad.current && sameTrack(s, currentSongRef.current) ? pendingSeek.current : 0);
     pendingLoad.current = false;
@@ -210,8 +220,6 @@ export function usePlayer({
         setPlayError(true);
         return;
       }
-      addToHistory(s);
-
       startVideo(String(s.id), resumeAt);
       return;
     }
@@ -374,6 +382,7 @@ export function usePlayer({
     audioRef.current.pause();
     altAudioRef.current.pause();
     ytPlayerRef.current?.pauseVideo?.();
+    pendingPlay.current = null;
     pendingLoad.current = true;
     pendingSeek.current = position;
     setBuffering(false);
@@ -407,6 +416,7 @@ export function usePlayer({
     dispatch({ type: 'remove', index: idx });
     const next = queue.filter((_, i) => i !== idx);
     if (idx !== qIndex) return;
+    pendingPlay.current = null;
     stopBlend();
     ++playbackRequest.current;
     audioRef.current.pause();
@@ -445,6 +455,7 @@ export function usePlayer({
         return;
       }
       if (repeatMode === 'one') {
+        pendingPlay.current = currentSong;
         if (currentSong?.source === 'youtube') ytPlayerRef.current?.seekTo(0, true);
         else {
           audioRef.current.currentTime = 0;
@@ -614,6 +625,7 @@ export function usePlayer({
       buffering: setBuffering,
       playing: (playing) => {
         if (!playing) stopBlend();
+        else confirmPlay(false);
         setIsPlaying(playing);
       },
       failed: () => {
