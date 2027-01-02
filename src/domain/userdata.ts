@@ -147,6 +147,8 @@ const lowest = (map: Record<string, Rank>, keep: string) => {
     }
   return k;
 };
+// Older recap rows only have this display title and a sanitized recording key.
+export const statTitle = (song: Track) => clip(decode(song.name || song.title), 100);
 function entry(song: Track) {
   const artist = firstArtistName(song),
     aid = artistIdOf(song);
@@ -155,7 +157,7 @@ function entry(song: Track) {
     ak: artist ? statKey(aid || artist.toLowerCase()) : null,
     aid,
     artist: clip(artist, 100),
-    name: clip(decode(song.name || song.title), 100),
+    name: statTitle(song),
     image: clip(imageUrl(song.image), 300),
   };
 }

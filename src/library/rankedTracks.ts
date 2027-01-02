@@ -1,6 +1,6 @@
 import type { Track } from '../domain/music';
 import type { Rank } from '../domain/userdata';
-import { statKey, topOf } from '../domain/userdata';
+import { statKey, statTitle, topOf } from '../domain/userdata';
 import { type SongRef, validRef } from '../domain/invites';
 import { sameTrack, unavailable } from '../domain/tracks';
 import { fold } from './library';
@@ -35,7 +35,7 @@ export async function recapSongs(
   const accept = (i: number, ref: SongRef, song?: Track | null) => {
     if (!song || unavailable(song) || !sameTrack(song, ref)) return;
     const row = rows[i];
-    if (!row.recordingId && fold(song.name).trim() !== fold(row.name).trim()) return;
+    if (!row.recordingId && fold(statTitle(song)).trim() !== fold(row.name).trim()) return;
     list[i] = explain(
       song,
       period + ' recap',

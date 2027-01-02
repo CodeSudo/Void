@@ -166,6 +166,19 @@ test('monthly and yearly playlists match exact recording IDs across sources and 
     assert.match(whyThisSong(songs[0]).reason, /#1 with 2 plays/);
   }
 });
+test('legacy recaps compare decoded, shortened titles for saved and resolved recordings', async () => {
+  const quoted = song('quoted', { name: 'An artist&#039;s &quot;title&quot;' });
+  const long = song('long', { name: 'A very long title '.repeat(10) });
+  const ranks = {
+    saavn_quoted: { n: 4, name: 'An artist\'s "title"' },
+    saavn_long: { n: 3, name: long.name.slice(0, 100) },
+    saavn_different: { n: 2, name: 'Another recording' },
+  };
+  const lookup = async (ref) => (ref.id === 'long' ? long : song(ref.id));
+  const result = await recapSongs(ranks, [quoted], 'Year', lookup, new AbortController().signal);
+  assert.deepEqual(ids(result.songs), ['quoted', 'long']);
+  assert.equal(result.skipped, 1);
+});
 test('older recap keys skip missing and mismatched recordings, including when lookups time out', async () => {
   const ranks = {
     saavn_1: { n: 6, name: 'Sample 1' },
