@@ -1,3 +1,4 @@
+import { blend, explain, type TasteLevel } from '../library/picks';
 import { isRecord, isTrack, type Artist, type CatalogItem, type Playlist, type Track } from '../domain/music';
 import { trackKey, unavailable, credit } from '../domain/tracks';
 import { albumOf } from '../domain/metadata';
@@ -119,13 +120,14 @@ const tags: Record<string, RegExp> = {
   Retro: /\b(retro|classics|oldies)\b/i,
 };
 export interface Taste {
+  level?: TasteLevel;
   liked: Track[];
   history: Track[];
   playlists: Playlist[];
   followed: Artist[];
 }
 export function moodSongs(
-  { liked, history, playlists, followed }: Taste,
+  { liked, history, playlists, followed, level = 'balanced' }: Taste,
   results: Track[],
   language: string,
   mood: string,
@@ -152,12 +154,20 @@ export function moodSongs(
   });
   const familiar = ranks.filter((r) => r.score > 0).sort((a, b) => b.score - a.score);
   const discovery = ranks.filter((r) => r.score <= 0);
-  const picks: Track[] = [];
-  let i = 0,
-    j = 0;
-  while (picks.length < 24 && (i < familiar.length || j < discovery.length)) {
-    const fresh = i >= familiar.length || (picks.length % 3 === 1 && j < discovery.length);
-    picks.push((fresh ? discovery[j++] : familiar[i++]).song);
-  }
-  return picks;
+  return blend(
+    familiar.map((x) => x.song),
+    discovery.map((x) => x.song),
+    level,
+    24,
+  ).map((song) =>
+    explain(
+      song,
+      language + ' ' + mood + ' mix',
+      known.has(trackKey(song))
+        ? 'You saved or played this track and it matches the selected language.'
+        : 'This matches your chosen language and the ' +
+            mood.toLowerCase() +
+            ' mood search or a playlist with that theme.',
+    ),
+  );
 }

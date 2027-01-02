@@ -133,7 +133,7 @@ for (const width of [390, 1280]) {
     await run(restarted);
     console.log(
       width,
-      'PASS – shared queue, guest requests, host moderation, combined search, multilingual suggestions, category filters, lyric lookup, weekly picks, Smart Shuffle, saved albums, filtered mixes, versions, charts, taste controls, playlist tools, recovery, gestures, commands, fullscreen lyrics, personalized Home, library picker, settings search, mood filters, folders, month view, pause and retry, gapless promotion, interrupted fades, offline queue advance, offline browser restart, local playback, private library, account isolation, reload and reconnect sync.',
+      'PASS – play history, deletion and private sessions, On Repeat, Rediscover, Daylist, badges, pick reasons, taste balance, recap playback, shared queue, guest requests, host moderation, combined search, multilingual suggestions, category filters, lyric lookup, weekly picks, Smart Shuffle, saved albums, filtered mixes, versions, charts, taste controls, playlist tools, recovery, gestures, commands, fullscreen lyrics, personalized Home, library picker, settings search, mood filters, folders, month view, pause and retry, gapless promotion, interrupted fades, offline queue advance, offline browser restart, local playback, private library, account isolation, reload and reconnect sync.',
     );
   } finally {
     server.closeAllConnections();

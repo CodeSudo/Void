@@ -33,15 +33,6 @@ export const historyKey = (uid: string) => 'void_history_' + uid;
 export const recentKey = (uid: string) => 'void_searches_' + uid;
 export const validSong = isTrack;
 
-export function mergeHistory(played: Track[], saved: unknown) {
-  const songs: Track[] = [];
-  for (const song of [...played, ...(Array.isArray(saved) ? saved : [])]) {
-    if (validSong(song) && !songs.some((item) => sameTrack(item, song))) songs.push(song);
-    if (songs.length === 15) break;
-  }
-  return songs;
-}
-
 export function rememberSearch(recent: string[], value: string) {
   const term = value.trim();
   if (!term) return recent;

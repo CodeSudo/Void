@@ -42,7 +42,7 @@ interface PlayerOptions {
   following: boolean;
   detachGuest(): void;
   autoplay: boolean;
-  recommend(seed: Track, skip: Track[]): Track[];
+  recommend(seed: Track, skip: Track[], context: 'Smart Shuffle' | 'Song radio' | 'Autoplay'): Track[];
   onEmpty(): void;
 }
 export { QUALITIES } from '../domain/quality';
@@ -191,7 +191,9 @@ export function usePlayer({
     ) {
       const start = opts.order === 'shuffle' ? -1 : idx;
       const plan =
-        opts.order === 'smart' ? smartQueue(list, recommend(list[0], list)) : shuffledQueue(list, start);
+        opts.order === 'smart'
+          ? smartQueue(list, recommend(list[0], list, 'Smart Shuffle'))
+          : shuffledQueue(list, start);
       if (opts.order === 'smart' && plan.queue.length === list.length)
         toast('No new suggestions yet. Shuffling your songs.');
       shufflePlan.current = plan;
@@ -464,7 +466,7 @@ export function usePlayer({
       } else if (nextIndex !== null) {
         void playSong(queue, nextIndex, { advance: true });
       } else {
-        const more = autoplay && currentSong ? recommend(currentSong, queue) : [];
+        const more = autoplay && currentSong ? recommend(currentSong, queue, 'Autoplay') : [];
         if (more.length) playSong([...queue, ...more], queue.length);
         else setIsPlaying(false);
       }
@@ -518,7 +520,7 @@ export function usePlayer({
   const playNext = (song: Track) => enqueue([song], true);
   const addToQueue = (song: Track) => enqueue([song]);
   const startRadio = (seed: Track) => {
-    const matches = recommend(seed, []);
+    const matches = recommend(seed, [], 'Song radio');
     if (!matches.length)
       return toast('No suggestions yet. Add more songs to your library or try again when Home loads.');
     remember('Started song radio');

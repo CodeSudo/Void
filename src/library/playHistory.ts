@@ -6,6 +6,10 @@ import { searchKey } from '../catalog/searchWords';
 
 export const DAY = 86_400_000;
 export const HISTORY_PAGE = 64;
+const validDate = (at: unknown): at is number =>
+  typeof at === 'number' && Number.isSafeInteger(at) && at > 0 && at <= 8_640_000_000_000_000;
+const entrySize = (at: number, song: Track) => new TextEncoder().encode(JSON.stringify({ at, song })).length;
+const MAX_BYTES = 12_000;
 export type Listen = { id: string; page: string; at: number; song: Track };
 export const historyDay = (at: number) => Math.floor(at / DAY);
 export const dateValue = (at: number) => {
@@ -35,14 +39,31 @@ export function historyWriter(id: () => string) {
     }
     count++;
     const compact = trimSong(track);
-    const song: Track = { ...compact, image: imageUrl(track.image) };
+    const art = imageUrl(track.image);
+    const song: Track = {
+      ...compact,
+      image: art.length <= 1024 && !/^data:/i.test(art) ? art : '',
+      downloadUrl: compact.downloadUrl
+        .filter(({ url }) => !/^data:/i.test(url) && url.length <= 4096)
+        .map(({ url, quality }) => (quality ? { url, quality: String(quality).slice(0, 64) } : { url })),
+    };
+    // Avoid a long credits list or redundant renditions permanently blocking sync.
+    if (entrySize(at, song) > MAX_BYTES) {
+      delete song.contributors;
+      delete song.album;
+      song.name = song.name.slice(0, 250);
+      song.primaryArtists = compact.primaryArtists.slice(0, 250);
+      song.artistId = compact.artistId.slice(0, 100);
+      song.image = '';
+      song.downloadUrl = song.downloadUrl?.slice(-1);
+    }
     return { page, id: id(), at, song };
   };
 }
 
 export function historyPage(event: Listen) {
   const data = JSON.stringify({ at: event.at, song: event.song });
-  if (new TextEncoder().encode(data).length > 12_000) throw Error('Track metadata too large.');
+  if (new TextEncoder().encode(data).length > MAX_BYTES) throw Error('Track metadata too large.');
   return { day: historyDay(event.at), plays: { [event.id]: data } };
 }
 
@@ -54,8 +75,7 @@ export function pagePlays(page: string, value: unknown): Listen[] {
     if (!keyPattern.test(id) || typeof raw !== 'string') continue;
     try {
       const { at, song } = JSON.parse(raw);
-      if (Number.isSafeInteger(at) && at > 0 && historyDay(at) === value.day && isTrack(song))
-        result.push({ id, page, at, song });
+      if (validDate(at) && historyDay(at) === value.day && isTrack(song)) result.push({ id, page, at, song });
     } catch {
       /* A damaged entry must not hide its neighbors. */
     }
@@ -67,14 +87,23 @@ export function previousPlays(tracks: Track[]) {
     id: 'old:' + trackKey(song),
     page: '',
     song,
-    at:
-      typeof song.playedAt === 'number' && Number.isFinite(song.playedAt) && song.playedAt > 0 ? song.playedAt : 0,
+    at: validDate(song.playedAt) ? song.playedAt : 0,
   }));
 }
 export function mergePlays(...groups: Listen[][]) {
   const seen = new Map<string, Listen>();
   for (const group of groups) for (const entry of group) seen.set(entry.id, entry);
   return [...seen.values()].sort((a, b) => b.at - a.at);
+}
+// The quick-start snapshot stores one track per recording and includes any
+// pending start at the time of shutdown. Prefer the durable ID for that start.
+export function offlinePlays(cache: Track[], pending: Listen[]) {
+  const key = (e: Listen) => trackKey(e.song) + ':' + e.at;
+  const queued = new Set(pending.map(key));
+  return mergePlays(
+    pending,
+    previousPlays(cache).filter((e) => !queued.has(key(e))),
+  );
 }
 export function distinctPlays(events: Listen[], limit = Infinity) {
   const seen = new Set<string>();

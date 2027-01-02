@@ -1,3 +1,4 @@
+import { TasteControl } from '../library/TasteControl';
 import { useRef, useState } from 'react';
 import { groups, settingMatches, topicIDs, type SettingGroup } from './settingsFilter';
 import { decode, getName } from '../domain/display';
@@ -183,6 +184,7 @@ export function SettingsPage({
         {matches('recommendations') && (
           <section>
             <h2>Recommendations</h2>
+            <TasteControl personal={personal} />
             <p className="hint">
               Song and playlist exclusions and 30-day artist snoozes apply to this account on this device. Use a
               song’s menu or playlist options to change your picks.

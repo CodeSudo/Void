@@ -4,7 +4,8 @@ import { providers, trackList } from '../src/domain/music.ts';
 import { loadResume } from '../src/domain/userdata.ts';
 import { readSession } from '../src/library/listening.ts';
 import { isRule } from '../src/library/discovery.ts';
-import { withoutOccurrence, mergeHistory } from '../src/library/library.ts';
+import { distinctPlays, previousPlays } from '../src/library/playHistory.ts';
+import { withoutOccurrence } from '../src/library/library.ts';
 import { audioSource } from '../src/domain/quality.ts';
 import { parseSong } from '../src/domain/invites.ts';
 
@@ -16,7 +17,7 @@ const queue = [unsupported, a, b, unsupported, a];
 test('the catalog, library, song links and smart rules use the same two sources', () => {
   assert.deepEqual(providers, ['saavn', 'youtube']);
   assert.deepEqual(trackList(queue), [a, b, a]);
-  assert.deepEqual(mergeHistory([], queue), [a, b]);
+  assert.deepEqual(distinctPlays(previousPlays(trackList(queue))), [a, b]);
   assert.equal(audioSource(unsupported, 'Premium'), undefined);
   assert.equal(parseSong('#/song?source=retired&id=1&name=Test'), null);
   assert.equal(isRule({ name: 'Old', provider: 'retired', from: 'liked', language: '', artist: '' }), false);

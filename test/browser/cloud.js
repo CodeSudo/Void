@@ -31,7 +31,13 @@ export const onAuthStateChanged = (_, fn) => {
 const song = { id: 'x', source: 'youtube', name: 'Test recording', primaryArtists: 'Sample' };
 const profile = { likedSongs: [song], history: [song], followedArtists: [{ id: 'artist', name: 'Sample' }] };
 const year = new Date().getFullYear();
-const stats = { plays: 2, seconds: 120, since: 1, songs: {}, artists: {} };
+const stats = {
+  plays: 2,
+  seconds: 120,
+  since: 1,
+  songs: { saavn_repeat: { n: 2, name: 'Daybreak', artist: 'Sample' } },
+  artists: {},
+};
 const annual = {
   ...stats,
   year,
@@ -84,6 +90,7 @@ export const getDoc = async (ref) => snapshot(ref),
   getDocs = async () => ({ docs: [] });
 const pages = new Map();
 const pageObservers = new Set();
+export const recordedPlays = () => [...pages.values()].reduce((n, p) => n + Object.keys(p.plays).length, 0);
 export function saveTestPlays(id, entry) {
   const page = pages.get(id) ?? { day: entry.day, plays: {} };
   Object.assign(page.plays, entry.plays);
@@ -91,18 +98,19 @@ export function saveTestPlays(id, entry) {
     if (key.startsWith('plays.') && value === 'delete-field') delete page.plays[key.slice(6)];
   }
   pages.set(id, page);
-  for (const fn of pageObservers) fn();
+  for (const fn of pageObservers) fn(id);
 }
 export const onSnapshot = (ref, options, cb) => {
   const listener = typeof options === 'function' ? options : cb;
   if (ref.path?.endsWith('listeningHistory')) {
-    const send = () =>
-      listener({
-        metadata: { fromCache: false },
-        docs: [...pages]
-          .filter(([, v]) => (ref.op === '<' ? v.day < ref.value : v.day >= ref.value))
-          .map(([id, value]) => ({ id, data: () => value })),
-      });
+    const send = (changed) => {
+      const changes = [...pages]
+        .filter(
+          ([id, v]) => (!changed || id === changed) && (ref.op === '<' ? v.day < ref.value : v.day >= ref.value),
+        )
+        .map(([id, value]) => ({ type: changed ? 'modified' : 'added', doc: { id, data: () => value } }));
+      listener({ metadata: { fromCache: false }, docChanges: () => changes });
+    };
     pageObservers.add(send);
     send();
     return () => pageObservers.delete(send);

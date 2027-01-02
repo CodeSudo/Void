@@ -20,6 +20,8 @@ Void presents JioSaavn and YouTube as [one catalog](VOID_FEATURES.md#search-and-
 
 For **Search → Find by lyrics**, session matches work without extra configuration. To enable online song identification, set `MUSIXMATCH_API_KEY` on the server in Vercel and redeploy. Keep it out of the `VITE_` namespace. See [Search and discovery](VOID_FEATURES.md#search-and-discovery) for the lookup limits and privacy details.
 
+[Listening history and personalization](VOID_FEATURES.md#listening-history-and-personalization) adds a searchable play log, Made for you mixes, badges, playable recaps and controls for recommendations. Before releasing Phase 7, merge and publish the owner-only `users/{uid}/listeningHistory/{pageId}` rule from [firestore.rules](firestore.rules) in your Firebase project. No new Vercel environment variables are needed.
+
 To use [shared listening queues](VOID_FEATURES.md#shared-queues), publish the updated `listeningRooms` rules following the [release checklist](VOID_FEATURES.md#release-checklist). See the [working roadmap](VOID_FEATURES.md#working-roadmap) for the current phases.
 
 See [playlist search, cleanup, customization and recovery](VOID_FEATURES.md#playlist-tools-and-recovery) and [player controls and shortcuts](VOID_FEATURES.md#player-and-keyboard-controls). Deploy the updated Firestore rules before rolling out 30-day recovery and collaborative playlist customization.

@@ -10,7 +10,10 @@ const topics = {
   ],
   appearance: ['App', 'appearance theme accent light dark system colors colours'],
   listening: ['Playback', 'listening private session history autoplay similar songs'],
-  recommendations: ['Music', 'recommendations exclude exclusions hidden artists snooze playlists'],
+  recommendations: [
+    'Music',
+    'recommendations taste balance familiar new discoveries daily mixes exclude exclusions hidden artists snooze playlists',
+  ],
   devices: ['Playback', 'devices queue sync handoff continue'],
   playback: ['Playback', 'audio quality automatic data saver best available speed sleep timer'],
   sound: ['Playback', 'sound transitions gapless crossfade equalizer presets bass treble'],

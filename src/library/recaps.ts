@@ -34,7 +34,12 @@ function rank(items: Stats['songs'], counts: Record<string, number> | undefined,
   }
   const sorted = topOf(candidates, 21);
   const top = Object.fromEntries(
-    sorted.slice(0, 20).map(({ key, n, name, artist }) => [key, artist ? { n, name, artist } : { n, name }]),
+    sorted
+      .slice(0, 20)
+      .map(({ key, n, name, artist, recordingId }) => [
+        key,
+        { n, name, ...(artist ? { artist } : {}), ...(recordingId ? { recordingId } : {}) },
+      ]),
   );
   const dropped = sorted[20];
   if (dropped) {

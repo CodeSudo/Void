@@ -1,3 +1,5 @@
+import { blend, explain, rediscover, type TasteLevel } from './picks';
+import type { Listen } from './playHistory';
 import { getMonth, addMonthPlay, type Month } from './recaps';
 import type { FieldValue } from 'firebase/firestore';
 import type { Stats } from '../domain/userdata';
@@ -10,9 +12,12 @@ import {
   type PlaybackSnapshot,
 } from '../domain/music';
 import { trackKey as key, sameTrack, unavailable, playableTime } from '../domain/tracks';
-import { firstArtistName, trimSong, mergeStats } from '../domain/userdata';
+import { firstArtistName, trimSong, mergeStats, statKey } from '../domain/userdata';
 
 interface MixInput {
+  events?: Listen[];
+  now?: number;
+  taste?: TasteLevel;
   uid: string;
   day: string;
   liked: Track[];
@@ -78,7 +83,18 @@ export function rotate<T>(items: T[], seed: string) {
   return out;
 }
 
-export function dailyMixes({ uid, day, liked, history, playlists, trending, followed }: MixInput) {
+export function dailyMixes({
+  uid,
+  day,
+  liked,
+  history,
+  playlists,
+  trending,
+  followed,
+  events,
+  now = Date.now(),
+  taste = 'balanced',
+}: MixInput) {
   const saved = unique([...liked, ...playlists.flatMap((p) => p.songs || [])]);
   const familiar = unique([...history, ...saved]);
   const known = new Set(familiar.map(key));
@@ -98,17 +114,31 @@ export function dailyMixes({ uid, day, liked, history, playlists, trending, foll
     ),
   ];
   const recent = new Set(history.map(key));
-  const forgotten = saved.filter((s) => !recent.has(key(s)));
-  const blend = mix(familiar, 'favorites').slice(0, 16);
-  discoveries.slice(0, 8).forEach((s, i) => blend.splice(i * 3 + 1, 0, s));
+  const forgotten = events
+    ? rediscover(events, mix(saved, 'revisit'), now)
+    : mix(
+        saved.filter((s) => !recent.has(key(s))),
+        'revisit',
+      );
+  const daily = blend(mix(familiar, 'favorites'), discoveries, taste, 24);
   const cards: [string, string, Track[]][] = [
-    ['Daily mix', 'Your music and a few new picks', familiar.length ? blend : []],
-    ['Rediscover', 'From your saved songs', mix(forgotten, 'revisit')],
+    ['Daily mix', 'Your music and a few new picks', familiar.length ? daily : []],
+    ['Rediscover', 'Outside your recent rotation', forgotten],
     [favorites.size ? 'Fresh finds' : 'Today’s picks', 'Outside your recent rotation', discoveries],
   ];
   const chosen = new Set();
   return cards.flatMap(([name, description, list], i) => {
-    const songs = list.slice(0, 24);
+    const songs = list.slice(0, 24).map((song) => {
+      if (i === 1 && events) return song;
+      const reason = known.has(key(song))
+        ? recent.has(key(song))
+          ? 'You’ve played this recording before.'
+          : 'This song is saved in your library.'
+        : favorites.has(artist(song))
+          ? 'An artist you follow, save or listen to also appears on this track.'
+          : 'This catalog pick adds variety to your rotation.';
+      return explain(song, name, reason);
+    });
     const contents = songs.map(key).sort().join('|');
     if (!songs.length || chosen.has(contents)) return [];
     chosen.add(contents);
@@ -180,6 +210,14 @@ export function addYearPlay(
       ? mergeStats(before, item, seconds, date.getTime())
       : { ...before, seconds: before.seconds + seconds };
   const detail = addMonthPlay(getMonth(before ?? undefined, month), item, seconds, date, countPlay);
+  if (countPlay) {
+    const key = statKey(item.id);
+    const id = String(song.id);
+    if (id.length <= 128) {
+      if (totals.songs[key]) totals.songs[key].recordingId = id;
+      if (detail.songs[key]) detail.songs[key].recordingId = id;
+    }
+  }
   return { ...totals, months, year, details: { ...before?.details, [month]: detail } };
 }
 

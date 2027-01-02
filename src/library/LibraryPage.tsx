@@ -1,3 +1,5 @@
+import { MadeForYou } from './MadeForYou';
+import type { HomeFeed } from '../catalog/useHomeFeed';
 import { HistoryPage } from './HistoryPage';
 import { LibraryNavigation } from './LibraryNavigation';
 import { RETENTION_MS } from './recovery';
@@ -21,6 +23,7 @@ const fmtDate = (ms: number) =>
 
 interface Props {
   audio: DeviceAudio;
+  feed: HomeFeed;
   personal: Personal;
   user: AppProps['user'];
   account: Account;
@@ -29,7 +32,7 @@ interface Props {
   selection: Selection;
   row: TrackRow;
 }
-export function LibraryPage({ audio, personal, user, account, collection, player, selection, row }: Props) {
+export function LibraryPage({ feed, audio, personal, user, account, collection, player, selection, row }: Props) {
   const { stats, likedSongs, followed } = account;
   const { rooms, userPlaylists, libTab, setLibTab, libraryQuery, setLibraryQuery, setImporting, openNewPlaylist } =
     collection;
@@ -60,7 +63,16 @@ export function LibraryPage({ audio, personal, user, account, collection, player
               Collaborative playlists are unavailable. Your personal playlists are still here.
             </p>
           )}
-          {libTab === 'recent' ? (
+          {libTab === 'made' ? (
+            <MadeForYou
+              account={account}
+              uid={user.uid}
+              selection={selection}
+              feed={feed}
+              player={player}
+              personal={personal}
+            />
+          ) : libTab === 'recent' ? (
             <HistoryPage account={account} player={player} row={row} />
           ) : libTab === 'deleted' ? (
             <section className="deleted-lists">
@@ -120,7 +132,7 @@ export function LibraryPage({ audio, personal, user, account, collection, player
               open={handleCardClick}
             />
           ) : libTab === 'recap' ? (
-            <Recap uid={user.uid} image={getImg} />
+            <Recap uid={user.uid} account={account} open={selection.openLocal} play={playSong} image={getImg} />
           ) : libTab !== 'stats' ? (
             <LibraryItems
               key={libTab}

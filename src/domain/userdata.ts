@@ -4,6 +4,7 @@ import { isRecord, supportedQueue, type Artwork, type PlaybackSnapshot, type Tra
 import { credit, playableTime } from './tracks';
 
 export interface Rank {
+  recordingId?: string;
   n: number;
   name: string;
   artist?: string;

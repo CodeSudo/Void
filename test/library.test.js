@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  filterLibrary, historyKey, mergeHistory, readList, recentKey,
+  filterLibrary, historyKey, readList, recentKey,
   rememberSearch, validSong, withoutOccurrence, writeSetting,
 } from '../src/library/library.ts';
+import { distinctPlays, previousPlays } from '../src/library/playHistory.ts';
 import { audioSource } from '../src/domain/tracks.ts';
 import { loadResume, saveResume } from '../src/domain/userdata.ts';
 
@@ -53,10 +54,10 @@ test('early plays are merged ahead of saved cloud history and retain provider id
   const otherProvider = { ...sample, source: 'youtube' };
   const newer = { ...sample, name: 'Updated', id: '42' };
   const existing = Object.freeze([second, sample, otherProvider]);
-  assert.deepEqual(mergeHistory([newer], existing), [newer, second, otherProvider]);
-  assert.deepEqual(mergeHistory([], existing), existing);
+  assert.deepEqual(distinctPlays(previousPlays([newer, ...existing])), [newer, second, otherProvider]);
+  assert.deepEqual(distinctPlays(previousPlays(existing)), existing);
   const many = Array.from({ length: 25 }, (_, id) => ({ id, name: 'Track ' + id }));
-  assert.deepEqual(mergeHistory([second], many), [second, ...many.slice(0, 14)]);
+  assert.deepEqual(distinctPlays(previousPlays([second, ...many])), [second, ...many]);
 });
 
 test('repeat searches rise to the top and do not fill the list with duplicates', () => {

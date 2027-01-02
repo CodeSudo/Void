@@ -7,6 +7,7 @@ import { historyKey, readList, writeSetting } from '../library/library';
 import {
   historyWriter,
   historyDay,
+  offlinePlays,
   cutoff,
   mergePlays,
   pagePlays,
@@ -23,12 +24,20 @@ function usePages(uid: string, enabled: boolean, day: number, older: boolean) {
   useEffect(() => {
     if (!enabled) return;
     const source = query(collection(db, 'users', uid, 'listeningHistory'), where('day', older ? '<' : '>=', day));
+    const pages = new Map<string, Listen[]>();
+    let dirty = true;
     return onSnapshot(
       source,
       { includeMetadataChanges: true },
       (snap) => {
-        if (snap.metadata.fromCache) return;
-        setPlays(snap.docs.flatMap((d) => pagePlays(d.id, d.data())));
+        for (const { type, doc } of snap.docChanges()) {
+          dirty = true;
+          if (type === 'removed') pages.delete(doc.id);
+          else pages.set(doc.id, pagePlays(doc.id, doc.data()));
+        }
+        if (snap.metadata.fromCache || !dirty) return;
+        dirty = false;
+        setPlays(Array.from(pages.values()).flat());
         setStatus('ready');
       },
       () => setStatus('error'),
@@ -101,7 +110,7 @@ export function useListeningHistory(uid: string, online: boolean, legacy: Track[
       writeSetting(historyKey(uid), JSON.stringify(cached.current));
     }
   }, [uid, history, recent.status]);
-  const fallback = useMemo(() => mergePlays(pending, previousPlays(cached.current ?? [])), [pending]);
+  const fallback = useMemo(() => offlinePlays(cached.current ?? [], pending), [pending]);
   const offline = recent.status === 'loading' && !online;
   const remove = async (entry: Listen) => {
     if (!online || pending.some((row) => row.id === entry.id)) return;

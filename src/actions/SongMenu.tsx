@@ -1,3 +1,5 @@
+import { whyThisSong } from '../library/picks';
+import { TasteControl } from '../library/TasteControl';
 import type { SharedQueue } from '../player/useRoomQueue';
 import { recording } from '../catalog/versions';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -79,6 +81,7 @@ export function SongMenu({
   const hidden = !personal.visible(song);
   const pinned = personal.pinned.some((item) => sameTrack(item, song));
   const liked = collection.isLiked(song);
+  const pick = whyThisSong(song);
   const choice = selected.some((s) => sameTrack(s, song));
   const disabled = unavailable(song);
   const saavn = !song.source || song.source === 'saavn';
@@ -170,6 +173,13 @@ export function SongMenu({
             <ShareSong song={song} />
           ) : page === 'Music quality' ? (
             <QualitySelector song={song} player={player} />
+          ) : page === 'Why this song?' && pick ? (
+            <div className="why-pick">
+              <strong>{pick.mix}</strong>
+              <p>{pick.reason}</p>
+              <TasteControl personal={personal} />
+              {sub('tune', 'Recommendations')}
+            </div>
           ) : page === 'Recommendations' ? (
             <>
               <p className="hint">
@@ -202,6 +212,7 @@ export function SongMenu({
                 act('radio', 'Request in room', () => shared.request(song), { disabled: shared.busy })}
               {act('next', 'Play next', () => player.playNext(song), { disabled })}
               {act('queue', 'Add to queue', () => player.addToQueue(song), { disabled })}
+              {pick && sub('star', 'Why this song?')}
               {sub('share', 'Share')}
               {target.repair &&
                 act('search', 'Find replacement', target.repair, { disabled: collection.savingPlaylist })}
