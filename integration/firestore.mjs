@@ -146,6 +146,7 @@ try {
   });
   await assertFails(updateDoc(deleted(owner),{deletedAt:deleteField()}));
   await assertSucceeds(deleteDoc(deleted(owner)));
+  await import('../test/social.emulator.js');
   await import('../test/playlist.emulator.js');
   const share = db => doc(db, 'shares/samplelink');
   await assertSucceeds(setDoc(share(owner), { ownerUid: 'owner', songs: [song] }));

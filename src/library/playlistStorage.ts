@@ -12,6 +12,8 @@ import {
   type DocumentSnapshot,
   type Transaction,
 } from 'firebase/firestore';
+import { commitEdit, discardVersions, storedParts } from './versions';
+import { markCopies } from './noteKeys';
 import { editedTracks, type TrackEdits } from './playlistTools';
 import { profileFields, playlistProfile, type PlaylistProfile } from './playlistProfile';
 import { isTrack, trackList, type Playlist, type Track } from '../domain/music';
@@ -49,7 +51,7 @@ export function packTracks(songs: Track[]) {
 // cache another user's playlists or show a playlist with missing segments.
 export function personalReader() {
   const cache = new Map<string, Map<string, Track[]>>();
-  async function read(snapshot: DocumentSnapshot): Promise<Playlist> {
+  async function read(snapshot: DocumentSnapshot, parent: DocumentReference = snapshot.ref): Promise<Playlist> {
     const data = snapshot.data();
     if (!data || 'deletedAt' in data) throw Error('Playlist missing');
     const playlist: Playlist = {
@@ -68,7 +70,7 @@ export function personalReader() {
     const missing = ids.filter((id) => !parts.has(id));
     for (let i = 0; i < missing.length; i += 10) {
       const docs = await getDocs(
-        query(collection(snapshot.ref, 'parts'), where(documentId(), 'in', missing.slice(i, i + 10))),
+        query(collection(parent, 'parts'), where(documentId(), 'in', missing.slice(i, i + 10))),
       );
       for (const part of docs.docs) {
         const rows: unknown = JSON.parse(part.data().json);
@@ -135,7 +137,7 @@ export async function savePersonal(
   tracks: Track[],
   progress?: (percent: number) => void,
 ) {
-  const songs = tracks.map(trimSong);
+  const songs = markCopies(tracks.map(trimSong));
   const parts = packTracks(songs);
   await publish(
     ref,
@@ -168,9 +170,14 @@ async function replace(ref: DocumentReference, list: Playlist, index: number, so
   return publish(ref, packTracks(songs), (tx, current, ids) => {
     if (!unchanged(current, list)) return false;
     const parts = list.parts?.map((p) => p.id) ?? [];
-    const [old] = parts.splice(index, 1, ...ids);
-    if (old) tx.delete(doc(ref, 'parts', old));
-    tx.update(ref, parts.length ? { parts, songs: deleteField() } : { parts: deleteField(), songs: [] });
+    parts.splice(index, 1, ...ids);
+    commitEdit(
+      tx,
+      ref,
+      current.data()!,
+      parts.length ? { parts, songs: deleteField() } : { parts: deleteField(), songs: [] },
+      'Before changing songs',
+    );
     return true;
   });
 }
@@ -199,7 +206,7 @@ export async function removePartSong(ref: DocumentReference, list: Playlist, son
   let start = 0;
   for (const [i, part] of list.parts.entries()) {
     if (index < start + part.count) {
-      const next = list.songs.slice(start, start + part.count);
+      const next = markCopies(list.songs).slice(start, start + part.count);
       next.splice(index - start, 1);
       return replace(ref, list, i, next);
     }
@@ -212,8 +219,9 @@ export async function deletePersonal(ref: DocumentReference, deletedAt?: number)
   const ids: string[] = await runTransaction(ref.firestore, async (tx) => {
     const list = (await tx.get(ref)).data();
     if (deletedAt !== undefined && list?.deletedAt?.toMillis?.() !== deletedAt) return [];
+    if (list) discardVersions(tx, ref, list);
     tx.delete(ref);
-    return Array.isArray(list?.parts) ? list.parts : [];
+    return list ? storedParts(list) : [];
   });
   await removeParts(ref, ids);
 }
@@ -230,31 +238,34 @@ export async function editPlaylist(ref: DocumentReference, list: Playlist, edits
       const visible = trackList(data.songs);
       if (visible.length !== list.songs.length || !visible.every((song, i) => sameTrack(song, list.songs[i])))
         return false;
-      tx.update(ref, { songs: editedTracks(data.songs, edits) });
+      commitEdit(tx, ref, data, { songs: editedTracks(markCopies(data.songs), edits) }, 'Before reviewing songs');
       return true;
     });
   }
   const staged: string[] = [];
-  const retired: string[] = [];
   const manifest: (number | string)[] = [];
   let offset = 0;
+  const copies = markCopies(list.songs);
   for (const part of list.parts) {
-    const chunk = list.songs.slice(offset, offset + part.count);
+    const chunk = copies.slice(offset, offset + part.count);
     if (chunk.some((_, i) => edits.has(offset + i))) {
-      retired.push(part.id);
       for (const json of packTracks(editedTracks(chunk, edits, offset))) manifest.push(staged.push(json) - 1);
     } else manifest.push(part.id);
     offset += part.count;
   }
   if (offset !== list.songs.length) return false;
-  const committed = await publish(ref, staged, (tx, current, ids) => {
+  return publish(ref, staged, (tx, current, ids) => {
     if (!unchanged(current, list)) return false;
     const parts = manifest.map((x) => (typeof x === 'string' ? x : ids[x]));
-    tx.update(ref, parts.length ? { parts } : { parts: deleteField(), songs: [] });
+    commitEdit(
+      tx,
+      ref,
+      current.data()!,
+      parts.length ? { parts } : { parts: deleteField(), songs: [] },
+      'Before reviewing songs',
+    );
     return true;
   });
-  if (committed) await removeParts(ref, retired).catch(() => {});
-  return committed;
 }
 
 export async function updateProfile(ref: DocumentReference, list: Playlist, next: PlaylistProfile) {
@@ -269,7 +280,7 @@ export async function updateProfile(ref: DocumentReference, list: Playlist, next
       (raw.cover ?? '') !== before.cover
     )
       return false;
-    tx.update(ref, { ...next });
+    commitEdit(tx, ref, raw, { ...next }, 'Before editing playlist details');
     return true;
   });
 }

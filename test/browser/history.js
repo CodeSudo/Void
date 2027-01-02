@@ -1,3 +1,4 @@
+import { checkCardFile } from './friends.js';
 import { change, songs } from './features.js';
 import { saveTestPlays, recordedPlays } from './cloud.js';
 import { dateValue, historyDay } from '../../src/library/playHistory.ts';
@@ -77,6 +78,14 @@ export async function checkHistory({ click, until, checkLayout }) {
   await click('Library');
   await click('Recaps');
   await until(() => find('.recap-listen'), 'yearly actions');
+  await click('Share stats card');
+  await until(
+    () => find('.music-print canvas')?.height === 1350 && find('.music-print .pri:enabled'),
+    'stats card preview',
+  );
+  checkLayout('.music-print');
+  await checkCardFile('void-listening.png', until);
+  named('Close card').click();
   await click('View playlist');
   await until(() => find('.detail .row b')?.textContent === 'Daybreak', 'ranked yearly playlist');
   await click('Back');

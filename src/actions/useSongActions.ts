@@ -6,6 +6,7 @@ import { parseSong } from '../domain/invites';
 import { readSong } from '../catalog/readSong';
 export type SongTarget = {
   song: Track;
+  playlistNote?: import('../library/PlaylistNote').NoteTarget;
   remove?: () => void;
   repair?: () => void;
   queue?: Track[];

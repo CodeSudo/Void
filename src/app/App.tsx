@@ -35,6 +35,7 @@ import { SearchPage } from '../catalog/SearchPage';
 import { MoodPage } from '../catalog/MoodPage';
 import { DetailsPage } from '../catalog/DetailsPage';
 import { ArtistPage } from '../catalog/ArtistPage';
+import { useSocial, useProfileLinks } from '../social/useSocial';
 import { LibraryPage } from '../library/LibraryPage';
 import { SettingsPage } from '../account/SettingsPage';
 import { PlaylistDialogs } from '../library/PlaylistDialogs';
@@ -192,6 +193,8 @@ function Workspace({
     setTab('library');
   };
 
+  const social = useSocial(user.uid, player, privateMode);
+  useProfileLinks(social.search, () => librarySection('friends'));
   const lastMain = useRef<Tab>('home');
 
   useEffect(() => {
@@ -375,6 +378,7 @@ function Workspace({
             )}
             {tab === 'library' && (
               <LibraryPage
+                social={social}
                 feed={feed}
                 audio={deviceAudio}
                 personal={personal}
@@ -471,6 +475,7 @@ function Workspace({
               { label: 'Open playlists', run: () => librarySection('playlists') },
               { label: 'Liked songs', run: () => librarySection('liked') },
               { label: 'Made for you', run: () => librarySection('made') },
+              { label: 'Friends and public profile', run: () => librarySection('friends') },
               { label: 'Listening history', run: () => librarySection('recent') },
               { label: 'Recently deleted playlists', run: () => librarySection('deleted') },
               { label: 'On this device', run: () => librarySection('device') },

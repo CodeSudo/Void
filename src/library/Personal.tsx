@@ -1,3 +1,4 @@
+import { StatsCard } from '../social/MusicCard';
 import { RecapPlaylist, type RecapActions } from './RecapPlaylist';
 import type { Listen } from './playHistory';
 import type { TasteLevel } from './picks';
@@ -219,6 +220,7 @@ export function Recap({
               ranks={recap.songs}
             />
           )}
+          {recap && recap.plays > 0 && <StatsCard stats={recap} label={period < 0 ? String(year) : heading} />}
           <div className="year-summary">
             <div>
               <strong>{minutes(seconds)}</strong>

@@ -8,6 +8,7 @@ const sections = {
   playlists: ['Playlists', 'library'],
   liked: ['Liked songs', 'heart'],
   made: ['Made for you', 'radio'],
+  friends: ['Friends', 'user'],
   recent: ['History', 'history'],
   device: ['On this device', 'download'],
   albums: ['Albums', 'disc'],

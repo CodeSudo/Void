@@ -16,6 +16,9 @@ import type { Personal } from '../library/usePersonal';
 import type { Player } from '../player/usePlayer';
 import { SongDetails } from './SongDetails';
 import { QualitySelector } from './QualitySelector';
+import { MusicCard } from '../social/MusicCard';
+import { songCard } from '../social/cardArt';
+import { PlaylistNote } from '../library/PlaylistNote';
 import { ShareSong } from './ShareSong';
 import { ReportSong } from './ReportSong';
 import { useActions, type SongTarget } from './useSongActions';
@@ -169,8 +172,15 @@ export function SongMenu({
         <div className="song-content">
           {page === 'Song details & lyrics' ? (
             <SongDetails player={player} song={song} />
+          ) : page === 'Playlist note' && target.playlistNote ? (
+            <PlaylistNote target={target.playlistNote} uid={uid} close={close} />
           ) : page === 'Share' ? (
-            <ShareSong song={song} />
+            <>
+              <ShareSong song={song} />
+              {sub('disc', 'Create music card')}
+            </>
+          ) : page === 'Create music card' ? (
+            <MusicCard content={songCard(song)} />
           ) : page === 'Music quality' ? (
             <QualitySelector song={song} player={player} />
           ) : page === 'Why this song?' && pick ? (
@@ -214,6 +224,7 @@ export function SongMenu({
               {act('queue', 'Add to queue', () => player.addToQueue(song), { disabled })}
               {pick && sub('star', 'Why this song?')}
               {sub('share', 'Share')}
+              {target.playlistNote && sub('music', 'Playlist note')}
               {target.repair &&
                 act('search', 'Find replacement', target.repair, { disabled: collection.savingPlaylist })}
               {remove && act('trash', 'Remove from playlist', remove, { disabled: collection.savingPlaylist })}

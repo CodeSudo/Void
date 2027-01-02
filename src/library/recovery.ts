@@ -8,6 +8,7 @@ import {
   type DocumentSnapshot,
 } from 'firebase/firestore';
 import { isGroup, type Playlist } from '../domain/music';
+import { discardVersions } from './versions';
 import { deletePersonal } from './playlistStorage';
 
 export const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -43,6 +44,7 @@ export async function archivePlaylist(ref: DocumentReference, list: Playlist, ui
       // A recovered copy must never re-enable invites or re-add past members.
       const { name, songs, cover = '', description = '', color = '' } = live;
       tx.set(backup, { name, songs, cover, description, color, deletedAt: serverTimestamp(), fromGroup: true });
+      discardVersions(tx, ref, live);
       tx.delete(ref);
     } else tx.update(ref, { deletedAt: serverTimestamp() });
   });

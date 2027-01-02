@@ -20,6 +20,8 @@ Void presents JioSaavn and YouTube as [one catalog](VOID_FEATURES.md#search-and-
 
 For **Search → Find by lyrics**, session matches work without extra configuration. To enable online song identification, set `MUSIXMATCH_API_KEY` on the server in Vercel and redeploy. Keep it out of the `VITE_` namespace. See [Search and discovery](VOID_FEATURES.md#search-and-discovery) for the lookup limits and privacy details.
 
+[Friends and sharing](VOID_FEATURES.md#friends-and-sharing) covers profiles, following, Void Blend, taste matches, live activity, playlist notes, music cards and version history. **Publish the updated [Firestore rules](firestore.rules) before deploying Phase 8.** The app writes a version as part of each playlist edit. An older ruleset can block those edits. See the [release checklist](VOID_FEATURES.md#release-checklist). No new Vercel variables are required.
+
 [Listening history and personalization](VOID_FEATURES.md#listening-history-and-personalization) adds a searchable play log, Made for you mixes, badges, playable recaps and controls for recommendations. Before releasing Phase 7, merge and publish the owner-only `users/{uid}/listeningHistory/{pageId}` rule from [firestore.rules](firestore.rules) in your Firebase project. No new Vercel environment variables are needed.
 
 To use [shared listening queues](VOID_FEATURES.md#shared-queues), publish the updated `listeningRooms` rules following the [release checklist](VOID_FEATURES.md#release-checklist). See the [working roadmap](VOID_FEATURES.md#working-roadmap) for the current phases.
@@ -40,6 +42,7 @@ Keep private configuration on the server. The browser build exposes only the pub
 | `src/actions` | Song menus, details, sharing, selection, reporting and quality controls |
 | `src/domain` | Shared music types, track identity, credits, durations, display helpers and saved account data |
 | `src/catalog` | Provider adapters, search, home feed, artist, mood and detail screens |
+| `src/social` | Friends, public profile snapshots, activity, taste comparison, Blend and PNG cards |
 | `src/library` | Library tabs, playlists, collaboration, sharing, imports, mixes and recaps |
 | `src/offline` | Account-specific IndexedDB storage, edit replay, local audio and storage controls |
 | `src/player` | Queue reducer, playback engine, native controls, lyrics, handoff and listening counters |

@@ -1,3 +1,4 @@
+import { restoreVersion, versionIndex, storedParts } from '../src/library/versions.ts';
 import { historyWriter, pagePlays } from '../src/library/playHistory.ts';
 import { storePlay, removePlay } from '../src/account/historyStorage.ts';
 import { albumRef } from '../src/library/albums.ts';
@@ -151,7 +152,13 @@ try {
   assert.equal(result.songs.at(-1).id, '3');
   assert.equal(result.parts[1].id, edited.parts[1].id);
   assert.equal(await editPlaylist(ref, edited, patch), false);
-  assert.equal((await getDocs(parts)).size, result.parts.length);
+  const kept = storedParts((await getDoc(ref)).data());
+  assert.deepEqual((await getDocs(parts)).docs.map((p) => p.id).sort(), kept.sort());
+  const prior = await versionIndex(ref);
+  assert.equal(prior.ids.length, 3);
+  const original = await reader.read(await getDoc(doc(ref, 'versions', prior.ids[2])), ref);
+  assert.equal(original.songs.length, 10000);
+  assert.equal(original.songs[5000].id, '5000');
   const profile = {
     name: 'Updated',
     description: 'A long commute',
@@ -176,6 +183,24 @@ try {
   assert.deepEqual(recovered.parts, styled.parts);
   assert.equal(recovered.songs.length, 9999);
   assert.equal(recovered.color, profile.color);
+  assert.equal(
+    await restoreVersion(ref, prior.ids[0], prior.basis),
+    false,
+    'a newer rename prevents a stale restore',
+  );
+  const latest = await versionIndex(ref);
+  assert.equal(await restoreVersion(ref, prior.ids[2], latest.basis), true);
+  assert.equal((await read()).songs.length, 10000);
+  assert.equal((await read()).name, 'Full list');
+  const undo = await versionIndex(ref);
+  assert.equal(await restoreVersion(ref, undo.ids[0], undo.basis), true);
+  assert.equal((await read()).name, profile.name);
+  for (let i = 0; i < 10; i++)
+    assert.equal(await updateProfile(ref, await read(), { ...profile, name: 'Rev ' + i }), true);
+  assert.equal((await versionIndex(ref)).ids.length, 10);
+  assert.equal((await getDoc(doc(ref, 'versions', prior.ids[2]))).exists(), false);
+  assert.equal((await getDocs(parts)).size, recovered.parts.length);
+  console.log('PASS – version preview, restore, undo, stale restore guard and retained part cleanup');
   console.log('PASS – large playlist review, stale edits, archive, offline conflict and restore');
   await deletePersonal(ref);
   assert.equal((await getDocs(parts)).size, 0);
@@ -199,6 +224,12 @@ try {
     songs: [songs[1]],
     joinOpen: true,
   });
+  const groupList = { name: 'Together', id: 'group-recover-group', songs: [songs[1]] };
+  assert.equal(await editPlaylist(group, groupList, new Map([[0, songs[2]]])), true);
+  const backupIndex = await versionIndex(group);
+  assert.equal(await restoreVersion(group, backupIndex.ids[0], backupIndex.basis), true);
+  assert.equal((await getDoc(group)).data().songs[0].id, '1');
+  assert.deepEqual((await getDoc(group)).data().members, ['importer']);
   await archivePlaylist(group, { groupId: group.id, id: 'group-' + group.id }, 'importer');
   await assert.rejects(getDoc(group), /permission/i);
   const [backup] = (await getDocs(playlists)).docs;
