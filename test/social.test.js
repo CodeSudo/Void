@@ -12,7 +12,8 @@ import {
 } from '../src/social/taste.ts';
 import { readActivity, ACTIVE_MS } from '../src/social/storage.ts';
 import { trackKey } from '../src/domain/tracks.ts';
-import { markCopies, noteKeys } from '../src/library/noteKeys.ts';
+import { editedTracks } from '../src/library/playlistTools.ts';
+import { markCopies, noteKeys, identifyReplacements } from '../src/library/noteKeys.ts';
 import { songCard, statsCard } from '../src/social/cardArt.ts';
 import { storedParts } from '../src/library/versions.ts';
 
@@ -123,6 +124,22 @@ test('playlist note identities distinguish duplicates and retain the surviving c
   assert.equal(noteKeys(saved.slice(1))[1], keys[2]);
   assert.deepEqual(noteKeys(markCopies(saved)), keys);
   assert.deepEqual(noteKeys([b, a]), [keys[1], keys[0]]);
+});
+test('a replacement cannot take a later recording’s existing private note', () => {
+  const before = markCopies([a, b, b, c]);
+  const keys = noteKeys(before);
+  const updates = identifyReplacements(
+    before,
+    new Map([
+      [0, b],
+      [2, { ...b, name: 'Refreshed title' }],
+    ]),
+  );
+  const after = editedTracks(before, updates);
+  const next = noteKeys(after);
+  assert.deepEqual(next.slice(1), keys.slice(1));
+  assert.ok(!keys.includes(next[0]));
+  assert.equal(after[2].name, 'Refreshed title');
 });
 test('playlist cleanup counts a chunk once, keeping only the active and referenced versions', () => {
   assert.deepEqual(

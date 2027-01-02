@@ -1,4 +1,5 @@
 import { restoreVersion, versionIndex, storedParts } from '../src/library/versions.ts';
+import { noteKeys } from '../src/library/noteKeys.ts';
 import { historyWriter, pagePlays } from '../src/library/playHistory.ts';
 import { storePlay, removePlay } from '../src/account/historyStorage.ts';
 import { albumRef } from '../src/library/albums.ts';
@@ -205,6 +206,35 @@ try {
   await deletePersonal(ref);
   assert.equal((await getDocs(parts)).size, 0);
   assert.equal((await getDocs(playlists)).size, 0);
+
+  // Legacy chunks have no copy IDs. Removing the first copy must preserve
+  // the later copy's private note, even when it lives in a different part.
+  await setDoc(doc(parts, 'early'), { json: JSON.stringify([songs[0], songs[1]]) });
+  await setDoc(doc(parts, 'middle'), { json: JSON.stringify([songs[7]]) });
+  await setDoc(doc(parts, 'late'), { json: JSON.stringify([songs[0], songs[2]]) });
+  await setDoc(ref, { name: 'Old copies', parts: ['early', 'middle', 'late'] });
+  const legacyList = await read();
+  const originalKeys = noteKeys(legacyList.songs);
+  const notes = collection(db, 'users', 'importer', 'playlistNotes', 'personal:large', 'entries');
+  await setDoc(doc(notes, originalKeys[0]), { note: 'First' });
+  await setDoc(doc(notes, originalKeys[3]), { note: 'Second' });
+  const survivingNote = async (index) => {
+    const state = await read();
+    assert.equal(state.parts[1].id, 'middle');
+    const key = noteKeys(state.songs)[index];
+    assert.equal(key, originalKeys[3]);
+    assert.equal((await getDoc(doc(notes, key))).data().note, 'Second');
+  };
+  assert.equal(await removePartSong(ref, legacyList, songs[0], 0), true);
+  await survivingNote(2);
+  const log = await versionIndex(ref);
+  assert.equal(await restoreVersion(ref, log.ids[0], log.basis), true);
+  assert.deepEqual(noteKeys((await read()).songs), originalKeys);
+  assert.equal(await editPlaylist(ref, await read(), new Map([[0, songs[4]]])), true);
+  await survivingNote(3);
+  await deletePersonal(ref);
+  assert.equal((await getDocs(parts)).size, 0);
+  console.log('PASS – duplicate notes survive deletes, restores and replacement across legacy parts');
 
   await savePersonal(ref, 'Small', songs.slice(0, 200));
   assert.equal((await read()).parts, undefined);

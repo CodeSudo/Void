@@ -13,7 +13,7 @@ import {
   type Transaction,
 } from 'firebase/firestore';
 import { commitEdit, discardVersions, storedParts } from './versions';
-import { markCopies } from './noteKeys';
+import { markCopies, identifyReplacements } from './noteKeys';
 import { editedTracks, type TrackEdits } from './playlistTools';
 import { profileFields, playlistProfile, type PlaylistProfile } from './playlistProfile';
 import { isTrack, trackList, type Playlist, type Track } from '../domain/music';
@@ -203,16 +203,7 @@ export async function appendPersonal(ref: DocumentReference, list: Playlist, ite
 
 export async function removePartSong(ref: DocumentReference, list: Playlist, song: Track, index: number) {
   if (!list.parts || !sameTrack(list.songs[index], song)) return false;
-  let start = 0;
-  for (const [i, part] of list.parts.entries()) {
-    if (index < start + part.count) {
-      const next = markCopies(list.songs).slice(start, start + part.count);
-      next.splice(index - start, 1);
-      return replace(ref, list, i, next);
-    }
-    start += part.count;
-  }
-  return false;
+  return editPlaylist(ref, list, new Map([[index, null]]), 'Before removing a song');
 }
 
 export async function deletePersonal(ref: DocumentReference, deletedAt?: number) {
@@ -228,7 +219,12 @@ export async function deletePersonal(ref: DocumentReference, deletedAt?: number)
 
 // Apply the reviewed changes together. Reuse immutable parts outside the edit
 // and publish their replacements only if the original manifest still matches.
-export async function editPlaylist(ref: DocumentReference, list: Playlist, edits: TrackEdits) {
+export async function editPlaylist(
+  ref: DocumentReference,
+  list: Playlist,
+  edits: TrackEdits,
+  reason = 'Before reviewing songs',
+) {
   if (!edits.size || [...edits.keys()].some((i) => !Number.isInteger(i) || !list.songs[i])) return false;
   if (!list.parts) {
     return runTransaction(ref.firestore, async (tx) => {
@@ -238,7 +234,9 @@ export async function editPlaylist(ref: DocumentReference, list: Playlist, edits
       const visible = trackList(data.songs);
       if (visible.length !== list.songs.length || !visible.every((song, i) => sameTrack(song, list.songs[i])))
         return false;
-      commitEdit(tx, ref, data, { songs: editedTracks(markCopies(data.songs), edits) }, 'Before reviewing songs');
+      const marked = markCopies(data.songs);
+      const replacements = identifyReplacements(trackList(marked), edits);
+      commitEdit(tx, ref, data, { songs: editedTracks(marked, replacements) }, reason);
       return true;
     });
   }
@@ -246,10 +244,14 @@ export async function editPlaylist(ref: DocumentReference, list: Playlist, edits
   const manifest: (number | string)[] = [];
   let offset = 0;
   const copies = markCopies(list.songs);
+  const replacements = identifyReplacements(copies, edits);
   for (const part of list.parts) {
     const chunk = copies.slice(offset, offset + part.count);
-    if (chunk.some((_, i) => edits.has(offset + i))) {
-      for (const json of packTracks(editedTracks(chunk, edits, offset))) manifest.push(staged.push(json) - 1);
+    // A duplicate in a later legacy part can gain a copyId even when the
+    // edit itself is in an earlier part. Publish both in the same manifest.
+    if (chunk.some((copy, i) => edits.has(offset + i) || copy !== list.songs[offset + i])) {
+      for (const json of packTracks(editedTracks(chunk, replacements, offset)))
+        manifest.push(staged.push(json) - 1);
     } else manifest.push(part.id);
     offset += part.count;
   }
@@ -257,13 +259,7 @@ export async function editPlaylist(ref: DocumentReference, list: Playlist, edits
   return publish(ref, staged, (tx, current, ids) => {
     if (!unchanged(current, list)) return false;
     const parts = manifest.map((x) => (typeof x === 'string' ? x : ids[x]));
-    commitEdit(
-      tx,
-      ref,
-      current.data()!,
-      parts.length ? { parts } : { parts: deleteField(), songs: [] },
-      'Before reviewing songs',
-    );
+    commitEdit(tx, ref, current.data()!, parts.length ? { parts } : { parts: deleteField(), songs: [] }, reason);
     return true;
   });
 }
