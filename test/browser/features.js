@@ -46,6 +46,9 @@ export const songs = ['First', 'Second'].map((name, i) => ({
   duration: 6,
   downloadUrl: [{ url: URL.createObjectURL(new Blob([silence(6)], { type: 'audio/wav' })) }],
 }));
+const lower = URL.createObjectURL(new Blob([silence(6)], { type: 'audio/wav' }));
+songs[0].downloadUrl[0].quality = '320kbps';
+songs[0].downloadUrl.push({ quality: '160kbps', url: lower });
 export async function fixtures(url, init) {
   if (url === '/api/lyric-search') {
     const term = JSON.parse(init.body).phrase;
@@ -149,7 +152,14 @@ export async function checkPersonalization({ until, checkLayout, click, actions,
     await until(() => rail.scrollLeft < 6, 'shelf back');
   }
   if (document.querySelectorAll('.releases .card').length !== 3) throw Error('Release count');
+  window.fetch = (url, options) =>
+    String(url).includes('/albums?id=sample-single')
+      ? Promise.resolve(new Response('', { status: 503 }))
+      : fixtures(url, options);
   byLabel('Open album Test single by Sample').click();
+  await until(() => document.querySelector('.detail [role=alert] button'), 'album outage');
+  window.fetch = fixtures;
+  await click('Try again');
   await until(
     () =>
       document.querySelector('.detail h1')?.textContent === 'Test single' &&
@@ -219,9 +229,20 @@ export async function checkPersonalization({ until, checkLayout, click, actions,
   await until(() => document.querySelector('.np.open .np-err button'), 'retry action');
   document.querySelector('.np.open .np-err button').click();
   await until(() => !first.paused && first.currentTime >= 2 && first.currentTime < 4, 'retry retained position');
+  first.dispatchEvent(new Event('error'));
+  await until(
+    () => document.querySelector('.np.open .np-err')?.textContent.includes('Try 160kbps'),
+    'same-track fallback',
+  );
+  await click('Try 160kbps');
+  await until(
+    () => !first.paused && first.src === lower && first.currentTime >= 2 && first.currentTime < 5,
+    'bitrate retry kept position',
+  );
+  if (localStorage.getItem('void_quality') === '160kbps') throw Error('Retry changed saved quality');
   byLabel('Close now playing').click();
   const prepared = stream(1);
-  stream(0).currentTime = 5.8;
+  first.currentTime = 5.8;
   await until(
     () => prepared.currentTime > 0 && !prepared.paused && navigator.mediaSession.metadata?.title === 'Second',
     'gapless element promotion',

@@ -1,3 +1,4 @@
+import { checkLargePlaylist } from './large-playlist.js';
 import { checkFriends } from './friends.js';
 import { checkHistory } from './history.js';
 import { checkRooms } from './rooms.js';
@@ -62,6 +63,7 @@ async function click(label) {
   await until(() => button(label), label);
   button(label).click();
   await new Promise((r) => setTimeout(r, 80));
+  await until(() => !document.querySelector('.page > [aria-busy=true]'), label + ' screen');
 }
 
 function checkLayout(selector) {
@@ -94,6 +96,7 @@ async function test() {
     await checkRooms({ until, checkLayout, click, actions });
     await checkHistory({ until, checkLayout, click });
     await checkFriends({ until, checkLayout, click });
+    await checkLargePlaylist({ until, click, checkLayout, actions });
     const data = silence(1);
     await click('On this device');
     const input = document.querySelector('.device-files input[type=file]');

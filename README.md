@@ -56,6 +56,8 @@ Start each change in the feature that owns it. Keep reusable data transformation
 
 - Use `trackKey` or `sameTrack` for provider-aware identity. Missing sources in older saves default to Saavn. For queue edits, use the index to identify one occurrence of a repeated track.
 - Change the queue and its selected index together in `src/player/queue.ts`. Derive the current song from that pair.
+- Define catalog capabilities in `src/catalog/catalog.ts` and keep provider requests in `src/catalog/providers.ts`. The shared resolver checks both the catalog and recording ID. An unavailable optional provider is skipped during combined searches.
+- Use `TrackList` for long song lists. The render callback receives a position in the complete displayed order. Use the original playlist index for notes, repairs and removals.
 - Validate external data at the point of entry. TypeScript types alone cannot validate a provider response, stored JSON or a Firestore document.
 - Keep account listeners and playback cleanup inside the session keyed by user ID. Test an account switch while requests are pending.
 
@@ -65,7 +67,7 @@ Start each change in the feature that owns it. Keep reusable data transformation
 npm run check
 ```
 
-This checks formatting, runs the Node tests with `tsx`, checks the frontend with strict TypeScript, builds `dist/` and checks the generated assets for private configuration. Use `npm run format` to apply formatting, `npm test` for the tests alone or `npm run typecheck` for compiler feedback. The test scripts are JavaScript and import the TypeScript implementation directly.
+The same command runs on pull requests and pushes to main. It runs client linting, Prettier, the Node tests, strict TypeScript, a production build and checks of the generated assets for private configuration and offline coverage. The linter uses the installed TypeScript parser to flag explicit `any`, debug statements, unsafe JSX, dynamic code execution and async callbacks in synchronous array methods. Run it separately with `npm run lint`. Use `npm run format` to apply formatting, `npm test` for the tests alone or `npm run typecheck` for compiler feedback. The test scripts are JavaScript and import the TypeScript implementation directly.
 
 Every pull request and push to `main` runs the checks above with dummy private values. A second GitHub Actions job runs the Firestore emulator using a demo project. Neither job needs deployment credentials.
 
@@ -73,4 +75,4 @@ For Firestore integration checks, run the [emulator suite](VOID_FEATURES.md#loca
 
 Before a release, check playback on desktop and mobile with a supported test source. Test native play and pause, switching tracks with a request in flight, a saved queue containing duplicates, and handoff between two devices. Test an [offline restart](VOID_FEATURES.md#offline-startup-and-storage) on the same HTTPS origin used to install the app. The production build generates `dist/sw.js` from `scripts/sw.js` and bundles the web manifest and install icons. No separate PWA hosting settings or environment variables are needed.
 
-For the disconnected browser test, set `CHROME_BIN` to your Chrome executable and run `npm run check`. GitHub Actions runs this automatically on Linux. The test uses a signed-in fixture, a silent audio file and the built service worker. The Firestore emulator tests exercise the real sync transactions separately.
+For the disconnected browser test, set `CHROME_BIN` to your Chrome executable and run `npm run check`. GitHub Actions runs this automatically on Linux. The test uses a signed-in fixture, silent audio and the built service worker. It opens a 10,000-song playlist at phone and desktop widths, verifies the number of mounted rows stays bounded and plays from deep in the sorted list. Library, search, settings, artist, mood and detail screens load separately. Their production chunks are included in the offline cache. The Firestore emulator tests exercise the real sync transactions separately.

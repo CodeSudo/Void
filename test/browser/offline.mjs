@@ -18,7 +18,13 @@ for (const icon of manifest.icons) {
 }
 for (const file of readdirSync('dist/assets'))
   if (/\.(js|css)$/.test(file)) assert.ok(sw.includes('assets/' + file));
-console.log('Verified install icons and shell precache including lazy player chunks.');
+for (const screen of ['LibraryPage', 'DetailsPage', 'SearchPage', 'SettingsPage', 'ArtistPage', 'MoodPage']) {
+  assert.ok(
+    readdirSync('dist/assets').some((file) => file.startsWith(screen + '-') && file.endsWith('.js')),
+    screen + ' must load separately',
+  );
+}
+console.log('Verified install icons and offline cache for deferred screens.');
 
 // Run this with CHROME_BIN set locally, or use Chrome on the Linux CI runner.
 // Bundle the real UI with a tiny isolated account fixture instead of shipping
@@ -134,7 +140,7 @@ for (const width of [390, 1280]) {
     await run(restarted);
     console.log(
       width,
-      'PASS – profiles, follow, Blend, activity, cards, playlist notes and versions, play history, deletion and private sessions, On Repeat, Rediscover, Daylist, badges, pick reasons, taste balance, recap playback, shared queue, guest requests, host moderation, combined search, multilingual suggestions, category filters, lyric lookup, weekly picks, Smart Shuffle, saved albums, filtered mixes, versions, charts, taste controls, playlist tools, recovery, gestures, commands, fullscreen lyrics, personalized Home, library picker, settings search, mood filters, folders, month view, pause and retry, gapless promotion, interrupted fades, offline queue advance, offline browser restart, local playback, private library, account isolation, reload and reconnect sync.',
+      'PASS – 10,000-song scrolling, sorted playback, keyboard help, album retry, bitrate recovery, profiles, follow, Blend, activity, cards, playlist notes and versions, play history, deletion and private sessions, On Repeat, Rediscover, Daylist, badges, pick reasons, taste balance, recap playback, shared queue, guest requests, host moderation, combined search, multilingual suggestions, category filters, lyric lookup, weekly picks, Smart Shuffle, saved albums, filtered mixes, versions, charts, taste controls, playlist tools, recovery, gestures, commands, fullscreen lyrics, personalized Home, library picker, settings search, mood filters, folders, month view, pause and retry, gapless promotion, interrupted fades, offline queue advance, offline browser restart, local playback, private library, account isolation, reload and reconnect sync.',
     );
   } finally {
     server.closeAllConnections();

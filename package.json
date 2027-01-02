@@ -8,9 +8,10 @@
     "build": "npm run typecheck && vite build --base ./ && node scripts/check-client.mjs",
     "test": "node --import tsx --test test/*.test.js",
     "typecheck": "tsc --noEmit",
-    "check": "npm run format:check && npm test && npm run build && node test/browser/offline.mjs",
-    "format": "prettier --write \"src/**/*.{ts,tsx}\" vite.config.ts scripts/check-client.mjs test/discovery.test.js test/invites.test.js test/room-controls.test.js test/sources.test.js",
-    "format:check": "prettier --check \"src/**/*.{ts,tsx}\" vite.config.ts scripts/check-client.mjs test/discovery.test.js test/invites.test.js test/room-controls.test.js test/sources.test.js"
+    "lint": "node scripts/lint.mjs",
+    "check": "npm run lint && npm run format:check && npm test && npm run build && node test/browser/offline.mjs",
+    "format": "prettier --write \"src/**/*.{ts,tsx}\" vite.config.ts scripts/check-client.mjs scripts/lint.mjs test/discovery.test.js test/invites.test.js test/room-controls.test.js test/sources.test.js",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx}\" vite.config.ts scripts/check-client.mjs scripts/lint.mjs test/discovery.test.js test/invites.test.js test/room-controls.test.js test/sources.test.js"
   },
   "dependencies": {
     "firebase": "^12.9.0",

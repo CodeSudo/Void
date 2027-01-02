@@ -48,6 +48,8 @@ export async function checkTools({ until, checkLayout, click, actions }) {
   await openCommands('Check playlist');
   await until(() => label('Search this playlist'), 'playlist tools');
   label('Search this playlist').focus();
+  key('?', { shiftKey: true });
+  if (find('#quick-choices')) throw Error('Typing opened shortcuts');
   key('q');
   if (find('.np.open')) throw Error('Typing opened the queue');
   label('Search this playlist').blur();
@@ -138,6 +140,15 @@ export async function checkTools({ until, checkLayout, click, actions }) {
   find('.detail .btn.pri').click();
   const title = () => navigator.mediaSession.metadata?.title;
   await until(() => title() === 'First', 'playlist playback');
+  key('?', { shiftKey: true });
+  await until(() => find('#command-title')?.textContent === 'Keyboard shortcuts', 'keyboard help');
+  checkLayout('.command-heading');
+  change('.modal [role=combobox]', 'queue');
+  await until(() => find('#command-0 kbd')?.textContent === 'Q', 'shortcut filtering');
+  key('k', { metaKey: true });
+  await until(() => find('#command-title')?.textContent === 'Quick commands', 'all commands');
+  key('Escape');
+  await until(() => !find('#quick-choices'), 'close help');
   key('ArrowDown');
   await until(() => Number(label('Volume').value) === 0.95, 'volume decrease');
   key('ArrowUp');
@@ -154,6 +165,13 @@ export async function checkTools({ until, checkLayout, click, actions }) {
   label('Larger lyrics').click();
   await until(() => getComputedStyle(find('.lrc button')).fontSize === '36px', 'larger lyrics');
   checkLayout('.lyrics-heading');
+  find('.lyrics-heading .reset-size').click();
+  await until(
+    () =>
+      getComputedStyle(find('.lrc button')).fontSize === '32px' &&
+      localStorage.getItem('void_lyrics_size') === '32',
+    'reset lyric size',
+  );
   checkLayout('.lyrics-transport');
   key('Escape');
   await until(() => !find('.lyrics-full') && find('.np.open'), 'back to lyrics');
