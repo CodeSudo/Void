@@ -31,15 +31,18 @@ import { useSharing } from '../library/useSharing';
 import { useHomeFeed } from '../catalog/useHomeFeed';
 import { createTrackRow } from '../library/TrackRow';
 import { HomePage } from '../catalog/HomePage';
-import { SearchPage } from '../catalog/SearchPage';
-import { MoodPage } from '../catalog/MoodPage';
-import { DetailsPage } from '../catalog/DetailsPage';
-import { ArtistPage } from '../catalog/ArtistPage';
 import { useSocial, useProfileLinks } from '../social/useSocial';
-import { LibraryPage } from '../library/LibraryPage';
-import { SettingsPage } from '../account/SettingsPage';
 import { PlaylistDialogs } from '../library/PlaylistDialogs';
 import { NowPlaying, type PlayerPanel } from '../player/NowPlaying';
+
+import { lazyScreen } from '../ui/lazyScreen';
+
+const SearchPage = lazyScreen(() => import('../catalog/SearchPage').then((m) => m.SearchPage));
+const DetailsPage = lazyScreen(() => import('../catalog/DetailsPage').then((m) => m.DetailsPage));
+const LibraryPage = lazyScreen(() => import('../library/LibraryPage').then((m) => m.LibraryPage));
+const SettingsPage = lazyScreen(() => import('../account/SettingsPage').then((m) => m.SettingsPage));
+const ArtistPage = lazyScreen(() => import('../catalog/ArtistPage').then((m) => m.ArtistPage));
+const MoodPage = lazyScreen(() => import('../catalog/MoodPage').then((m) => m.MoodPage));
 
 const NAV = [
   ['home', 'Home', 'home'],
@@ -88,7 +91,7 @@ function Workspace({
 
   const [pop, setPop] = useState(false);
   const [panel, setPanel] = useState<PlayerPanel>('queue');
-  const [palette, setPalette] = useState(false);
+  const [palette, setPalette] = useState<'all' | 'shortcuts' | null>(null);
   const dismissPlayer = () => {
     setTheaterMode(false);
     setPop(false);
@@ -179,7 +182,7 @@ function Workspace({
       dismissPlayer();
       requestAnimationFrame(() => searchRef.current?.focus());
     },
-    () => setPalette(true),
+    setPalette,
     (next) => {
       setPanel(next);
       setTheaterMode(true);
@@ -269,7 +272,7 @@ function Workspace({
               search={search}
               online={online}
               privateMode={privateMode}
-              commands={() => setPalette(true)}
+              commands={() => setPalette('all')}
             />
             <button
               className="mini-toggle"
@@ -471,6 +474,7 @@ function Workspace({
         <PlaylistDialogs user={user} collection={collection} shares={shares} selection={selection} />{' '}
         {palette && (
           <CommandPalette
+            initial={palette}
             commands={[
               { label: 'Open playlists', run: () => librarySection('playlists') },
               { label: 'Liked songs', run: () => librarySection('liked') },
@@ -514,7 +518,7 @@ function Workspace({
               dismissPlayer();
               void doSearch(term);
             }}
-            close={() => setPalette(false)}
+            close={() => setPalette(null)}
           />
         )}
         {confirmOut && (

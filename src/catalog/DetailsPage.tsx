@@ -8,7 +8,7 @@ import { indexPlaylist, playlistView, sortLabels, type Sort, type Entry } from '
 import { EditAppearance } from '../library/PlaylistAppearance';
 import { DuplicateReview, RepairReview } from '../library/PlaylistReview';
 import type { Playlist } from '../domain/music';
-import { usePages } from '../ui/usePages';
+import { TrackList } from '../ui/TrackList';
 import { Ic } from '../ui/icons';
 import { getName, getDesc, getImg } from '../domain/display';
 import { unavailable } from '../domain/tracks';
@@ -61,11 +61,9 @@ export function DetailsPage({ personal, user, collection, shares, selection, pla
   const ordered = useMemo(() => matches.map((row) => row.song), [matches]);
   const playable = useMemo(() => ordered.filter((song) => !unavailable(song)), [ordered]);
   const filtered = !!query.trim() || filter !== 'all';
-  const page = usePages(matches.length, 'Playlist songs');
   const reset = () => {
     setQuery('');
     setFilter('all');
-    page.show(0);
   };
   const repair = (index: number) => {
     if (custom) setReview({ list: custom, mode: 'repair', index });
@@ -167,6 +165,13 @@ export function DetailsPage({ personal, user, collection, shares, selection, pla
         <div>
           {loading && !isCustom && !selectedItem.mix ? (
             skeleton(4)
+          ) : selection.failed ? (
+            <div role="alert" className="empty">
+              <p>Couldn’t load these songs. Check your connection and try again.</p>
+              <button className="btn" onClick={selection.retry}>
+                Try again
+              </button>
+            </div>
           ) : detailsSongs.length ? (
             <>
               <div className="playlist-tools">
@@ -179,7 +184,6 @@ export function DetailsPage({ personal, user, collection, shares, selection, pla
                     value={query}
                     onChange={(e) => {
                       setQuery(e.target.value);
-                      page.show(0);
                     }}
                   />
                 </div>
@@ -188,7 +192,6 @@ export function DetailsPage({ personal, user, collection, shares, selection, pla
                   value={sort}
                   onChange={(e) => {
                     setSort(e.target.value as Sort);
-                    page.show(0);
                   }}
                 >
                   {Object.entries(sortLabels).map(([id, label]) => (
@@ -202,7 +205,6 @@ export function DetailsPage({ personal, user, collection, shares, selection, pla
                   value={filter}
                   onChange={(e) => {
                     setFilter(e.target.value);
-                    page.show(0);
                   }}
                 >
                   <option value="all">All songs</option>
@@ -253,18 +255,15 @@ export function DetailsPage({ personal, user, collection, shares, selection, pla
                 </p>
               )}
               {filter === 'issues' && (
-                <p className="hint">
-                  Missing links and playback failures in this session. Temporary connection issues may also appear
-                  here.
-                </p>
+                <p className="hint">Songs with missing links or playback errors in this session.</p>
               )}
               {!matches.length && <p className="empty">No songs match these filters.</p>}
-              {page.controls}
-              <div className="rows one">
-                {matches.slice(page.start, page.end).map(({ song, index }, i) => {
+              <TrackList length={matches.length} label="Playlist songs" repairs={!!custom && filter === 'issues'}>
+                {(i) => {
+                  const { song, index } = matches[i];
                   const track = row(
                     song,
-                    page.start + i,
+                    i,
                     ordered,
                     custom
                       ? {
@@ -284,12 +283,15 @@ export function DetailsPage({ personal, user, collection, shares, selection, pla
                   ) : (
                     track
                   );
-                })}
-              </div>
-              {page.controls}
+                }}
+              </TrackList>
             </>
           ) : (
-            <p className="empty">No songs here yet. Use the plus button on any song to add it to this playlist.</p>
+            <p className="empty">
+              {isCustom
+                ? 'No songs here yet. Use the plus button on any song to add it to this playlist.'
+                : 'No songs available.'}
+            </p>
           )}
         </div>
       </div>

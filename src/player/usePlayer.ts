@@ -1,8 +1,9 @@
+import { audioIssue, needsRepair, playbackMessages, type PlaybackIssue } from './playbackIssue';
 import { watchAudio } from './audioEvents';
 import { shuffledQueue, smartQueue, suggested, restoreUpcoming } from './shuffle';
 import { advanceIndex, overlapMs, preloadURL } from './transitions';
 import { pauseSources } from './controls';
-import { QUALITIES, network } from '../domain/quality';
+import { QUALITIES, network, lowerSource } from '../domain/quality';
 import { useEffect, useRef, useState, useReducer } from 'react';
 import toast from 'react-hot-toast';
 import type { User } from 'firebase/auth';
@@ -25,6 +26,7 @@ type PlayOptions = {
   resumeAt?: number;
   afterAd?: boolean;
   retry?: boolean;
+  alternate?: string;
   advance?: boolean;
   order?: 'smart' | 'shuffle' | 'keep' | 'sequential';
   fadeMs?: number;
@@ -74,12 +76,13 @@ export function usePlayer({
   // Player State
   const [isPlaying, setIsPlaying] = useState(false);
   const [buffering, setBuffering] = useState(false);
-  const [playError, setPlayError] = useState(false);
+  const [issue, setIssue] = useState<PlaybackIssue | null>(null);
+  const playError = issue !== null;
   const [{ queue, qIndex }, dispatch] = useReducer(queueReducer, emptyQueue);
   const currentSong = queue[qIndex] ?? null;
   const [failedTracks, setFailedTracks] = useState<ReadonlySet<string>>(() => new Set());
   useEffect(() => {
-    if (!currentSong || (!playError && !isPlaying)) return;
+    if (!currentSong || (!needsRepair(issue) && !isPlaying)) return;
     const key = trackKey(currentSong);
     setFailedTracks((old) => {
       if (old.has(key) === playError) return old;
@@ -88,7 +91,7 @@ export function usePlayer({
       else next.delete(key);
       return next;
     });
-  }, [currentSong, playError, isPlaying]);
+  }, [currentSong, issue, playError, isPlaying]);
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState(0);
   // Keep the last confirmed position if the browser resets currentTime on an error.
@@ -126,7 +129,7 @@ export function usePlayer({
     isPlaying,
     onTrackEndRef,
     setIsPlaying,
-    setPlayError,
+    setIssue,
     setBuffering,
     setProgress,
     setDuration,
@@ -151,7 +154,7 @@ export function usePlayer({
   const playAudio = async (element: HTMLAudioElement, song?: Track) => {
     const request = playbackRequest.current;
     const current = () => active.current && request === playbackRequest.current && audioRef.current === element;
-    setPlayError(false);
+    setIssue(null);
     setBuffering(true);
     try {
       await element.play();
@@ -163,7 +166,8 @@ export function usePlayer({
       if (!current()) return;
       setIsPlaying(false);
       setBuffering(false);
-      if (!(error instanceof Error && error.name === 'AbortError')) setPlayError(true);
+      const failure = audioIssue(error, element.error?.code);
+      if (failure) setIssue(failure);
     }
   };
 
@@ -181,7 +185,7 @@ export function usePlayer({
     if (!opts.afterAd && ads.defer({ list, idx, opts })) return;
     stopBlend();
     ++playbackRequest.current;
-    setPlayError(false);
+    setIssue(null);
     // Every transport, including the preloader and lock screen, reads the
     // same materialized queue. Don't roll again on a skip, ad or retry.
     if (
@@ -217,11 +221,6 @@ export function usePlayer({
       setBuffering(false);
       setIsPlaying(false);
       audioRef.current.pause();
-      if (!window.YT?.Player) {
-        setIsPlaying(false);
-        setPlayError(true);
-        return;
-      }
       startVideo(String(s.id), resumeAt);
       return;
     }
@@ -230,7 +229,7 @@ export function usePlayer({
       ytPlayerRef.current.pauseVideo();
     }
 
-    const url = audioSource(s, quality)?.url || '';
+    const url = opts.alternate || audioSource(s, quality)?.url || '';
 
     if (url) {
       const warm = preloaderRef.current;
@@ -269,9 +268,9 @@ export function usePlayer({
       }
     } else {
       audioRef.current.pause();
-      setPlayError(true);
+      setIssue('unavailable');
       setIsPlaying(false);
-      toast.error('Audio unavailable');
+      setBuffering(false);
     }
   };
 
@@ -389,7 +388,7 @@ export function usePlayer({
     pendingSeek.current = position;
     setBuffering(false);
     setProgress(position);
-    setPlayError(false);
+    setIssue(null);
     setIsPlaying(false);
     setDuration(playableTime(list[index]));
     dispatch({ type: 'select', queue: list, index });
@@ -439,7 +438,7 @@ export function usePlayer({
       playSong(next, at, { order: 'keep' });
     } else {
       pendingLoad.current = true;
-      setPlayError(false);
+      setIssue(null);
       setDuration(playableTime(next[at]));
     }
   };
@@ -643,7 +642,7 @@ export function usePlayer({
         )
           setProgress(a.currentTime);
         a.pause();
-        setPlayError(true);
+        setIssue(audioIssue(undefined, a.error?.code));
         setIsPlaying(false);
       },
     });
@@ -959,8 +958,20 @@ export function usePlayer({
     };
   }, []);
 
+  const lower =
+    currentSong && (needsRepair(issue) || issue === 'network')
+      ? lowerSource(currentSong, audioRef.current.getAttribute('src'))
+      : undefined;
   return {
     deviceAudioRef,
+    failureMessage: issue ? playbackMessages[issue] : '',
+    lowerRetry: lower
+      ? {
+          quality: lower.quality,
+          run: () =>
+            playSong(queue, qIndex, { retry: true, resumeAt: playbackSnapshot().position, alternate: lower.url }),
+        }
+      : null,
     queue,
     qIndex,
     currentSong,

@@ -39,6 +39,18 @@ export function audioSource(song: Track, preference: string, info = network()) {
   return ranked.at(-1);
 }
 
+// Retry only a different, lower bitrate of this same recording. Never raise
+// a data-saver preference or change the user's saved quality for future songs.
+export function lowerSource(song: Track, failedUrl: string | null) {
+  if (!failedUrl || song.source === 'youtube') return;
+  const options = song.downloadUrl?.filter((item) => item?.url && rate(item)) ?? [];
+  const failed = options.find((item) => item.url === failedUrl);
+  if (!failed) return;
+  return options
+    .filter((item) => item.url !== failedUrl && rate(item) < rate(failed))
+    .sort((a, b) => rate(b) - rate(a))[0];
+}
+
 export function hasQualityOptions(song: Track) {
   return (
     (!song.source || song.source === 'saavn') &&

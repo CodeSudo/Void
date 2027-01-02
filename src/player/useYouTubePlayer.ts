@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { videoIssue, type PlaybackIssue } from './playbackIssue';
 import type { Track } from '../domain/music';
 
 interface VideoOptions {
@@ -8,7 +9,7 @@ interface VideoOptions {
   isPlaying: boolean;
   onTrackEndRef: React.MutableRefObject<() => void>;
   setIsPlaying(playing: boolean): void;
-  setPlayError(failed: boolean): void;
+  setIssue(issue: PlaybackIssue | null): void;
   setBuffering(buffering: boolean): void;
   setProgress(seconds: number): void;
   setDuration(seconds: number): void;
@@ -22,7 +23,7 @@ export function useYouTubePlayer({
   isPlaying,
   onTrackEndRef,
   setIsPlaying,
-  setPlayError,
+  setIssue,
   setBuffering,
   setProgress,
   setDuration,
@@ -30,6 +31,17 @@ export function useYouTubePlayer({
   const ytPlayerRef = useRef<YT.Player | null>(null);
 
   const [ytReady, setYtReady] = useState(false);
+  const reconnect = useRef(() => {});
+  const fail = (issue: PlaybackIssue) => {
+    setIssue(issue);
+    setIsPlaying(false);
+    setBuffering(false);
+  };
+  function current(target: YT.Player) {
+    if (target !== ytPlayerRef.current || currentSongRef.current?.source !== 'youtube') return false;
+    const id = target.getVideoData?.()?.video_id;
+    return !id || id === String(currentSongRef.current.id);
+  }
 
   const initYTPlayer = (videoId = '', start = 0) => {
     setYtReady(false);
@@ -58,10 +70,11 @@ export function useYouTubePlayer({
             event.target.playVideo();
         },
         onStateChange: (event) => {
-          if (event.target !== ytPlayerRef.current || currentSongRef.current?.source !== 'youtube') return;
+          if (!current(event.target)) return;
           if (event.data === window.YT.PlayerState.PLAYING) {
             onPlaying();
-            setPlayError(false);
+            setIssue(null);
+            setBuffering(false);
             setIsPlaying(true);
           }
           if (event.data === window.YT.PlayerState.PAUSED) {
@@ -72,10 +85,10 @@ export function useYouTubePlayer({
           }
         },
         onError: (event) => {
-          if (event.target !== ytPlayerRef.current || currentSongRef.current?.source !== 'youtube') return;
-          setPlayError(true);
-          setIsPlaying(false);
-          setBuffering(false);
+          if (current(event.target)) fail(videoIssue(event.data));
+        },
+        onAutoplayBlocked: (event) => {
+          if (current(event.target)) fail('blocked');
         },
       },
     });
@@ -100,6 +113,7 @@ export function useYouTubePlayer({
         document.head.appendChild(tag);
       }
     };
+    reconnect.current = connect;
     connect();
     window.addEventListener('online', connect);
     return () => {
@@ -122,11 +136,21 @@ export function useYouTubePlayer({
   }, [isPlaying, currentSong, setProgress, setDuration]);
 
   const startVideo = (videoId: string, startSeconds: number) => {
-    const player = ytPlayerRef.current;
-    if (ytReady && player?.loadVideoById) {
-      player.loadVideoById({ videoId, startSeconds });
-      player.playVideo();
-    } else initYTPlayer(videoId, startSeconds);
+    if (!window.YT?.Player) {
+      reconnect.current();
+      fail('player');
+      return;
+    }
+    try {
+      const player = ytPlayerRef.current;
+      if (ytReady && player?.loadVideoById) {
+        player.loadVideoById({ videoId, startSeconds });
+        player.playVideo();
+      } else initYTPlayer(videoId, startSeconds);
+    } catch {
+      setYtReady(false);
+      fail('player');
+    }
   };
   return { ytPlayerRef, ytReady, startVideo };
 }

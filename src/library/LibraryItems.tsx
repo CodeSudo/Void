@@ -1,3 +1,4 @@
+import { TrackList } from '../ui/TrackList';
 import { getDesc } from '../domain/display';
 import { PlaylistCover } from './PlaylistAppearance';
 import { FolderBar, useFolders } from './FolderBar';
@@ -199,7 +200,9 @@ export default function LibraryItems({
           <p className="empty">Open an artist and tap Follow to save them here.</p>
         )
       ) : matches.length ? (
-        <div className="rows one">{matches.map((song, i) => row(song, i, matches))}</div>
+        <TrackList length={matches.length} label="Liked songs">
+          {(i) => row(matches[i], i, matches)}
+        </TrackList>
       ) : (
         <p className="empty">Tap the heart on a song to save it here.</p>
       )}

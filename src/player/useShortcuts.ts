@@ -10,7 +10,7 @@ export function useShortcuts(
   player: Player,
   device: DeviceAudio,
   focusSearch: () => void,
-  openPalette: () => void,
+  openPalette: (mode: 'all' | 'shortcuts') => void,
   openPanel: (p: PlayerPanel) => void,
 ) {
   const { currentSong, queue, qIndex, playSong, changeVol, volume, progress, duration, seekTo } = player;
@@ -73,7 +73,7 @@ export function useShortcuts(
       event.defaultPrevented ||
       event.isComposing ||
       event.altKey ||
-      event.shiftKey ||
+      (event.shiftKey && event.key !== '?') ||
       !(target instanceof HTMLElement) ||
       document.querySelector('.modal,.song-layer')
     )
@@ -82,7 +82,7 @@ export function useShortcuts(
     if (event.ctrlKey || event.metaKey) {
       if (key === 'k') {
         event.preventDefault();
-        if (!event.repeat) openPalette();
+        if (!event.repeat) openPalette('all');
       }
       return;
     }
@@ -92,6 +92,11 @@ export function useShortcuts(
       (key === ' ' && target.closest('button,a,summary'))
     )
       return;
+    if (key === '?') {
+      event.preventDefault();
+      if (!event.repeat) openPalette('shortcuts');
+      return;
+    }
     const match = commands.find((command) => command.key === key);
     if (!match) return;
     event.preventDefault();
