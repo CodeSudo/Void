@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Track } from '../domain/music';
 
 interface VideoOptions {
+  onPlaying(): void;
   currentSong: Track | null;
   currentSongRef: React.RefObject<Track>;
   isPlaying: boolean;
@@ -15,6 +16,7 @@ interface VideoOptions {
 
 // Keep SDK callbacks scoped to the active player, including after an account change.
 export function useYouTubePlayer({
+  onPlaying,
   currentSong,
   currentSongRef,
   isPlaying,
@@ -58,6 +60,7 @@ export function useYouTubePlayer({
         onStateChange: (event) => {
           if (event.target !== ytPlayerRef.current || currentSongRef.current?.source !== 'youtube') return;
           if (event.data === window.YT.PlayerState.PLAYING) {
+            onPlaying();
             setPlayError(false);
             setIsPlaying(true);
           }

@@ -7,7 +7,8 @@ type Section = CollectionActions['libTab'];
 const sections = {
   playlists: ['Playlists', 'library'],
   liked: ['Liked songs', 'heart'],
-  recent: ['Recent', 'history'],
+  made: ['Made for you', 'radio'],
+  recent: ['History', 'history'],
   device: ['On this device', 'download'],
   albums: ['Albums', 'disc'],
   artists: ['Artists', 'user'],

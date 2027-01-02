@@ -1,3 +1,5 @@
+import { historyWriter, pagePlays } from '../src/library/playHistory.ts';
+import { storePlay, removePlay } from '../src/account/historyStorage.ts';
 import { albumRef } from '../src/library/albums.ts';
 import { archivePlaylist, deletion, expirePlaylist, restorePlaylist } from '../src/library/recovery.ts';
 import { addYearPlay } from '../src/library/listening.ts';
@@ -43,6 +45,22 @@ const songs = Array.from({ length: 10000 }, (_, i) => ({
 
 try {
   const user = doc(db, 'users/importer');
+  const make = historyWriter(() => crypto.randomUUID());
+  const play = make(songs[0], 1800000000000);
+  const repeat = make(songs[0], play.at + 1);
+  await Promise.all([storePlay(db, 'importer', play), storePlay(db, 'importer', repeat)]);
+  await storePlay(db, 'importer', play);
+  const page = doc(db, 'users/importer/listeningHistory/' + play.page);
+  assert.equal(pagePlays(play.page, (await getDoc(page)).data()).length, 2);
+  await removePlay(db, 'importer', play);
+  assert.deepEqual(
+    pagePlays(play.page, (await getDoc(page)).data()).map((x) => x.id),
+    [repeat.id],
+  );
+  await setDoc(user, { history: [{ ...songs[1], playedAt: 400 }, songs[0]] }, { merge: true });
+  await removePlay(db, 'importer', { ...play, page: '', at: 0 });
+  assert.equal((await getDoc(user)).data().history.length, 1);
+  console.log('PASS – concurrent play history, retries, legacy entries and per-play removal');
   const sync = (edit) => replay(db, 'importer', edit);
   const like = { kind: 'like', track: songs[1], liked: true };
   await sync(like);

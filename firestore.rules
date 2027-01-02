@@ -38,6 +38,13 @@ service cloud.firestore {
           && request.resource.data.qIndex < request.resource.data.queue.size()
           && request.resource.data.updatedAt == request.time;
       }
+      match /listeningHistory/{pageId} {
+        allow read, delete: if mine(uid);
+        allow create, update: if mine(uid) && pageId.matches('[a-zA-Z0-9_-]{1,72}')
+          && request.resource.data.keys().hasOnly(['day','plays'])
+          && request.resource.data.day is int && request.resource.data.day >= 0
+          && request.resource.data.plays is map && request.resource.data.plays.size() <= 64;
+      }
       match /years/{year} {
         allow read: if mine(uid);
         allow create, update: if mine(uid) && year.matches('[0-9]{4}')

@@ -1,3 +1,4 @@
+import { explain, blend, type TasteLevel } from './picks';
 import { isProvider, isRecord, type Track } from '../domain/music';
 import { trackKey, unavailable } from '../domain/tracks';
 import { creditsOf, albumOf } from '../domain/metadata';
@@ -60,4 +61,32 @@ export function radioSongs(seed: Track, pool: Track[], skip: Track[]) {
     .sort((a, b) => b.score - a.score)
     .slice(0, 20)
     .map((x) => x.song);
+}
+
+export function radioMix(
+  seed: Track | null,
+  saved: Track[],
+  trending: Track[],
+  skip: Track[],
+  taste: TasteLevel,
+  context: string,
+) {
+  const rank = (pool: Track[]) => (seed ? radioSongs(seed, pool, skip) : uniqueTracks(pool, skip).slice(0, 20));
+  const known = new Set(saved.map(trackKey));
+  const fresh = trending.filter((song) => !known.has(trackKey(song)));
+  const artists = new Set(seed ? creditsOf(seed).map((p) => fold(p.name)) : []);
+  const album = seed && fold(albumOf(seed)?.name);
+  return blend(rank(saved), rank(fresh), taste, 20).map((song) => {
+    const who = creditsOf(song).find((p) => artists.has(fold(p.name)));
+    const reason = who
+      ? who.name + ' is credited on this and the starting track.'
+      : album && fold(albumOf(song)?.name) === album
+        ? 'This song is from the same album as the starting track.'
+        : seed?.language && fold(seed.language) === fold(song.language)
+          ? 'It shares the starting track’s language, ' + seed.language + '.'
+          : known.has(trackKey(song))
+            ? 'A familiar pick from your library or listening history.'
+            : 'A trending song to try outside your usual rotation.';
+    return explain(song, context, reason);
+  });
 }

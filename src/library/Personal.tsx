@@ -1,3 +1,6 @@
+import { RecapPlaylist, type RecapActions } from './RecapPlaylist';
+import type { Listen } from './playHistory';
+import type { TasteLevel } from './picks';
 import { getMonth, streaks } from './recaps';
 import type { Track, CatalogItem, Artwork, Playlist, Artist } from '../domain/music';
 import { isYear, type Year } from './listening';
@@ -9,6 +12,10 @@ import { dailyMixes, calendarDay, recapTitle } from './listening';
 import { Ic } from '../ui/icons';
 
 export function DailyMixes({
+  more,
+  events,
+  allowed,
+  taste,
   uid,
   liked,
   history,
@@ -20,6 +27,10 @@ export function DailyMixes({
   play,
 }: {
   uid: string;
+  events: Listen[];
+  allowed: (song: Track) => boolean;
+  taste: TasteLevel;
+  more(): void;
   liked: Track[];
   history: Track[];
   playlists: Playlist[];
@@ -35,15 +46,29 @@ export function DailyMixes({
     return () => clearInterval(timer);
   }, []);
   const cards = useMemo(
-    () => dailyMixes({ uid, day, liked, history, playlists, trending, followed }),
-    [uid, day, liked, history, playlists, trending, followed],
+    () =>
+      dailyMixes({
+        uid,
+        day,
+        liked,
+        history,
+        playlists,
+        trending,
+        followed,
+        events: events.filter((e) => allowed(e.song)),
+        now: Date.now(),
+        taste,
+      }),
+    [uid, day, liked, history, playlists, trending, followed, events, allowed, taste],
   );
   if (!cards.length) return null;
   return (
     <section className="shelf">
       <div className="mix-heading">
         <h2>Daily mixes</h2>
-        <span>Refreshes every day</span>
+        <button className="link-btn" onClick={more}>
+          Made for you
+        </button>
       </div>
       <div className="daily-mixes">
         {cards.map((mix) => (
@@ -72,7 +97,15 @@ export function DailyMixes({
 const month = (i: number) => new Date(2000, i, 1).toLocaleString(undefined, { month: 'short' });
 const minutes = (seconds: number) => (seconds < 60 ? seconds + ' sec' : fmtDuration(seconds));
 
-export function Recap({ uid, image }: { uid: string; image(art?: Artwork): string }) {
+export function Recap({
+  uid,
+  image,
+  account,
+  open,
+  play,
+}: RecapActions & { uid: string; image(art?: Artwork): string }) {
+  const { loadArchive } = account.listening;
+  useEffect(() => loadArchive(true), [loadArchive]);
   const [today, setToday] = useState(() => new Date());
   useEffect(() => {
     const id = setInterval(
@@ -176,6 +209,16 @@ export function Recap({ uid, image }: { uid: string; image(art?: Artwork): strin
         </p>
       ) : (
         <>
+          {recap && Object.keys(recap.songs).length > 0 && (
+            <RecapPlaylist
+              key={year + '-' + period}
+              account={account}
+              open={open}
+              play={play}
+              period={period < 0 ? String(year) : heading}
+              ranks={recap.songs}
+            />
+          )}
           <div className="year-summary">
             <div>
               <strong>{minutes(seconds)}</strong>

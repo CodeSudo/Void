@@ -42,7 +42,7 @@ interface PlayerOptions {
   following: boolean;
   detachGuest(): void;
   autoplay: boolean;
-  recommend(seed: Track, skip: Track[]): Track[];
+  recommend(seed: Track, skip: Track[], context: 'Smart Shuffle' | 'Song radio' | 'Autoplay'): Track[];
   onEmpty(): void;
 }
 export { QUALITIES } from '../domain/quality';
@@ -111,7 +111,16 @@ export function usePlayer({
 
   const onTrackEndRef = useRef(() => {});
 
+  // Arm once per selected occurrence and consume only after a transport confirms playback.
+  const pendingPlay = useRef<Track | null>(null);
+  const confirmPlay = (video: boolean) => {
+    const song = pendingPlay.current;
+    if (!song || (song.source === 'youtube') !== video) return;
+    pendingPlay.current = null;
+    addToHistory(song);
+  };
   const { ytPlayerRef, ytReady, startVideo } = useYouTubePlayer({
+    onPlaying: () => confirmPlay(true),
     currentSong,
     currentSongRef,
     isPlaying,
@@ -149,7 +158,7 @@ export function usePlayer({
       if (!current()) return;
       setBuffering(false);
       setIsPlaying(!element.paused);
-      if (song && !element.paused) addToHistory(song);
+      if (song && !element.paused) confirmPlay(false);
     } catch (error) {
       if (!current()) return;
       setIsPlaying(false);
@@ -182,7 +191,9 @@ export function usePlayer({
     ) {
       const start = opts.order === 'shuffle' ? -1 : idx;
       const plan =
-        opts.order === 'smart' ? smartQueue(list, recommend(list[0], list)) : shuffledQueue(list, start);
+        opts.order === 'smart'
+          ? smartQueue(list, recommend(list[0], list, 'Smart Shuffle'))
+          : shuffledQueue(list, start);
       if (opts.order === 'smart' && plan.queue.length === list.length)
         toast('No new suggestions yet. Shuffling your songs.');
       shufflePlan.current = plan;
@@ -192,6 +203,7 @@ export function usePlayer({
     dispatch({ type: 'select', queue: list, index: idx });
     if (shufflePlan.current?.queue !== list) shufflePlan.current = null;
     const s = list[idx];
+    if (!opts.retry) pendingPlay.current = s;
     const resumeAt =
       opts.resumeAt ?? (pendingLoad.current && sameTrack(s, currentSongRef.current) ? pendingSeek.current : 0);
     pendingLoad.current = false;
@@ -210,8 +222,6 @@ export function usePlayer({
         setPlayError(true);
         return;
       }
-      addToHistory(s);
-
       startVideo(String(s.id), resumeAt);
       return;
     }
@@ -374,6 +384,7 @@ export function usePlayer({
     audioRef.current.pause();
     altAudioRef.current.pause();
     ytPlayerRef.current?.pauseVideo?.();
+    pendingPlay.current = null;
     pendingLoad.current = true;
     pendingSeek.current = position;
     setBuffering(false);
@@ -407,6 +418,7 @@ export function usePlayer({
     dispatch({ type: 'remove', index: idx });
     const next = queue.filter((_, i) => i !== idx);
     if (idx !== qIndex) return;
+    pendingPlay.current = null;
     stopBlend();
     ++playbackRequest.current;
     audioRef.current.pause();
@@ -445,6 +457,7 @@ export function usePlayer({
         return;
       }
       if (repeatMode === 'one') {
+        pendingPlay.current = currentSong;
         if (currentSong?.source === 'youtube') ytPlayerRef.current?.seekTo(0, true);
         else {
           audioRef.current.currentTime = 0;
@@ -453,7 +466,7 @@ export function usePlayer({
       } else if (nextIndex !== null) {
         void playSong(queue, nextIndex, { advance: true });
       } else {
-        const more = autoplay && currentSong ? recommend(currentSong, queue) : [];
+        const more = autoplay && currentSong ? recommend(currentSong, queue, 'Autoplay') : [];
         if (more.length) playSong([...queue, ...more], queue.length);
         else setIsPlaying(false);
       }
@@ -507,7 +520,7 @@ export function usePlayer({
   const playNext = (song: Track) => enqueue([song], true);
   const addToQueue = (song: Track) => enqueue([song]);
   const startRadio = (seed: Track) => {
-    const matches = recommend(seed, []);
+    const matches = recommend(seed, [], 'Song radio');
     if (!matches.length)
       return toast('No suggestions yet. Add more songs to your library or try again when Home loads.');
     remember('Started song radio');
@@ -614,6 +627,7 @@ export function usePlayer({
       buffering: setBuffering,
       playing: (playing) => {
         if (!playing) stopBlend();
+        else confirmPlay(false);
         setIsPlaying(playing);
       },
       failed: () => {

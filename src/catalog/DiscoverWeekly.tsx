@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { explain } from '../library/picks';
+import { artistName } from './versions';
 import { type Account } from '../account/useAccountLibrary';
 import { type Personal } from '../library/usePersonal';
 import { readSetting, writeSetting } from '../library/library';
@@ -90,11 +92,23 @@ export default function DiscoverWeekly({ uid, account, personal, feed, selection
         return;
       }
       if (!privateMode) writeSetting(key, JSON.stringify({ week, queries, ids: songs.map(trackKey) }));
+      const favorites = new Set(artists.map(artistName).filter(Boolean));
       selection.openLocal({
         id: 'weekly-' + week,
         name: 'Discover Weekly',
         mix: true,
-        songs,
+        songs: songs.map((song) => {
+          const artist = firstArtistName(song);
+          return explain(
+            song,
+            'Discover Weekly',
+            favorites.has(artistName(artist))
+              ? 'This track features ' + artist + ', an artist you follow, like or play.'
+              : feed.langs.includes(song.language?.toLowerCase() ?? '')
+                ? 'This matches one of your music languages, ' + song.language + '.'
+                : 'A catalog discovery selected for this week’s mix.',
+          );
+        }),
         image: songs[0].image,
         description: 'Your picks for the week · Refreshes Monday',
       });

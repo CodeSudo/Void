@@ -1,3 +1,4 @@
+import { parseTaste } from './picks';
 import { useRecommendations } from './useRecommendations';
 import { parseFolders, parseMode } from './folders';
 import { parseHome } from '../catalog/personalize';
@@ -15,6 +16,7 @@ function useList<T>(key: string, valid: (item: unknown) => item is T) {
   return [items, set] as const;
 }
 export function usePersonal(uid: string, lists: Playlist[]) {
+  const [taste, setTaste] = usePreference('void_taste_' + uid, parseTaste);
   const [folders, setFolders] = usePreference('void_folders_' + uid, parseFolders);
   const [folderMode, setFolderMode] = usePreference('void_folder_mode_' + uid, parseMode);
   const [home, setHome] = usePreference('void_home_' + uid, parseHome);
@@ -35,6 +37,8 @@ export function usePersonal(uid: string, lists: Playlist[]) {
       : [trimSong(song), ...songs];
   return {
     ...recommendations,
+    taste,
+    setTaste,
     folders,
     setFolders,
     folderMode,

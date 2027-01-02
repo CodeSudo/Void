@@ -11,7 +11,7 @@ import { SongContext, useSongActions } from '../actions/useSongActions';
 import { useSongGestures } from '../actions/SongButton';
 import { SongMenu } from '../actions/SongMenu';
 import { SelectionBar } from '../actions/SelectionBar';
-import { radioSongs, uniqueTracks } from '../library/discovery';
+import { radioMix } from '../library/discovery';
 import { usePersonal } from '../library/usePersonal';
 import { useState, useRef, useEffect, useMemo } from 'react';
 import toast, { Toaster } from 'react-hot-toast';
@@ -114,15 +114,17 @@ function Workspace({
       toast('Left the listening room.');
     },
     autoplay: personal.autoplay,
-    recommend: (seed, skip) => {
-      const pool = [
-        ...feed.homeData.trending,
-        ...account.likedSongs,
-        ...account.history,
-        ...account.userPlaylists.flatMap((list) => list.songs),
-      ].filter(personal.recommendable);
-      return personal.recommendable(seed) ? radioSongs(seed, pool, skip) : uniqueTracks(pool, skip).slice(0, 20);
-    },
+    recommend: (seed, skip, context) =>
+      radioMix(
+        personal.recommendable(seed) ? seed : null,
+        [...account.likedSongs, ...account.history, ...account.userPlaylists.flatMap((list) => list.songs)].filter(
+          personal.recommendable,
+        ),
+        feed.homeData.trending.filter(personal.recommendable),
+        skip,
+        personal.taste,
+        context,
+      ),
     user,
     active,
     addToHistory: (song) => {
@@ -146,7 +148,7 @@ function Workspace({
         initial: true,
         albums: account.albums,
         people: account.followed,
-        songs: [...account.history, ...account.likedSongs.slice(-250), ...feed.homeData.trending],
+        songs: [...account.history.slice(0, 250), ...account.likedSongs.slice(-250), ...feed.homeData.trending],
         lists: collection.userPlaylists.slice(0, 100),
       }),
     [
@@ -373,6 +375,7 @@ function Workspace({
             )}
             {tab === 'library' && (
               <LibraryPage
+                feed={feed}
                 audio={deviceAudio}
                 personal={personal}
                 user={user}
@@ -467,6 +470,8 @@ function Workspace({
             commands={[
               { label: 'Open playlists', run: () => librarySection('playlists') },
               { label: 'Liked songs', run: () => librarySection('liked') },
+              { label: 'Made for you', run: () => librarySection('made') },
+              { label: 'Listening history', run: () => librarySection('recent') },
               { label: 'Recently deleted playlists', run: () => librarySection('deleted') },
               { label: 'On this device', run: () => librarySection('device') },
               { label: 'New playlist', run: () => collection.openNewPlaylist([]) },

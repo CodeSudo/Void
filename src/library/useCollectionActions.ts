@@ -26,6 +26,7 @@ type LibraryTab =
   | 'playlists'
   | 'liked'
   | 'recent'
+  | 'made'
   | 'albums'
   | 'artists'
   | 'recap'

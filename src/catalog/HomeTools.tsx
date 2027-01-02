@@ -244,7 +244,19 @@ export function MoodMix({
       mood && (status === 'done' || status === 'error')
         ? moodSongs(taste, results, language, mood.name, seed, visible)
         : [],
-    [mood, status, results, language, seed, visible, taste.liked, taste.history, taste.playlists, taste.followed],
+    [
+      mood,
+      status,
+      results,
+      language,
+      seed,
+      visible,
+      taste.liked,
+      taste.history,
+      taste.playlists,
+      taste.followed,
+      taste.level,
+    ],
   );
   return (
     <section className="shelf mood-builder">

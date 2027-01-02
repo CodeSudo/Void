@@ -6,12 +6,11 @@ import { personalReader } from '../library/playlistStorage';
 import type { User } from 'firebase/auth';
 import { trackList, type Track, type Playlist, type Artist } from '../domain/music';
 import type { Stats } from '../domain/userdata';
-import { useEffect, useRef, useState, useMemo } from 'react';
-import { collection, doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
+import { useEffect, useState, useMemo } from 'react';
+import { collection, doc, onSnapshot, setDoc } from 'firebase/firestore';
 import toast from 'react-hot-toast';
 import { db } from '../platform/database';
-import { trimSong } from '../domain/userdata';
-import { historyKey, mergeHistory, readList, validSong, writeSetting } from '../library/library';
+import { useListeningHistory } from './useListeningHistory';
 
 // This hook lives inside the player keyed by uid, including its pending writes and listeners.
 export default function useAccountLibrary(user: Pick<User, 'uid' | 'email'>) {
@@ -41,28 +40,8 @@ export default function useAccountLibrary(user: Pick<User, 'uid' | 'email'>) {
   );
   const device = useDeviceLibrary(uid, online, live, profileReady, listsReady);
   const [stats, setStats] = useState<Stats | null>(null);
-  const [history, setHistory] = useState(() => readList(historyKey(uid), validSong).slice(0, 15));
-  const historyState = useRef<{ loaded: boolean; songs: Track[] }>({ loaded: false, songs: [] });
-
-  useEffect(() => {
-    writeSetting(historyKey(uid), JSON.stringify(history));
-  }, [uid, history]);
-
-  function saveHistory(songs: Track[]) {
-    updateDoc(doc(db, 'users', uid), { history: songs }).catch(() => {
-      toast.error('Couldn’t sync your listening history.', { id: 'history-sync' });
-    });
-  }
-
-  function addToHistory(song: Track) {
-    const state = historyState.current;
-    const track = { ...trimSong(song), playedAt: Date.now() };
-    state.songs = mergeHistory([track], state.songs);
-    setHistory((prev) => mergeHistory([track], prev));
-    // Do not overwrite the remote list with a partial device cache during startup.
-    if (state.loaded) saveHistory(state.songs);
-  }
-
+  const [legacy, setLegacy] = useState<Track[]>([]);
+  const listening = useListeningHistory(uid, online, legacy);
   useEffect(() => {
     if (!online) return;
     let active = true;
@@ -102,7 +81,8 @@ export default function useAccountLibrary(user: Pick<User, 'uid' | 'email'>) {
       },
     );
 
-    let lastLibrary = '';
+    let lastLibrary = '',
+      lastHistory = '';
     let initialized = false;
     const stopProfile = onSnapshot(
       profile,
@@ -124,15 +104,14 @@ export default function useAccountLibrary(user: Pick<User, 'uid' | 'email'>) {
           setAlbums(readAlbums(data.savedAlbums));
           setProfileReady(true);
         }
+        const old = JSON.stringify(data.history ?? []);
+        if (old !== lastHistory) {
+          lastHistory = old;
+          setLegacy(trackList(data.history));
+        }
         if (initialized) return;
         initialized = true;
         setStats(data.stats || null);
-        const state = historyState.current;
-        const pending = !state.loaded && state.songs.length > 0;
-        state.songs = mergeHistory(state.songs, data.history);
-        state.loaded = true;
-        setHistory(state.songs);
-        if (pending) saveHistory(state.songs);
       },
       () => {
         if (active) toast.error('Couldn’t sync your library. Check your connection.');
@@ -152,8 +131,9 @@ export default function useAccountLibrary(user: Pick<User, 'uid' | 'email'>) {
     likedSongs: device.shown.liked,
     setLikedSongs,
     userPlaylists: device.shown.playlists,
-    history,
-    addToHistory,
+    listening,
+    history: listening.history,
+    addToHistory: listening.addToHistory,
     followed: device.shown.followed,
     setFollowed,
     stats,

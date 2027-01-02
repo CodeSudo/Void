@@ -1,3 +1,6 @@
+import { MadeForYou } from './MadeForYou';
+import type { HomeFeed } from '../catalog/useHomeFeed';
+import { HistoryPage } from './HistoryPage';
 import { LibraryNavigation } from './LibraryNavigation';
 import { RETENTION_MS } from './recovery';
 import { DeviceFiles, type DeviceAudio } from '../offline/DeviceAudio';
@@ -20,6 +23,7 @@ const fmtDate = (ms: number) =>
 
 interface Props {
   audio: DeviceAudio;
+  feed: HomeFeed;
   personal: Personal;
   user: AppProps['user'];
   account: Account;
@@ -28,8 +32,8 @@ interface Props {
   selection: Selection;
   row: TrackRow;
 }
-export function LibraryPage({ audio, personal, user, account, collection, player, selection, row }: Props) {
-  const { stats, likedSongs, history, followed } = account;
+export function LibraryPage({ feed, audio, personal, user, account, collection, player, selection, row }: Props) {
+  const { stats, likedSongs, followed } = account;
   const { rooms, userPlaylists, libTab, setLibTab, libraryQuery, setLibraryQuery, setImporting, openNewPlaylist } =
     collection;
   const { playSong, playShuffled } = player;
@@ -59,7 +63,18 @@ export function LibraryPage({ audio, personal, user, account, collection, player
               Collaborative playlists are unavailable. Your personal playlists are still here.
             </p>
           )}
-          {libTab === 'deleted' ? (
+          {libTab === 'made' ? (
+            <MadeForYou
+              account={account}
+              uid={user.uid}
+              selection={selection}
+              feed={feed}
+              player={player}
+              personal={personal}
+            />
+          ) : libTab === 'recent' ? (
+            <HistoryPage account={account} player={player} row={row} />
+          ) : libTab === 'deleted' ? (
             <section className="deleted-lists">
               <h2>Recently deleted</h2>
               <p className="sub">
@@ -117,7 +132,7 @@ export function LibraryPage({ audio, personal, user, account, collection, player
               open={handleCardClick}
             />
           ) : libTab === 'recap' ? (
-            <Recap uid={user.uid} image={getImg} />
+            <Recap uid={user.uid} account={account} open={selection.openLocal} play={playSong} image={getImg} />
           ) : libTab !== 'stats' ? (
             <LibraryItems
               key={libTab}
@@ -131,7 +146,6 @@ export function LibraryPage({ audio, personal, user, account, collection, player
                   albums: account.albums,
                   playlists: userPlaylists,
                   liked: likedSongs,
-                  recent: history,
                   artists: followed,
                 }[libTab]
               }

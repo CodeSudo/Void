@@ -37,7 +37,7 @@ const TYPE_LABEL: Record<string, string> = {
 
 interface Props {
   audio: DeviceAudio;
-  openLibrary(section: 'liked' | 'device' | 'playlists' | 'recent'): void;
+  openLibrary(section: 'liked' | 'device' | 'playlists' | 'recent' | 'made'): void;
   personal: Personal;
   user: AppProps['user'];
   feed: HomeFeed;
@@ -295,6 +295,10 @@ export function HomePage({ audio, openLibrary, personal, user, feed, account, pl
     daily:
       liked.length || tasteHistory.length || playlists.some((p) => p.songs.length) || homeData.trending.length ? (
         <DailyMixes
+          more={() => openLibrary('made')}
+          events={account.listening.events}
+          allowed={recommendable}
+          taste={personal.taste}
           uid={user.uid}
           liked={liked}
           history={tasteHistory}
@@ -313,7 +317,7 @@ export function HomePage({ audio, openLibrary, personal, user, feed, account, pl
       <MoodMix
         uid={user.uid}
         langs={langs}
-        taste={{ liked, history: tasteHistory, playlists, followed }}
+        taste={{ liked, history: tasteHistory, playlists, followed, level: personal.taste }}
         player={player}
         selection={selection}
         visible={recommendable}

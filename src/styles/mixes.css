@@ -1,0 +1,77 @@
+.made-for-you{--sleeve-size: clamp(94px,11vw,142px)}
+.made-for-you .history-heading .btn{font-size:.85rem;min-height:38px}
+.daylist-choices,.taste-steps{display:flex;gap:6px;flex-wrap:wrap}
+.daylist-choices{margin-bottom:12px}
+.daylist-choices button,.taste-steps button{font-size:.86rem;min-height:40px;padding:8px 14px;border-radius:30px;border:1px solid var(--line);font-weight:700;background:var(--card)}
+.daylist-choices button[aria-pressed=true],.taste-steps button[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.daylist-choices i{display:inline-block;width:6px;height:6px;border-radius:50%;margin-left:6px;vertical-align:middle;background:currentColor}
+.made-mix{display:flex;align-items:center;gap:8px;min-width:0;border:1px solid var(--line);border-radius:22px;padding:12px 18px 12px 12px;color:#181a32;background:#f8c2b2}
+.made-open{flex:1;min-width:0;display:flex;align-items:center;gap:clamp(13px,2vw,28px);text-align:left;color:inherit}
+.made-open:disabled{opacity:1;cursor:default}
+.made-open b,.made-open small{display:block}
+.made-open b{font:850 clamp(1.6rem,3vw,2.5rem)/1.12 var(--font);letter-spacing:-.055em}
+.made-open small{font-weight:540;margin-top:6px;font-size:.92rem;line-height:1.4}
+.made-open strong{display:flex;gap:4px;align-items:center;font-size:.82rem;margin-top:10px}
+.made-open strong svg{transform:rotate(180deg)}
+.made-play{flex:none;width:48px;height:48px;display:grid;place-items:center;border-radius:50%;color:#fffcf2;background:#181a32;border:1.5px solid #181a32}
+.made-play:hover{color:#181a32;background:#fffcf2}
+.made-open:enabled:hover b{text-decoration:underline;text-underline-offset:4px}
+.mix-sleeve{display:block;flex:none;width:var(--sleeve-size);height:var(--sleeve-size);border-radius:15px;background:#fc856b;color:#52205c}
+.made-mix.afternoon{background:#f9da8e}
+.afternoon .mix-sleeve{background:#f99256;color:#732948}
+.made-mix.evening{background:#c4b5fa}
+.evening .mix-sleeve{background:#3d326e;color:#151638}
+.rotation-pair,.badge-shelf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+.made-mix.repeat{background:#aaddcf}
+.repeat .mix-sleeve{background:#388984;color:#132d43}
+.made-mix.rediscover{background:#f4bad2}
+.rediscover .mix-sleeve{background:#ffad80;color:#492650}
+.rotation-pair .mix-sleeve{width:clamp(74px,7vw,106px);height:auto}
+.rotation-pair .made-open{gap:14px}
+.rotation-pair .made-open b{font-size:1.36rem}
+.rotation-pair .made-open small{font-size:.85rem}
+.rotation-pair .made-play{width:40px;height:40px}
+.personality{margin-top:30px}
+.personality h3{font:800 1.3rem var(--font);letter-spacing:-.04em;margin:0 0 4px}
+.personality .hint{margin:0}
+.taste-badge{background:var(--card);border:1px solid var(--line);padding:18px;border-radius:18px;min-width:0}
+.taste-badge span{display:flex;align-items:center;gap:7px;font-size:.81rem;color:var(--mute);font-weight:650}
+.taste-badge b{display:block;margin:14px 0 4px;letter-spacing:-.035em;font-size:1.15rem;overflow-wrap:anywhere}
+.taste-badge small{font-weight:550;color:var(--mute)}
+.taste-steps{margin:12px 0}
+.taste-control{margin-block:18px;max-width:560px;text-align:left;line-height:1.4}
+.taste-control .taste-steps button{padding-inline:10px;font-size:.8rem;flex:1}
+.taste-meter{height:9px;border-radius:8px;overflow:hidden;background:var(--lav)}
+.taste-meter i{display:block;height:100%;background:var(--blue)}
+.taste-legend{display:flex;justify-content:space-between;gap:8px;font-size:.8rem;font-weight:700;margin:8px 0 10px}
+.why-pick{padding:16px;line-height:1.45;overflow-wrap:anywhere}
+.why-pick>p{margin-top:5px}
+.why-pick .taste-control{padding-top:14px;border-top:1px solid var(--line)}
+.why-pick .taste-control .hint{padding:0}
+.why-pick .song-action{padding-inline:0}
+.mix-heading .link-btn{font-size:.88rem}
+@media(min-width:1200px){.badge-shelf{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}}
+@media(max-width:1030px){.rotation-pair{grid-template-columns:1fr}}
+@media(max-width:600px){
+  .made-for-you .history-heading{gap:8px;margin-bottom:15px}
+  .made-for-you .history-heading h2{font-size:1.17rem}
+  .made-for-you .history-heading .btn{padding:0 10px;font-size:.78rem}
+  .daylist-choices{gap:4px}
+  .daylist-choices button{font-size:.78rem;flex:1;padding:6px 4px}
+  .made-mix{padding:10px;gap:6px;border-radius:17px}
+  .made-open,.rotation-pair .made-open{gap:11px}
+  .made-open b,.rotation-pair .made-open b{font-size:1.14rem}
+  .made-open small,.rotation-pair .made-open small{font-size:.8rem;margin-top:4px}
+  .mix-sleeve,.rotation-pair .mix-sleeve{width:21vw;height:auto;border-radius:11px}
+  .made-play,.rotation-pair .made-play{width:37px;height:37px}
+  .made-open strong{margin-top:6px;font-size:.75rem}
+  .taste-badge{padding:12px}
+  .badge-shelf,.rotation-pair{gap:9px;margin-top:10px}
+  .taste-badge span{font-size:.75rem;gap:5px}
+  .taste-badge b{font-size:1.02rem}
+  .taste-control .taste-steps button{font-size:.77rem;padding:7px 4px}
+}
+@media(max-width:360px){.made-open small,.rotation-pair .made-open small{font-size:.76rem}.taste-badge{padding:10px}.taste-badge small{font-size:.75rem}.taste-badge span{font-size:.71rem}}
+.recap-listen{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+.recap-listen .hint{margin:0}
+@media(max-width:410px){.recap-listen .btn{padding-inline:10px;font-size:.82rem}}
