@@ -1,3 +1,4 @@
+import { checkCardFile } from './friends.js';
 import { setSampleList } from './cloud.js';
 import { songs, change } from './features.js';
 
@@ -98,8 +99,42 @@ export async function checkTools({ until, checkLayout, click, actions }) {
   checkLayout('.list-editor');
   await click('Save changes');
   await until(() => find('.list-description')?.textContent === 'Description check', 'customization');
+  await options();
+  await click('Version history');
+  await until(() => find('.version-preview ol'), 'previous version');
+  checkLayout('.playlist-history');
+  await click('Restore version');
+  await click('Confirm restore');
+  await until(() => !find('.modal') && !find('.list-description'), 'restore previous details');
+  await options();
+  await click('Version history');
+  await until(() => find('.version-preview')?.textContent.includes('Description check'), 'undo preview');
+  await click('Restore version');
+  await click('Confirm restore');
+  await until(() => find('.list-description')?.textContent === 'Description check', 'undo restore');
   change('[aria-label="Sort songs"]', 'saved');
   await until(() => find('.detail .row .meta b')?.textContent === 'First', 'saved order');
+  const note = async () => {
+    find('.detail .song-more').click();
+    await click('Playlist note');
+    await until(() => find('.playlist-note textarea:enabled'), 'private note');
+  };
+  await note();
+  change('.playlist-note textarea', 'Trip to the coast');
+  await click('Save note');
+  await until(() => !find('.song-sheet'), 'note saved');
+  await note();
+  if (find('.playlist-note textarea').value !== 'Trip to the coast') throw Error('Playlist note not saved');
+  await click('Delete note');
+  await until(() => !find('.song-sheet'), 'note deleted');
+  find('.detail .song-more').click();
+  await click('Share');
+  await click('Create music card');
+  await until(() => find('.music-print canvas')?.width === 1080, 'song print');
+  await click('Dusk');
+  checkLayout('.music-print');
+  await checkCardFile('void-song.png', until);
+  label('Close song menu').click();
   find('.detail .btn.pri').click();
   const title = () => navigator.mediaSession.metadata?.title;
   await until(() => title() === 'First', 'playlist playback');

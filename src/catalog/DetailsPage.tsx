@@ -1,4 +1,7 @@
 import type { Personal } from '../library/usePersonal';
+import { playlistKey } from '../library/folders';
+import { noteKeys } from '../library/noteKeys';
+import { VersionHistory } from '../library/VersionHistory';
 import { PlaylistOptions } from '../library/PlaylistOptions';
 import { useState, useMemo } from 'react';
 import { indexPlaylist, playlistView, sortLabels, type Sort, type Entry } from '../library/playlistTools';
@@ -38,11 +41,15 @@ export function DetailsPage({ personal, user, collection, shares, selection, pla
   const [filter, setFilter] = useState('all');
   const [review, setReview] = useState<
     { list: Playlist } & (
-      { mode: 'edit' } | { mode: 'duplicates'; rows: Entry[] } | { mode: 'repair'; index: number }
+      | { mode: 'edit' }
+      | { mode: 'versions' }
+      | { mode: 'duplicates'; rows: Entry[] }
+      | { mode: 'repair'; index: number }
     )
   >();
   const close = () => setReview(undefined);
   const { failedTracks } = player;
+  const entries = useMemo(() => (custom ? noteKeys(detailsSongs) : []), [custom, detailsSongs]);
   const rows = useMemo(() => indexPlaylist(detailsSongs), [detailsSongs]);
   const languages = useMemo(() => [...new Set(rows.map((row) => row.language).filter(Boolean))].sort(), [rows]);
   const duplicates = useMemo(() => rows.filter((row) => row.first !== undefined), [rows]);
@@ -261,6 +268,7 @@ export function DetailsPage({ personal, user, collection, shares, selection, pla
                     ordered,
                     custom
                       ? {
+                          playlistNote: { list: playlistKey(custom), entry: entries[index] },
                           remove: () => removeFromPlaylist(custom, song, index),
                           repair: editable ? () => repair(index) : undefined,
                         }
@@ -293,8 +301,12 @@ export function DetailsPage({ personal, user, collection, shares, selection, pla
           collection={collection}
           shares={shares}
           close={() => setOptions(false)}
+          versions={() => setReview({ list: custom, mode: 'versions' })}
           edit={() => setReview({ list: custom, mode: 'edit' })}
         />
+      )}
+      {review?.mode === 'versions' && (
+        <VersionHistory list={review.list} uid={user.uid} close={close} enabled={editable} />
       )}
       {review?.mode === 'edit' && <EditAppearance list={review.list} collection={collection} close={close} />}
       {review?.mode === 'duplicates' && (

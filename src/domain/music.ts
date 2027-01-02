@@ -25,6 +25,7 @@ export interface Credits {
 }
 
 export interface Track extends TrackIdentity, Credits {
+  copyId?: number;
   name: string;
   title?: string;
   image?: Artwork;

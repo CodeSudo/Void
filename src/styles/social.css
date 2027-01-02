@@ -1,0 +1,101 @@
+.friends,.friend-detail,.profile-edit,.playlist-history,.playlist-note,.music-print{display:grid;gap:16px;min-width:0;overflow-wrap:anywhere}
+.friends{max-width:900px;align-content:start}
+.friends h2,.friends h3,.friends p,.profile-edit p,.playlist-history p,.profile-edit h2,.playlist-history h2{margin:0}
+.friends h2,.friends h3{font-weight:800;letter-spacing:-.04em}
+.friends h2{font-size:1.55rem}
+.friends h3{font-size:1.18rem}
+.friends small,.version-preview small,.playlist-note small{color:var(--mute)}
+.friend-line,.edit-avatar,.friend-lookup,.profile-edit label.activity-opt,.profile-lists label,.version-name{display:flex;align-items:center;gap:14px;text-align:left;min-width:0}
+.friend-line{width:100%;flex-wrap:wrap}
+.friend-line>div,.friend-line>span:not(.friend-avatar),.friend-lookup input,.profile-lists label span{flex:1;min-width:0}
+.friend-line>div,.friend-line>span:not(.friend-avatar){display:grid;gap:4px}
+.friend-line .btn{font-size:.86rem;min-height:38px}
+.friend-line p,.my-profile>p{font-size:.92rem;color:var(--mute);line-height:1.4}
+.friend-line small,.friend-line b,.friend-shelves b,.friend-shelves small{display:block;min-width:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.my-profile,.following-card,.friend-shelves button{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;min-width:0}
+.my-profile{display:grid;justify-items:start;gap:12px}
+.my-profile .link-btn{display:flex;gap:6px;align-items:center}
+.my-profile .share-song{width:100%;min-width:0}
+.friend-avatar{flex:none;display:grid;place-items:center;background:#b9aaf6;color:#241d3e;border-radius:50%;width:56px;height:56px;font-size:1.7rem;font-weight:800;object-fit:cover;border:1px solid #1a1e3522}
+.friend-lookup{gap:8px}
+.friend-lookup input,.profile-edit textarea,.profile-edit input:not([type]),.playlist-note textarea,.version-picker select{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;resize:vertical}
+.friend-lookup input{height:48px;border-radius:30px;padding-inline:20px}
+.friend-lookup .btn{padding:0;width:46px;height:46px;border-radius:50%}
+.friend-detail{margin-top:4px}
+.friends .back{margin:0;justify-self:start}
+.following-grid,.friend-shelves{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px}
+.following-card .friend-line{flex-wrap:nowrap}
+.following-card .friend-line>svg{transform:rotate(180deg)}
+.following-card .friend-avatar{width:44px;height:44px;font-size:1.3rem}
+.following-card:focus-within,.following-card:hover,.friend-shelves button:enabled:hover{border-color:var(--ink)}
+.live-pick{display:flex;align-items:center;gap:8px;text-align:left;font-size:.9rem;font-weight:700;line-height:1.4;color:var(--ink);min-height:36px}
+.live-pick svg{color:#168771}
+.live-pick:hover{text-decoration:underline}
+.live-pick svg,.friend-shelves svg{flex-shrink:0}
+.following-card .live-pick{margin-top:8px;padding-top:10px;border-top:1px solid var(--line);width:100%}
+.blend-card{display:flex;gap:clamp(18px,4vw,42px);background:#b9aaf6;color:#201b39;padding:clamp(18px,3.4vw,34px);border-radius:22px;align-items:center;overflow:hidden}
+.blend-card strong{display:block;font-weight:850;font-size:clamp(1.4rem,3.2vw,2.4rem);line-height:1.06;letter-spacing:-.055em}
+.blend-title{display:block;font-size:.9rem;font-weight:800;letter-spacing:.085em;text-transform:uppercase;margin-bottom:8px}
+.blend-card p{margin:8px 0 16px;font-size:.94rem}
+.blend-card .btn{background:#211d38;color:#fcfaf2;border:1px solid #211d38}
+.blend-card .btn:hover{background:#fcfaf2;color:#211d38}
+.blend-art{position:relative;width:clamp(120px,15vw,180px);flex:none;aspect-ratio:1;background:#262044;border-radius:16%;overflow:hidden}
+.blend-art i{position:absolute;width:69%;height:69%;border-radius:50%;border:clamp(14px,1.9vw,23px) solid #ff925c;left:-4%;top:8%}
+.blend-art i:nth-child(2){inset:23% auto auto 11%;border-color:#ffe67a}
+.blend-art i:nth-child(3){inset:38% auto auto 26%;border-color:#72d7bc}
+.blend-art i:nth-child(4){inset:53% auto auto 41%;border-color:#ee7fac}
+.friend-shelves button{display:flex;align-items:center;gap:14px;text-align:left}
+.friend-shelves button>span:nth-child(2){flex:1;min-width:0}
+.friend-shelves small{margin-top:5px}
+.friend-sleeve{display:grid;place-items:center;width:54px;height:54px;background:#ffbc96;border-radius:12px;color:#501d44}
+.friend-shelves button:nth-of-type(even) .friend-sleeve{background:#90d8c6;color:#173a55}
+.profile-edit label,.version-picker{display:grid;gap:7px;font-weight:700}
+.profile-edit .hint,.playlist-history .hint,.playlist-note .hint,.profile-edit fieldset p{font-size:.89rem;line-height:1.45;margin:0}
+.profile-edit fieldset{min-width:0;border:none;padding:0;margin:0}
+.profile-edit legend{font-weight:800;margin-bottom:5px}
+.profile-edit .edit-avatar{flex-wrap:wrap}
+.profile-edit .edit-avatar label{position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.edit-avatar input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.edit-avatar label:focus-within{outline:2px solid var(--accent)}
+.profile-lists{max-height:150px;overflow:auto;margin-top:6px}
+.profile-edit .profile-lists label,.profile-edit label.activity-opt{display:flex;gap:9px;padding:8px 0;line-height:1.35;font-size:.92rem;cursor:pointer}
+.profile-edit input[type=checkbox]{flex:none;width:19px;height:19px;accent-color:var(--accent);margin:0}
+.profile-lists small{color:var(--mute)}
+.profile-edit .link-btn{justify-self:start}
+.profile-edit .acts,.music-print .acts,.playlist-history .acts,.playlist-note .acts{margin-top:0;flex-wrap:wrap;gap:10px}
+.playlist-note{padding:12px 16px 18px;gap:10px}
+.playlist-note small{text-align:right}
+.playlist-history .version-name{padding-left:10px;border-left:5px solid;margin:12px 0}
+.version-name b{font-size:1.08rem}
+.version-name img{width:52px;height:52px;object-fit:cover;border-radius:9px}
+.version-preview ol{max-height:28vh;overflow:auto;padding:0 0 0 32px;margin:8px 0 0}
+.version-preview li{padding:7px 2px}
+.version-preview li::marker{color:var(--mute)}
+.version-preview li small{display:block}
+.music-print{justify-items:center;gap:12px;margin:8px 0}
+.music-print canvas{display:block;width:min(100%,34vh,310px);height:auto;border-radius:16px}
+.ink-options{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.ink-options button{display:flex;gap:6px;align-items:center;font-size:.83rem;font-weight:700;padding:7px 12px;border-radius:24px;border:1px solid var(--line);min-height:39px}
+.ink-options button[aria-pressed=true]{box-shadow:inset 0 0 0 1.5px var(--ink)}
+.ink-options i{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid var(--line)}
+.song-sheet .music-print{padding:0 14px 12px}
+@media(max-width:550px){
+.friends{gap:14px}
+.friends .friend-line{gap:10px}
+.friend-line .friend-avatar{width:42px;height:42px;font-size:1.24rem}
+.my-profile,.following-card,.friend-shelves button{padding:12px}
+.friend-line h3{font-size:1rem}
+.friend-line .btn{font-size:.8rem;padding:7px 11px}
+.friend-line p{font-size:.82rem}
+.blend-card{align-items:start;gap:13px;padding:15px}
+.blend-card p{font-size:.82rem;line-height:1.35}
+.blend-title{font-size:.76rem}
+.blend-art{width:26%}
+.blend-art i{border-width:10px}
+.blend-card .btn{padding:8px 13px;font-size:.86rem}
+.ink-options button{padding:6px 9px;font-size:.8rem}
+}
+@media(max-width:370px){
+.my-profile .friend-line .btn{width:100%}
+.music-print .acts .btn{font-size:.86rem}
+}

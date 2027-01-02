@@ -10,16 +10,17 @@
 | [4](https://github.com/CodeSudo/Void/pull/15) | Interface | A simpler Home, illustrated moods in Search, a section picker in Library and searchable Settings. |
 | [5](https://github.com/CodeSudo/Void/pull/15) | Code fixes | Recover interrupted playback, handle offline queue transitions, validate catalog results and improve keyboard navigation. |
 | [6](https://github.com/CodeSudo/Void/pull/16) | Search and discovery | Suggestions, spelling help, cross-script search, lyric lookup, result categories, Discover Weekly, Smart Shuffle and saved albums. |
-| 7 | Personalization and listening history | Searchable play history, On Repeat, Rediscover, Daylist, playable recaps, music personality, taste controls and explanations. |
+| [7](https://github.com/CodeSudo/Void/pull/17) | Personalization and listening history | Searchable play history, On Repeat, Rediscover, Daylist, playable recaps, music personality, taste controls and explanations. |
+| 8 | Social features | Public profiles, follows, Void Blend, taste comparison, opt-in activity, private playlist notes, PNG cards and playlist versions. |
 
-Phase 7 needs a [Firestore rules update](firestore.rules). It uses the existing client and server configuration.
+**Phase 8 needs a [Firestore rules update](firestore.rules) before deploying the client.** Existing catalog and Vercel settings work without changes.
 
 ## Release checklist
 
 1. Keep the existing Firebase and catalog configuration from `.env.example`. Combined search and the importer use the existing YouTube service at `VITE_YT_API_BASE`. Check that it is configured in both preview and production before building. No Spotify credentials are needed.
-2. Compare `firestore.rules` with the target Firebase project. Add the owner-only match for `users/{uid}/listeningHistory/{pageId}` inside the user rule. Keep the earlier `listeningRooms/{roomId}` rules and any unrelated project rules. Run the emulator checks below. Until the new rule is published, accounts cannot sync the new history pages.
+2. Compare the **full** `firestore.rules` with the target Firebase project. Preserve project-specific rules. Phase 8 adds profiles, username claims, follows, settings, activity, private notes and version documents. It also updates the existing collaborative group rules. Keep the earlier history and room rules. Run the emulator tests below. Older rules can reject ordinary playlist edits, since creating a version and editing a playlist are now one transaction.
 3. Publish the rules to the same project as `VITE_FIREBASE_PROJECT_ID` before releasing the app. In the Firebase console, use Firestore Database → Rules. The CLI alternative, after signing in and verifying the project, is `firebase deploy --only firestore:rules --project YOUR_PROJECT_ID`. That command replaces the project’s Firestore rules.
-4. The playlist rules validate owner-only collaborative artwork, server timestamps and the 30-day recovery window. Test edits and recovery against the preview Firebase project. No new environment variables or image storage service are needed.
+4. With two preview accounts, verify username lookup, one-way and mutual follows, turning live activity off, and unpublishing. Add a note on a collaborative track and confirm the other account cannot see it. Edit a playlist, preview its prior version and restore it. Confirm the membership and invite settings stay the same.
 5. Build and deploy the client through the existing Void hosting workflow. In the preview, play the same recording twice, confirm both plays on another device and remove just one. Verify that a private session adds no history. Verify device switching, listening rooms and collaborative invites on two test accounts. Test saving and reopening a playlist with more than 200 songs. The previous rules block the new `users/{uid}/playlists/{playlistId}/parts/{partId}` path.
 
 JioSaavn and YouTube are the supported music sources. Saved playlists skip entries from unsupported sources. Opening a library does not rewrite its playlist documents.
@@ -61,7 +62,7 @@ The new collections are created on first write. Existing personal playlists, sha
 
 - **Home** highlights the latest song in **Jump back in**. Select **Play again** or choose from up to three other recent tracks. Use the arrow buttons on a shelf to browse more items without a swipe.
 - **Search** offers six illustrated mood shortcuts. You can still use the search field and filters to narrow a mix.
-- **Library** shows all thirteen sections in a sidebar on wide screens. On narrow screens, choose **Playlists**, **Liked songs** or **More**. After picking another section, its name replaces **More**. Select it again to switch sections.
+- **Library** shows all fourteen sections in a sidebar on wide screens. On narrow screens, choose **Playlists**, **Liked songs** or **More**. After picking another section, its name replaces **More**. Select it again to switch sections.
 - **Settings** lets you browse **Playback**, **Music**, **App** and **Controls** or search across all categories. Try “crossfade” or “storage”. Press Escape in the search field to clear the filter.
 - **Now Playing** lets you switch between **Up next** and **Lyrics** with the left and right arrow keys when either tab has focus. Home and End select the first and last tabs.
 - If a stream fails, **Retry** reloads the track at its last known position when seeking is supported. If a track ends offline with another track in the queue, Void waits for you to press Play after reconnecting.
@@ -90,6 +91,30 @@ The new collections are created on first write. Existing personal playlists, sha
 5. **Stop sharing → Stop and clear** clears the preview, requests, votes and reactions while everyone stays in sync. **End room** closes the room for guests.
 
 Signed-in people with the room link can read account IDs associated with interactions. The room accepts up to 30 pending requests, 100 voting accounts and 100 reacting accounts. Votes apply to the specific submission. Reactions are tied to the recording. Each listener plays through their own catalog access.
+
+## Friends and sharing
+
+**Library → Friends** is also available from the command palette. A signed-in listener starts without a public profile. Publishing, following and live activity are separate choices.
+
+| Feature | Where to find it | What happens |
+| --- | --- | --- |
+| Public profile | Friends → Create profile | Choose a unique username of 3–24 letters, digits or underscores. Add an optional avatar and a bio of up to 180 characters. Choose up to four personal playlists. |
+| Follow friends | Friends → Search profiles | Enter the full username with or without @, or open a shared profile link. Follow to see that person's featured playlists in Following. Open a playlist and choose Save mix to keep a copy. |
+| Void Blend | Open a friend's profile → Open Blend | When both profiles feature music, Void builds a daily mix with up to 30 distinct recordings. Shared songs and each person's unique picks alternate. Open it to play, queue or save. |
+| Taste compatibility | Friend's profile | Compare the songs, primary artists and languages both listeners chose to feature. The score is a weighted overlap of distinct sets, with 50% for recordings, 40% for artists and 10% for languages. Missing categories drop out of the calculation. |
+| Friend activity | Friends → Edit profile | Turn on live listening for people you follow who also follow you. Select Turn off activity on your profile to stop sharing without republishing. Private sessions and local audio stay out. |
+| Playlist notes | Personal or collaborative playlist → song menu → Playlist note | Save, edit or delete a private note of up to 500 characters. Notes use the playlist, recording and occurrence in saved order. Sorting and filtering do not change the target. |
+| Music cards | Song menu → Share → Create music card, or Stats / Recaps → Share stats card | Pick a palette and export a 1080 × 1350 PNG. Devices that support file sharing also offer Share card. Images are drawn locally. The recipient sees only what is on the card. |
+| Playlist versions | Playlist options → Version history | The owner can preview up to ten previous song or appearance edits, including changes by collaborators and synced offline edits. Restore a version to replace the songs and playlist details. The newly displaced version is saved for undo. A newer edit blocks a stale restore. |
+
+### What other listeners can see
+
+- Anyone signed in with a username or link can open that public profile. Profiles and usernames cannot be listed as a directory. Profile links use `#/profile/username`. Unpublishing or renaming releases the old username, so a link can later point to someone else. Follows use account IDs.
+- Publishing shares a snapshot of each selected playlist's name and first 100 tracks. Review your selections before publishing again. Changes or deletions in Library do not automatically change a published snapshot. Unpublish or remove a selection and publish again to withdraw it. Copies already saved by other people remain available to them.
+- The public song data includes the catalog identity, title, first artist and language. Playback uses the listener's own catalog access. Unavailable recordings are skipped. Blend and compatibility use only the two public selections. Private plays, notes, email addresses, playlist IDs and media URLs stay out of published snapshots.
+- Activity starts off. An opted-in listener sends a current song and a heartbeat every 35 seconds during playback. Pause or stopping playback requests removal. If a tab disappears, the last entry becomes unreadable to friends after 90 seconds. A stale entry can remain stored until cleared or overwritten. Unfollowing in either direction revokes access.
+- Private notes are separate from song metadata, playlist versions, exports and shares. They stay keyed to the playlist recording if it is removed and later restored. Remove a note from its menu to delete it.
+- Version history begins with the first edit made by an updated client. Restoring keeps current members, invite settings, private notes and sharing links intact. Older clients may edit without recording a version. Deleting a collaborative playlist keeps the existing recovery behavior, which restores a private copy of its last state.
 
 ## Listening history and personalization
 
@@ -161,6 +186,8 @@ The player never downloads streaming audio for offline listening. Local files an
 
 ## Storage and privacy
 
+- **Profiles** use `profiles/{uid}` and atomic username claims in `handles/{handle}`. Settings, follows and notes use `users/{uid}/social/settings`, `users/{uid}/following/{target}` and `users/{uid}/playlistNotes/{playlist}/entries/{entry}`. Only the account can list its follows. A followed account can read the individual relationship. Rules check mutual access and opt-in for `activity/{uid}`.
+- **Versions** use each playlist or group's `versions` subcollection. Large playlists reuse immutable parts across retained versions. Parts are removed after their last reference ages out. Budget for additional writes when editing and reads when previewing versions or viewing friends.
 - **Song links** contain a compact catalog reference, recording ID and title. Older links with an explicit source still open. Void looks up that same ID when the listener opens the link. Provider search results, regional availability, browser autoplay policies and network delays can affect availability or synchronization. Each device uses its own catalog access.
 - **Rooms** store the current track identity, host UID, playback state, position, speed and server timestamp at `listeningRooms/{id}`. Only the host can control playback, enable sharing or end a room. The optional `social` field stores the preview and account-keyed interactions on the same document. Guest actions cannot extend the room lifetime or move playback. Signed-in link holders can read it while fresh. The host sends changes and a 15-second heartbeat. Ending a room deletes its document. A closed tab or network failure may leave a document behind. After two minutes without an update, guests lose access. Expiry does not delete stored data.
 - **Reports** go to `songReports/{id}`. Signed-in clients can create a report with an account ID, song identity, reason, optional note and server timestamp. Review reports through the Firebase admin console. No external messaging service is involved.
@@ -189,4 +216,4 @@ npm --prefix integration ci
 npm --prefix integration test
 ```
 
-The last command runs a local Firestore emulator with the `demo-void-qa` project. It checks private history reads and writes, repeated plays, retry safety, individual deletion, page limits, concurrent album saves and removals, invite and membership changes, real-time delivery, owner controls, account isolation, session handoff, concurrent recap updates, room broadcasts, shared queue permissions, voting and reaction limits, stale room permissions, write-only reports and existing read-only shares. It also saves and reloads 10,000 mixed-source tracks, checks edits and stale writes, tests customization permissions, archived playlist conflicts and recovery before and after expiry, and verifies cleanup and owner-only part access. The test refuses to run without an emulator host.
+The last command runs a local Firestore emulator with the `demo-void-qa` project. It checks username ownership, opt-in activity, follow permissions, private notes, collaborative version access, stale restores, retained playlist parts, private history reads and writes, repeated plays, retry safety, individual deletion, page limits, concurrent album saves and removals, invite and membership changes, real-time delivery, owner controls, account isolation, session handoff, concurrent recap updates, room broadcasts, shared queue permissions, voting and reaction limits, stale room permissions, write-only reports and existing read-only shares. It also saves and reloads 10,000 mixed-source tracks, checks edits and stale writes, tests customization permissions, archived playlist conflicts and recovery before and after expiry, and verifies cleanup and owner-only part access. The test refuses to run without an emulator host.

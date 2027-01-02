@@ -16,6 +16,7 @@ export function createTrackRow(player: Player, collection: CollectionActions) {
     list: Track[],
     o: {
       occurrence?: boolean;
+      playlistNote?: import('./PlaylistNote').NoteTarget;
       label?: string;
       repair?: () => void;
       remove?: (song: Track, index: number) => void;
@@ -95,7 +96,12 @@ export function createTrackRow(player: Player, collection: CollectionActions) {
               <Ic.trash s={17} />
             </button>
           )}
-          <SongButton song={s} repair={o.repair} remove={o.remove ? () => o.remove?.(s, i) : undefined} />
+          <SongButton
+            song={s}
+            playlistNote={o.playlistNote}
+            repair={o.repair}
+            remove={o.remove ? () => o.remove?.(s, i) : undefined}
+          />
         </div>
         {!note && <span className="dur">{seconds ? formatTime(seconds) : '—'}</span>}
       </div>

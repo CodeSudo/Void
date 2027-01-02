@@ -19,6 +19,11 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deletedAt','fromGroup'])));
         allow delete: if mine(uid) && (!('deletedAt' in resource.data)
           || request.time >= resource.data.deletedAt + duration.value(30, 'd'));
+        match /versions/{revision} {
+          allow get, delete: if mine(uid);
+          allow create: if mine(uid) && request.resource.data.at == request.time
+            && request.resource.data.keys().hasOnly(['name','color','description','cover','songs','parts','at','reason']);
+        }
         match /parts/{partId} {
           allow read, delete: if mine(uid);
           allow create: if mine(uid)
@@ -37,6 +42,26 @@ service cloud.firestore {
           && request.resource.data.qIndex >= 0
           && request.resource.data.qIndex < request.resource.data.queue.size()
           && request.resource.data.updatedAt == request.time;
+      }
+      match /social/settings {
+        allow get, delete: if mine(uid);
+        allow create, update: if mine(uid)
+          && request.resource.data.keys().hasOnly(['enabled','lists','revision'])
+          && request.resource.data.enabled is bool && request.resource.data.lists is list
+          && request.resource.data.lists.size() <= 4
+          && request.resource.data.revision == getAfter(/databases/$(database)/documents/profiles/$(uid)).data.revision;
+      }
+      match /following/{target} {
+        allow list, delete: if mine(uid);
+        allow get: if mine(uid) || mine(target);
+        allow create, update: if mine(uid) && target != uid
+          && exists(/databases/$(database)/documents/profiles/$(target))
+          && request.resource.data.keys().hasOnly(['since']) && request.resource.data.since == request.time;
+      }
+      match /playlistNotes/{listId}/entries/{entry} {
+        allow read, delete: if mine(uid);
+        allow create, update: if mine(uid) && request.resource.data.keys().hasOnly(['note'])
+          && request.resource.data.note is string && request.resource.data.note.size() <= 500;
       }
       match /listeningHistory/{pageId} {
         allow read, delete: if mine(uid);
@@ -57,6 +82,58 @@ service cloud.firestore {
       return d.source in ['saavn','youtube']
         && d.id is string && d.id.matches('[a-zA-Z0-9_.:-]{1,128}')
         && d.name is string && d.name.size() > 0 && d.name.size() <= 180;
+    }
+
+    // Exact username lookup only. Claims and profiles must change together.
+    match /handles/{handle} {
+      allow get: if signedIn();
+      allow create: if handle.matches('[a-z0-9_]{3,24}')
+        && request.resource.data.keys().hasOnly(['uid'])
+        && mine(request.resource.data.uid)
+        && getAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.handle == handle;
+      allow delete: if mine(resource.data.uid) &&
+        (!existsAfter(/databases/$(database)/documents/profiles/$(request.auth.uid))
+          || getAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.handle != handle);
+    }
+    match /profiles/{uid} {
+      function valid(d) {
+        return d.keys().hasOnly(['handle','avatar','bio','lists','revision'])
+          && d.handle is string && d.handle.matches('[a-z0-9_]{3,24}')
+          && d.bio is string && d.bio.size() <= 180 && d.avatar is string && d.avatar.size() <= 100000
+          && d.avatar.matches('^(|data:image/jpeg;base64,[a-zA-Z0-9+/]+=*)$')
+          && d.lists is list && d.lists.size() <= 4 && d.revision is string && d.revision.size() <= 48
+          && getAfter(/databases/$(database)/documents/handles/$(d.handle)).data.uid == uid;
+      }
+      function released() {
+        return !existsAfter(/databases/$(database)/documents/handles/$(resource.data.handle));
+      }
+      allow get: if signedIn();
+      allow create: if mine(uid) && valid(request.resource.data);
+      allow update: if mine(uid) && valid(request.resource.data)
+        && (request.resource.data.handle == resource.data.handle || released());
+      allow delete: if mine(uid) && released()
+        && !existsAfter(/databases/$(database)/documents/users/$(uid)/social/settings);
+    }
+    match /activity/{uid} {
+      function enabled() {
+        return exists(/databases/$(database)/documents/profiles/$(uid))
+          && get(/databases/$(database)/documents/users/$(uid)/social/settings).data.enabled == true;
+      }
+      function mutual() {
+        return exists(/databases/$(database)/documents/users/$(uid)/following/$(request.auth.uid))
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid)/following/$(uid));
+      }
+      function valid(d) {
+        return d.keys().hasOnly(['song','writer','updatedAt']) && d.updatedAt == request.time
+          && d.writer is string && d.writer.size() <= 64 && songIdentity(d.song)
+          && d.song.keys().hasOnly(['id','source','name','artist','language'])
+          && d.song.artist is string && d.song.artist.size() <= 90
+          && d.song.language is string && d.song.language.size() <= 32;
+      }
+      allow get: if mine(uid) || (signedIn() && mutual()
+        && (resource == null || (enabled() && request.time < resource.data.updatedAt + duration.value(90,'s'))));
+      allow create, update: if mine(uid) && enabled() && valid(request.resource.data);
+      allow delete: if mine(uid);
     }
 
     // Listening rooms default to host-only broadcasts. Optional interactions
@@ -161,7 +238,8 @@ service cloud.firestore {
       function owner() { return mine(resource.data.ownerUid); }
       function valid() {
         let data = request.resource.data;
-        return data.keys().hasOnly(['ownerUid','name','songs','members','joinOpen','color','description','cover'])
+        return data.keys().hasOnly(['ownerUid','name','songs','members','joinOpen','color','description','cover','revisions'])
+          && data.get('revisions',[]) is list && data.get('revisions',[]).size() <= 10
           && data.get('description','') is string && data.get('description','').size() <= 300
           && data.get('color','') is string && data.get('color','').matches('^(|#[0-9a-fA-F]{6})$')
           && data.get('cover','') is string && data.get('cover','').size() <= 100000
@@ -188,12 +266,40 @@ service cloud.firestore {
         return owner() && changingOnly(['members','joinOpen','name','color','description','cover'])
           && resource.data.members.hasAll(request.resource.data.members);
       }
+      function versionedEdit() {
+        let ids = request.resource.data.get('revisions',[]);
+        let old = resource.data.get('revisions',[]);
+        let prior = old.size() < 10 ? old : old.removeAll([old[9]]);
+        return ids.size() > 0 && ids == [ids[0]].concat(prior)
+          && ids[0] is string && ids[0].matches('[a-zA-Z0-9_-]{1,80}')
+          && getAfter(/databases/$(database)/documents/groups/$(groupId)/versions/$(ids[0])).data.at == request.time
+          && ((owner() && changingOnly(['name','color','description','cover','songs','revisions']))
+            || (member() && changingOnly(['songs','revisions'])));
+      }
+      match /versions/{revision} {
+        function group() { return get(/databases/$(database)/documents/groups/$(groupId)).data; }
+        function original(d, g) {
+          return d.keys().hasOnly(['name','color','description','cover','songs','at','reason'])
+            && d.at == request.time && d.reason is string && d.reason.size() <= 64
+            && d.name == g.name && d.songs == g.songs && d.color == g.get('color','')
+            && d.cover == g.get('cover','') && d.description == g.get('description','');
+        }
+        function retired(g) {
+          return request.auth.uid in g.members && g.get('revisions',[]).size() == 10 && g.revisions[9] == revision
+            && !(revision in getAfter(/databases/$(database)/documents/groups/$(groupId)).data.revisions);
+        }
+        allow get: if mine(group().ownerUid) && revision in group().get('revisions',[]);
+        allow create: if signedIn() && request.auth.uid in group().members
+          && original(request.resource.data,group())
+          && getAfter(/databases/$(database)/documents/groups/$(groupId)).data.revisions[0] == revision;
+        allow delete: if signedIn() && (mine(group().ownerUid) || retired(group()));
+      }
       allow list: if member();
       allow get: if member() || (signedIn() && resource.data.joinOpen);
       allow create: if signedIn() && valid() && mine(request.resource.data.ownerUid)
-        && request.resource.data.members == [request.auth.uid];
+        && request.resource.data.members == [request.auth.uid] && !('revisions' in request.resource.data);
       allow update: if valid() && (joining() || leaving() || manage()
-        || (member() && changingOnly(['songs'])));
+        || (member() && changingOnly(['songs'])) || versionedEdit());
       allow delete: if owner();
     }
   }

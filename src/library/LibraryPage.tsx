@@ -1,3 +1,6 @@
+import { StatsCard } from '../social/MusicCard';
+import { Friends } from '../social/Friends';
+import type { Social } from '../social/useSocial';
 import { MadeForYou } from './MadeForYou';
 import type { HomeFeed } from '../catalog/useHomeFeed';
 import { HistoryPage } from './HistoryPage';
@@ -24,6 +27,7 @@ const fmtDate = (ms: number) =>
 interface Props {
   audio: DeviceAudio;
   feed: HomeFeed;
+  social: Social;
   personal: Personal;
   user: AppProps['user'];
   account: Account;
@@ -32,7 +36,18 @@ interface Props {
   selection: Selection;
   row: TrackRow;
 }
-export function LibraryPage({ feed, audio, personal, user, account, collection, player, selection, row }: Props) {
+export function LibraryPage({
+  social,
+  feed,
+  audio,
+  personal,
+  user,
+  account,
+  collection,
+  player,
+  selection,
+  row,
+}: Props) {
   const { stats, likedSongs, followed } = account;
   const { rooms, userPlaylists, libTab, setLibTab, libraryQuery, setLibraryQuery, setImporting, openNewPlaylist } =
     collection;
@@ -63,7 +78,9 @@ export function LibraryPage({ feed, audio, personal, user, account, collection, 
               Collaborative playlists are unavailable. Your personal playlists are still here.
             </p>
           )}
-          {libTab === 'made' ? (
+          {libTab === 'friends' ? (
+            <Friends social={social} account={account} selection={selection} player={player} />
+          ) : libTab === 'made' ? (
             <MadeForYou
               account={account}
               uid={user.uid}
@@ -161,6 +178,7 @@ export function LibraryPage({ feed, audio, personal, user, account, collection, 
             />
           ) : stats?.plays ? (
             <div className="stats">
+              <StatsCard label="All time" stats={stats} />
               <dl className="stat-tiles">
                 <div>
                   <dt>Time listened</dt>

@@ -14,9 +14,19 @@ interface Props {
   collection: CollectionActions;
   shares: Sharing;
   edit(): void;
+  versions(): void;
   close(): void;
 }
-export function PlaylistOptions({ personal, list: custom, uid, collection, shares, edit, close }: Props) {
+export function PlaylistOptions({
+  personal,
+  list: custom,
+  uid,
+  collection,
+  shares,
+  edit,
+  versions,
+  close,
+}: Props) {
   const { rooms, openNewPlaylist, setDeleteTarget } = collection;
   const { sharing, sharePlaylist } = shares;
   const owner = !isGroup(custom) || custom.ownerUid === uid;
@@ -38,6 +48,18 @@ export function PlaylistOptions({ personal, list: custom, uid, collection, share
           >
             <Ic.disc s={18} />
             Edit playlist
+          </button>
+        )}
+        {owner && (
+          <button
+            disabled={!editable}
+            onClick={() => {
+              close();
+              versions();
+            }}
+          >
+            <Ic.history s={18} />
+            Version history
           </button>
         )}
         <button aria-pressed={excluded} onClick={() => personal.toggleExcluded({ key, name: custom.name })}>

@@ -1,3 +1,4 @@
+import { markCopies } from './noteKeys';
 import { profileFields } from './playlistProfile';
 import type { QueryDocumentSnapshot, FieldValue } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
@@ -30,6 +31,7 @@ function cleanSong(input: Track): Track {
   const name = typeof song.primaryArtists === 'string' ? song.primaryArtists : '';
   return {
     ...song,
+    ...(Number.isSafeInteger(input.copyId) ? { copyId: input.copyId } : {}),
     primaryArtists: name,
     duration: positiveSeconds(song.duration),
     image: Array.isArray(song.image)
@@ -105,7 +107,7 @@ export function useGroups(uid: string) {
     if (songs.length > 200) throw new Error('Too many songs');
     const created = await addDoc(collection(db, 'groups'), {
       name: name.slice(0, 120),
-      songs: songs.map(trimSong),
+      songs: markCopies(songs.map(trimSong)),
       ownerUid: uid,
       members: [uid],
       joinOpen: false,

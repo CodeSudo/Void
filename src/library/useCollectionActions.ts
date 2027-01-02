@@ -1,3 +1,5 @@
+import { markCopies } from './noteKeys';
+import { commitEdit } from './versions';
 import { albumRef } from './albums';
 import { replay } from '../offline/replay';
 import { newTracks, occurrences, type Change } from '../offline/changes';
@@ -27,6 +29,7 @@ type LibraryTab =
   | 'liked'
   | 'recent'
   | 'made'
+  | 'friends'
   | 'albums'
   | 'artists'
   | 'recap'
@@ -183,7 +186,8 @@ export function useCollectionActions(
               .filter((item) => !previous.some((song) => sameTrack(song, item)))
               .map(trimSong);
             if (isGroup(target) && previous.length + fresh.length > 200) return -1;
-            if (fresh.length) tx.update(ref, { songs: [...previous, ...fresh] });
+            if (fresh.length && data)
+              commitEdit(tx, ref, data, { songs: [...previous, ...fresh] }, 'Before adding songs');
             return fresh.length;
           });
       if (added < 0) return toast.error('Collaborative playlists can hold up to 200 songs.');
@@ -237,9 +241,9 @@ export function useCollectionActions(
         : await runTransaction(db, async (transaction) => {
             const snapshot = await transaction.get(ref);
             if (snapshot.data()?.deletedAt) return false;
-            const songs = withoutOccurrence(snapshot.data()?.songs, index, song);
+            const songs = withoutOccurrence(markCopies(snapshot.data()?.songs ?? []), index, song);
             if (!songs) return false;
-            transaction.update(ref, { songs });
+            commitEdit(transaction, ref, snapshot.data()!, { songs }, 'Before removing a song');
             return true;
           });
       if (removed) toast.success('Removed from playlist');

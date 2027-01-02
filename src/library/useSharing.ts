@@ -1,3 +1,4 @@
+import { markCopies } from './noteKeys';
 import type { User } from 'firebase/auth';
 import { trackList, type Playlist } from '../domain/music';
 import { useState, useRef, useEffect } from 'react';
@@ -79,7 +80,7 @@ export function useSharing(user: Pick<User, 'uid'>, userPlaylists: Playlist[], s
     try {
       await addDoc(collection(db, `users/${user.uid}/playlists`), {
         name: selectedItem.name,
-        songs: detailsSongs.map(trimSong),
+        songs: markCopies(detailsSongs.map(trimSong)),
       });
       toast.success('Saved to your library');
     } catch {

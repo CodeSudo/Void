@@ -6,6 +6,8 @@ import {
   arrayUnion,
   type Firestore,
 } from 'firebase/firestore';
+import { markCopies } from '../library/noteKeys';
+import { commitEdit } from '../library/versions';
 import { readAlbums, changeAlbum } from '../library/albums';
 import { trackList } from '../domain/music';
 import { sameTrack } from '../domain/tracks';
@@ -62,13 +64,14 @@ export async function replay(db: Firestore, uid: string, edit: Change) {
     const visible = trackList(latest.songs);
     if (edit.kind === 'add') {
       const fresh = newTracks(visible, edit.songs);
-      if (fresh.length) tx.update(ref, { songs: [...latest.songs, ...fresh] });
+      if (fresh.length)
+        commitEdit(tx, ref, latest, { songs: [...latest.songs, ...fresh] }, 'Before adding songs offline');
     } else {
       const status = removalState(visible, edit);
       if (status === 'already-removed') return;
-      const songs = withoutOccurrence(latest.songs, edit.index, edit.track);
+      const songs = withoutOccurrence(markCopies(latest.songs), edit.index, edit.track);
       if (!songs || status === 'conflict') throw conflict();
-      tx.update(ref, { songs });
+      commitEdit(tx, ref, latest, { songs }, 'Before removing a song offline');
     }
   });
 }
