@@ -1,8 +1,7 @@
 import { useMemo, useEffect, useRef, useState } from 'react';
 import { Ic } from '../ui/icons';
 import { getImg, decode } from '../domain/display';
-import { API_BASE, fetchJson } from './api';
-import { catalogList } from './catalog';
+import { APIs } from './api';
 import { type Search } from './useSearch';
 import { hintIndex, rankHints, type Hint } from './suggestions';
 import { alternateSpelling } from './searchWords';
@@ -38,12 +37,9 @@ export function SearchBox({ search, privateMode, online, commands }: Props) {
     if (!show || !online || privateMode || selected >= 0 || term.length < 3 || term.length > 100) return;
     const request = new AbortController();
     const timer = setTimeout(async () => {
-      const q = encodeURIComponent(alternateSpelling(term) || term);
-      const lookup = async (type: string) =>
-        catalogList(
-          (await fetchJson(API_BASE + '/search/' + type + '?query=' + q + '&limit=6', 4000, request.signal)).data
-            ?.results,
-        ).slice(0, 6);
+      const q = alternateSpelling(term) || term;
+      const lookup = async (type: 'songs' | 'artists') =>
+        (await APIs.saavn.section(type, q, request.signal, 6, 4000).catch(() => [])).slice(0, 6);
       const [songs, people] = await Promise.all([lookup('songs'), lookup('artists')]);
       if (!request.signal.aborted) {
         setRemote({ term, hints: hintIndex({ songs, people }) });

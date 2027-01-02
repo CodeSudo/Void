@@ -1,21 +1,68 @@
-import { isResource, trackList, type CatalogItem, type Provider, type Track } from '../domain/music';
+import { isResource, trackList, type CatalogItem, type Provider, type Track, type TrackId } from '../domain/music';
 
-export interface Catalog {
-  search(query: string, signal?: AbortSignal): Promise<Track[]>;
-}
-type Section = 'songs' | 'albums' | 'artists' | 'playlists';
+export type Section = 'songs' | 'albums' | 'artists' | 'playlists';
 export type SearchResults = Partial<Record<Section, CatalogItem[]>> & { missing?: Section[] };
 
-export async function fetchResults<T>(url: string, options: RequestInit): Promise<T> {
-  const response = await fetch(url, options);
-  if (!response.ok) throw new Error('Provider unavailable');
-  const data = await response.json();
-  if (!data || data.error || data.success === false) throw new Error('Search failed');
-  return data;
+export interface Catalog {
+  available: boolean;
+  search(query: string, signal?: AbortSignal): Promise<Track[]>;
+  lookup?(id: string, signal?: AbortSignal): Promise<Track | null>;
+  section?(
+    type: Section,
+    query: string,
+    signal?: AbortSignal,
+    limit?: number,
+    timeout?: number,
+  ): Promise<CatalogItem[]>;
+  collection?(type: 'albums' | 'playlists', id: TrackId, signal?: AbortSignal, limit?: number): Promise<Track[]>;
+}
+
+export type Catalogs = Record<Provider, Catalog>;
+
+// Combine caller cancellation and a timeout, including on browsers without AbortSignal.any.
+export function timedRequest(ms: number, parent?: AbortSignal) {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (parent?.aborted) cancel();
+  else parent?.addEventListener('abort', cancel, { once: true });
+  const timer = setTimeout(cancel, ms);
+  return {
+    signal: controller.signal,
+    close: () => {
+      clearTimeout(timer);
+      parent?.removeEventListener('abort', cancel);
+    },
+  };
+}
+
+export class CatalogError extends Error {
+  constructor(readonly reason: 'unavailable' | 'network' | 'invalid' | 'timeout') {
+    super('Catalog request failed (' + reason + ')');
+  }
+}
+
+export async function fetchResults<T>(url: string, signal?: AbortSignal, timeout = 8000): Promise<T> {
+  const request = timedRequest(timeout, signal);
+  try {
+    request.signal.throwIfAborted();
+    const response = await fetch(url, { signal: request.signal });
+    if (!response.ok) throw new CatalogError('unavailable');
+    const data = await response.json();
+    request.signal.throwIfAborted();
+    if (!data || data.error || data.success === false) throw new CatalogError('invalid');
+    return data;
+  } catch (error) {
+    signal?.throwIfAborted();
+    if (request.signal.aborted) throw new CatalogError('timeout');
+    if (error instanceof CatalogError) throw error;
+    throw new CatalogError(error instanceof SyntaxError ? 'invalid' : 'network');
+  } finally {
+    request.close();
+  }
 }
 
 export function list<T>(items: T[] | undefined): T[] {
-  if (!Array.isArray(items)) throw new Error('Missing search results');
+  if (!Array.isArray(items)) throw new CatalogError('invalid');
   return items;
 }
 
@@ -41,25 +88,19 @@ export async function searchCatalog(
   provider: Provider,
   query: string,
   signal: AbortSignal,
-  { APIs, API_BASE }: { APIs: Record<Provider, Catalog>; API_BASE: string },
+  catalogs: Catalogs,
 ): Promise<SearchResults> {
-  if (provider !== 'saavn') return { songs: catalogList(list(await APIs[provider].search(query, signal))) };
+  const catalog = catalogs[provider];
+  const section = catalog.section;
+  if (!section) return { songs: catalogList(list(await catalog.search(query, signal))) };
   const sections = ['songs', 'albums', 'artists', 'playlists'] as const;
-  const responses = await Promise.allSettled(
-    sections.map(async (section) => {
-      const url = API_BASE + '/search/' + section + '?query=' + encodeURIComponent(query);
-      const body = await fetchResults<{ data?: { results?: CatalogItem[] } }>(url, { signal });
-      const rows = list(body.data?.results);
-      const valid = catalogList(rows);
-      if (rows.length && !valid.length) throw Error('No valid results');
-      return valid;
-    }),
-  );
+  const responses = await Promise.allSettled(sections.map((type) => section(type, query, signal)));
+  signal?.throwIfAborted();
   const result: SearchResults & { missing: Section[] } = { missing: [] };
   responses.forEach((res, i) => {
     if (res.status === 'fulfilled') result[sections[i]] = res.value;
     else result.missing.push(sections[i]);
   });
-  if (result.missing.length === sections.length) throw new Error('Search unavailable');
+  if (result.missing.length === sections.length) throw new CatalogError('unavailable');
   return result;
 }

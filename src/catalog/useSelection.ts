@@ -1,11 +1,11 @@
 import { catalogList } from './catalog';
 import type { User } from 'firebase/auth';
 import { type Artwork, type CatalogItem, type TrackId, type Track, type Playlist } from '../domain/music';
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { db } from '../platform/database';
 import { doc, updateDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
-import { API_BASE, fetchJson } from './api';
+import { APIs } from './api';
 import { decode, getName } from '../domain/display';
 import { artistIdOf, firstArtistName, imageUrl } from '../domain/userdata';
 import type { Player } from '../player/usePlayer';
@@ -39,14 +39,18 @@ export function useSelection(
   setTab: (tab: Tab) => void,
 ) {
   const { followed, setFollowed } = account;
-  const request = useRef(0);
+  const request = useRef<AbortController>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => () => request.current?.abort(), []);
   const startSelection = (item: CatalogItem | null) => {
-    request.current++;
+    request.current?.abort();
+    request.current = new AbortController();
+    setFailed(false);
     setSelectedItem(item);
     setCatalogSongs([]);
     setMoodPlaylists([]);
     setLoading(false);
-    return request.current;
+    return request.current.signal;
   };
   const openLocal = (item: CatalogItem) => {
     startSelection(item);
@@ -73,28 +77,31 @@ export function useSelection(
       return;
     }
     if (itemType === 'playlist_custom') return openLocal({ ...item, custom: true });
-    const id = startSelection(itemType === 'album' ? { ...item, type: 'album' } : item);
+    const signal = startSelection({ ...item, type: itemType });
     const mood = itemType === 'mood';
     setTab(mood ? 'mood' : 'details');
     setLoading(true);
-    const path = mood
-      ? 'search/playlists?query=' + encodeURIComponent(item.query ?? item.name)
-      : (itemType === 'album' ? 'albums' : 'playlists') + '?id=' + encodeURIComponent(item.id);
-    const res = await fetchJson(API_BASE + '/' + path, 12000);
-    if (request.current !== id) return;
-    setLoading(false);
-    if (mood) setMoodPlaylists(catalogList(res.data?.results));
-    else if (res.success) {
-      const songs = catalogList(res.data?.songs ?? res.data?.topSongs);
-      setCatalogSongs(
-        itemType === 'album'
-          ? songs.map((song) => ({
-              ...song,
-              album: song.album || { id: item.id, name: item.name },
-              albumId: item.id,
-            }))
-          : songs,
-      );
+    try {
+      if (mood) {
+        const playlists = await APIs.saavn.section('playlists', item.query ?? item.name, signal);
+        if (!signal.aborted) setMoodPlaylists(playlists);
+      } else {
+        const songs = await APIs.saavn.collection(itemType === 'album' ? 'albums' : 'playlists', item.id, signal);
+        if (!signal.aborted)
+          setCatalogSongs(
+            itemType === 'album'
+              ? songs.map((song) => ({
+                  ...song,
+                  album: song.album || { id: item.id, name: item.name },
+                  albumId: item.id,
+                }))
+              : songs,
+          );
+      }
+    } catch {
+      if (!signal.aborted) setFailed(true);
+    } finally {
+      if (!signal.aborted) setLoading(false);
     }
   };
   const artistRequest = useRef(0);
@@ -107,14 +114,11 @@ export function useSelection(
     try {
       let id: TrackId | undefined = ref.id;
       if (!id) {
-        const r = await fetchJson(`${API_BASE}/search/artists?query=${encodeURIComponent(ref.name)}`, 10000);
-        id = r?.data?.results?.[0]?.id;
+        id = (await APIs.saavn.section('artists', ref.name))[0]?.id;
       }
       if (!id) throw new Error('not found');
-      const r = await fetchJson(`${API_BASE}/artists?id=${encodeURIComponent(id)}`, 12000);
-      if (!r?.success || !r.data) throw new Error('no data');
+      const d = await APIs.saavn.artist(id);
       if (token !== artistRequest.current) return;
-      const d = r.data;
       setArtist({
         status: 'ready',
         id: String(d.id || id),
@@ -160,6 +164,10 @@ export function useSelection(
 
   return {
     loading,
+    failed,
+    retry: () => {
+      if (selectedItem) void handleCardClick(selectedItem);
+    },
     selectedItem,
     clear: () => startSelection(null),
     openLocal,

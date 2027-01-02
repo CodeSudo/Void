@@ -9,8 +9,7 @@ import { firstArtistName } from '../domain/userdata';
 import { type Selection } from './useSelection';
 import { type HomeFeed } from './useHomeFeed';
 import { discoveryQueries, monday, weeklySongs } from './weekly';
-import { APIs, API_BASE, fetchJson } from './api';
-import { catalogList } from './catalog';
+import { APIs } from './api';
 import { Ic } from '../ui/icons';
 
 interface Props {
@@ -60,21 +59,14 @@ export default function DiscoverWeekly({ uid, account, personal, feed, selection
     const queries = discoveryQueries(artists, feed.langs, seed, previous?.queries);
     try {
       const rows = await Promise.all(
-        queries.map(async (q) => {
-          const body = await fetchJson(
-            API_BASE + '/search/songs?query=' + encodeURIComponent(q) + '&limit=30',
-            7000,
-            request.signal,
-          );
-          return catalogList(body.data?.results);
-        }),
+        queries.map((q) => APIs.saavn.section('songs', q, request.signal, 30, 7000).catch(() => [])),
       );
       if (request.signal.aborted) return;
       let pool = [...rows.flat(), ...feed.homeData.trending].filter(personal.recommendable);
       const known = [...account.history, ...account.likedSongs, ...account.userPlaylists.flatMap((p) => p.songs)];
       const make = () => weeklySongs(pool, known, artists, feed.langs, seed, previous?.ids);
       let songs = make();
-      if ((songs.length < 30 || previous?.ids.some((id) => id.startsWith('youtube:'))) && APIs.youtube.apiBase) {
+      if ((songs.length < 30 || previous?.ids.some((id) => id.startsWith('youtube:'))) && APIs.youtube.available) {
         const deadline = setTimeout(() => request.abort(), 6000);
         try {
           const extras = await APIs.youtube.search(queries[0], request.signal);

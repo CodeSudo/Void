@@ -1,8 +1,7 @@
-import { catalogList } from './catalog';
 import { type CatalogItem } from '../domain/music';
 import type { Shelf } from './api';
 import { useState, useRef, useEffect } from 'react';
-import { API_BASE, fetchLaunch, fetchJson } from './api';
+import { APIs, fetchLaunch } from './api';
 import { readList, writeSetting } from '../library/library';
 
 import { LANGS } from './languages';
@@ -56,14 +55,8 @@ export function useHomeFeed(online = true) {
     setLaunchBusy(true);
     setLoading(false);
     setLaunchErr('');
-    const search = async (type: string, query: string) => {
-      const data = await fetchJson(
-        API_BASE + '/search/' + type + 's?query=' + encodeURIComponent(query) + '&limit=15',
-        8000,
-        signal,
-      );
-      return catalogList(data.data?.results);
-    };
+    const search = (type: 'song' | 'playlist' | 'album' | 'artist', query: string) =>
+      APIs.saavn.section(`${type}s`, query, signal, 15).catch(() => []);
     if (!homeData.trending.length) {
       void search('song', 'Top 50').then((trending) => {
         if (!signal.aborted) setHomeData((old) => ({ ...old, trending }));

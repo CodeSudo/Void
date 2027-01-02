@@ -21,7 +21,18 @@ export function MoodPage({ selection, back }: Props) {
         <h1 className="h1">{selectedItem.name}</h1>
         <p>Playlists picked for this mood.</p>
       </header>
-      {loading ? skeleton() : <div className="grid">{moodPlaylists.map((p) => card(p, 'playlist'))}</div>}
+      {loading ? (
+        skeleton()
+      ) : selection.failed ? (
+        <div role="alert" className="empty">
+          <p>Couldn’t load these playlists.</p>
+          <button className="btn" onClick={selection.retry}>
+            Try again
+          </button>
+        </div>
+      ) : (
+        <div className="grid">{moodPlaylists.map((p) => card(p, 'playlist'))}</div>
+      )}
     </>
   );
 }
