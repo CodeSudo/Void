@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { catalogGroups, groupRecordings, recording } from '../src/catalog/versions.ts';
 import { blankFilters, parsePrompt, matchesFilters, mixQuery } from '../src/catalog/mixFilters.ts';
 import { catalogList } from '../src/catalog/catalog.ts';
+import { createProviders } from '../src/catalog/providers.ts';
 import { searchSources } from '../src/catalog/searchSources.ts';
 
 const song = {
@@ -22,8 +23,8 @@ const song = {
 };
 const video = { id: 'a', name: 'Window (Official Video)', source: 'youtube', primaryArtists: 'Sample - Topic' };
 const config = {
-  API_BASE: 'https://example.invalid',
-  APIs: { saavn: { name: 'JioSaavn' }, youtube: { name: 'YouTube', search: async () => [video] } },
+  ...createProviders('https://example.invalid', ''),
+  youtube: { available: true, search: async () => [video] },
 };
 
 test('same recording keeps both providers and versions in a stable playable order', () => {
@@ -113,13 +114,10 @@ test('outages preserve the remaining provider and never present total failure as
   });
   const down = {
     ...config,
-    APIs: {
-      ...config.APIs,
-      youtube: {
-        name: 'YouTube',
-        search: async () => {
-          throw Error('offline');
-        },
+    youtube: {
+      available: true,
+      search: async () => {
+        throw Error('offline');
       },
     },
   };
@@ -183,7 +181,7 @@ test('one catalog interleaves both rankings and collapses playable mirrors witho
   );
   const data = await searchSources('all', 'Window', new AbortController().signal, {
     ...config,
-    APIs: { ...config.APIs, youtube: { search: async () => [other, video, cut] } },
+    youtube: { available: true, search: async () => [other, video, cut] },
   });
   assert.deepEqual(data.songs, [song, other, second, video, cut]);
   assert.deepEqual(catalogGroups(data.songs), [[song, cut], [other], [second]]);

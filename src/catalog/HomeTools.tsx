@@ -6,8 +6,7 @@ import { calendarDay } from '../library/listening';
 import type { Personal } from '../library/usePersonal';
 import { Ic } from '../ui/icons';
 import type { Player } from '../player/usePlayer';
-import { APIs, API_BASE, MOODS } from './api';
-import { fetchResults } from './catalog';
+import { APIs, MOODS } from './api';
 import { LANGS } from './useHomeFeed';
 import type { Selection } from './useSelection';
 import {
@@ -73,16 +72,10 @@ const cache = new Map<string, { at: number; data: unknown }>();
 async function latest(artist: Artist, signal: AbortSignal) {
   const stored = cache.get(artist.id);
   if (stored && Date.now() - stored.at < 30 * 60 * 1000) return stored.data;
-  const url =
-    API_BASE +
-    '/artists?id=' +
-    encodeURIComponent(artist.id) +
-    '&sortBy=latest&sortOrder=desc&songCount=20&albumCount=8';
-  const body = await fetchResults<{ data?: unknown }>(url, { signal });
-  if (!body.data) throw Error('Missing artist');
+  const data = await APIs.saavn.artist(artist.id, signal, true);
   if (cache.size >= 48) cache.delete(cache.keys().next().value!);
-  cache.set(artist.id, { at: Date.now(), data: body.data });
-  return body.data;
+  cache.set(artist.id, { at: Date.now(), data });
+  return data;
 }
 
 type Actions = { player: Player; selection: Selection; visible(song: Track): boolean };

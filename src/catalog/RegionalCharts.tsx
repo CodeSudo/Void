@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { isTrack, type CatalogItem } from '../domain/music';
+import type { CatalogItem } from '../domain/music';
 import { getImg, getName } from '../domain/display';
-import { API_BASE } from './api';
-import { fetchResults, list } from './catalog';
+import { APIs } from './api';
 import { LANGS } from './languages';
 import { regionalCharts, periods, type Period } from './charts';
 import type { HomeFeed } from './useHomeFeed';
@@ -10,12 +9,8 @@ import type { Selection } from './useSelection';
 import { Ic } from '../ui/icons';
 
 const titleCase = (v: string) => v[0].toUpperCase() + v.slice(1);
-async function findCharts(query: string, signal: AbortSignal) {
-  const response = await fetchResults<{ data?: { results?: CatalogItem[] } }>(
-    API_BASE + '/search/playlists?query=' + encodeURIComponent(query) + '&limit=15',
-    { signal },
-  );
-  return list(response.data?.results).filter(isTrack);
+function findCharts(query: string, signal: AbortSignal) {
+  return APIs.saavn.section('playlists', query, signal, 15);
 }
 
 export function RegionalCharts({ feed, selection }: { feed: HomeFeed; selection: Selection }) {

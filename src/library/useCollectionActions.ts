@@ -74,7 +74,8 @@ export function useCollectionActions(
   const [libTab, setLibTab] = useState<LibraryTab>('playlists');
   const [libraryQuery, setLibraryQuery] = useState('');
 
-  const isLiked = (song: Track) => likedSongs.some((s) => sameTrack(s, song));
+  const likedKeys = useMemo(() => new Set(likedSongs.map(trackKey)), [likedSongs]);
+  const isLiked = (song: Track) => likedKeys.has(trackKey(song));
 
   const [savingAlbum, setSavingAlbum] = useState(false);
   const hasAlbum = (item: Track) => account.albums.some((album) => album.id === String(item.id));

@@ -103,7 +103,7 @@ export function RepairReview({ list, index, collection, close }: Props & { index
       setChoices([]);
       setSelected(null);
       const found: Track[] = [];
-      const providers: Provider[] = APIs.youtube.apiBase ? ['saavn', 'youtube'] : ['saavn'];
+      const providers: Provider[] = APIs.youtube.available ? ['saavn', 'youtube'] : ['saavn'];
       for (const provider of providers) {
         try {
           const matches = await candidates(

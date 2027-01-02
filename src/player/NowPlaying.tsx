@@ -215,7 +215,7 @@ export function NowPlaying({
             <span className="meta">
               <b>{getName(currentSong)}</b>
               <small className={playError ? 'err' : ''}>
-                {playError ? 'Couldn’t play this track' : subtitle(currentSong)}
+                {playError ? player.failureMessage : subtitle(currentSong)}
               </small>
             </span>
           </button>
@@ -365,8 +365,11 @@ export function NowPlaying({
               {playError && (
                 <p className="np-err" role="alert">
                   <Ic.alert s={16} />
-                  This track couldn’t be played.
+                  {player.failureMessage}
                   <button onClick={() => player.requestPlayback(true)}>Retry</button>
+                  {player.lowerRetry && (
+                    <button onClick={player.lowerRetry.run}>Try {player.lowerRetry.quality}</button>
+                  )}
                   {qIndex + 1 < queue.length && (
                     <button onClick={() => playSong(queue, qIndex + 1)}>Skip to next</button>
                   )}
@@ -416,7 +419,14 @@ export function NowPlaying({
                     <button aria-label="Smaller lyrics" disabled={textSize <= 20} onClick={() => resizeLyrics(-4)}>
                       A−
                     </button>
-                    <output aria-label="Text size">{textSize}</output>
+                    <button
+                      className="reset-size"
+                      aria-label={`Lyrics size ${textSize} pixels. Reset to 32`}
+                      title="Reset lyrics size"
+                      onClick={() => resizeLyrics(32 - textSize)}
+                    >
+                      {textSize}
+                    </button>
                     <button aria-label="Larger lyrics" disabled={textSize >= 56} onClick={() => resizeLyrics(4)}>
                       A+
                     </button>

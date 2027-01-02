@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
-import { API_BASE, APIs } from './api';
+import { APIs } from './api';
 import { alternateSpelling, searchKey } from './searchWords';
 import { correction, hintIndex, type Hint } from './suggestions';
 import { searchSpellings, searchSources, type Combined } from './searchSources';
@@ -98,17 +98,10 @@ export function useSearch(uid: string, onSearch: () => void, privateMode = false
         ? ''
         : alternateSpelling(term) || local.find((h) => h.key === key && alternateSpelling(h.title))?.title || '';
       const data = await searchSpellings(term, alternate, (query) =>
-        searchSources(
-          APIs.youtube.apiBase ? 'all' : 'saavn',
-          query,
-          controller.signal,
-          { APIs, API_BASE },
-          criteria,
-          (partial) => {
-            if (searchRequest.current === controller)
-              setResults((current) => (current.songs ? current : { ...partial, state: 'loading' }));
-          },
-        ),
+        searchSources('all', query, controller.signal, APIs, criteria, (partial) => {
+          if (searchRequest.current === controller)
+            setResults((current) => (current.songs ? current : { ...partial, state: 'loading' }));
+        }),
       );
       if (searchRequest.current === controller) setResults({ ...data, state: 'ready' });
     } catch {

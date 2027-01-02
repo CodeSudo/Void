@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { credit, sameTrack, playableTime, unavailable, reorder } from '../src/domain/tracks.ts';
 import { loadResume, saveResume, clearResume } from '../src/domain/userdata.ts';
+import { createProviders } from '../src/catalog/providers.ts';
 import { searchCatalog } from '../src/catalog/catalog.ts';
 
 test('uses artist credits from multiple providers without turning years into artist links', () => {
@@ -50,12 +51,12 @@ test('all queue moves retain the current occurrence, even with duplicate track I
 test('a failed catalog section does not discard working sections', async t => {
   const signal = new AbortController().signal;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
-    assert.equal(options.signal, signal);
+    assert.ok(options.signal instanceof AbortSignal && !options.signal.aborted);
     assert.ok(url.endsWith('query=A%20%26%20B'));
     if (url.includes('/artists?')) return { ok: false };
     return { ok: true, json: async () => ({ data: { results: url.includes('/songs?') ? [{ id: '1', name: 'A & B' }] : [] } }) };
   });
-  const data = await searchCatalog('saavn', 'A & B', signal, { API_BASE: '' });
+  const data = await searchCatalog('saavn', 'A & B', signal, createProviders('', ''));
   assert.deepEqual(data.missing, ['artists']);
   assert.deepEqual(data.songs, [{ id: '1', name: 'A & B' }]);
   assert.deepEqual(data.albums, []);
@@ -63,9 +64,9 @@ test('a failed catalog section does not discard working sections', async t => {
 
 test('distinguishes provider failures and invalid payloads from zero matches', async t => {
   t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => ({ error: 'offline' }) }));
-  await assert.rejects(searchCatalog('saavn', 'sample', undefined, { API_BASE: '' }));
+  await assert.rejects(searchCatalog('saavn', 'sample', undefined, createProviders('', '')));
   const APIs = { youtube: { search: async () => ({}) } };
-  await assert.rejects(searchCatalog('youtube', 'sample', undefined, { APIs }));
+  await assert.rejects(searchCatalog('youtube', 'sample', undefined, APIs));
   APIs.youtube.search = async () => [];
-  assert.deepEqual(await searchCatalog('youtube', 'sample', undefined, { APIs }), { songs: [] });
+  assert.deepEqual(await searchCatalog('youtube', 'sample', undefined, APIs), { songs: [] });
 });

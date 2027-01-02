@@ -9,7 +9,7 @@ import { MAX_IMPORT, parseSpotify, type ImportList } from './spotifyPlaylist';
 import { SKIP, UNMATCHED, type ImportJob, type ImportSource, type summary } from './importJob';
 import { useSpotifyImport, type SaveImport } from './useSpotifyImport';
 
-const matching: ImportSource = APIs.youtube.apiBase ? 'auto' : 'saavn';
+const matching: ImportSource = APIs.youtube.available ? 'auto' : 'saavn';
 const count = (n: number) => n.toLocaleString('en-US') + (n === 1 ? ' song' : ' songs');
 
 function PickExport({ close, start }: { close(): void; start(list: ImportList, provider: ImportSource): void }) {

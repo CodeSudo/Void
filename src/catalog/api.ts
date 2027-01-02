@@ -1,20 +1,12 @@
-import { songMetadata } from '../domain/metadata';
-import { artistIdOf } from '../domain/userdata';
-import { isRecord, type CatalogItem, type Credits, type Resource, type Track } from '../domain/music';
-import { credit } from '../domain/tracks';
-import { catalogList, fetchResults, list } from './catalog';
+import { isRecord, type CatalogItem, type Track } from '../domain/music';
+import { timedRequest } from './catalog';
+import { createProviders, resolveRecording } from './providers';
 
-interface Video extends Credits {
-  videoId: string;
-  name?: string;
-  title?: string;
-  thumbnails?: Resource[];
-  duration?: number;
-}
-function videoCover(images: Video['thumbnails']) {
-  const url = Array.isArray(images) ? images.at(-1)?.url : undefined;
-  return typeof url === 'string' ? url.replace(/=w\d+-h\d+.*/, '=w500-h500-l90-rj') : '';
-}
+export const APIs = createProviders(
+  'https://jio-codesudo.vercel.app/api',
+  import.meta.env.VITE_YT_API_BASE?.trim() || (import.meta.env.DEV ? 'http://localhost:3000' : ''),
+);
+
 export interface Shelf {
   id: string;
   title: string;
@@ -22,74 +14,6 @@ export interface Shelf {
   position: number;
   items: CatalogItem[];
 }
-export interface CatalogResponse {
-  success?: boolean;
-  data?: Partial<CatalogItem> & {
-    results?: CatalogItem[];
-    topSongs?: Track[];
-    topAlbums?: CatalogItem[];
-    singles?: CatalogItem[];
-    similarArtists?: CatalogItem[];
-    followerCount?: number;
-    fanCount?: number;
-    isVerified?: boolean;
-  };
-}
-export const API_BASE = 'https://jio-codesudo.vercel.app/api';
-
-// --- MULTI-SOURCE API ENGINE ---
-export const APIs = {
-  saavn: {
-    search: async (query: string, signal?: AbortSignal): Promise<Track[]> => {
-      const data = await fetchResults<{ data?: { results?: Track[] } }>(
-        `${API_BASE}/search/songs?query=${encodeURIComponent(query)}`,
-        { signal },
-      );
-      return catalogList(list(data.data?.results)).map((item) => ({
-        id: item.id,
-        name: item.name,
-        primaryArtists: credit(item),
-        ...songMetadata(item),
-        artistId: artistIdOf(item),
-        image: item.image,
-        downloadUrl: item.downloadUrl,
-        duration: item.duration,
-        source: 'saavn',
-      }));
-    },
-  },
-  youtube: {
-    apiBase: import.meta.env.VITE_YT_API_BASE?.trim() || (import.meta.env.DEV ? 'http://localhost:3000' : ''),
-
-    search: async function (query: string, signal?: AbortSignal): Promise<Track[]> {
-      if (!this.apiBase) throw Error('Search is unavailable.');
-      const base = this.apiBase.replace(/\/$/, '');
-      const data = await fetchResults<Video[]>(
-        `${base}/api/stream?query=${encodeURIComponent(query.slice(0, 200))}`,
-        {
-          signal,
-        },
-      );
-      return list(data)
-        .filter(
-          (item) =>
-            item &&
-            typeof item.videoId === 'string' &&
-            item.videoId.trim() &&
-            ((typeof item.name === 'string' && item.name.trim()) ||
-              (typeof item.title === 'string' && item.title.trim())),
-        )
-        .map((item) => ({
-          id: item.videoId,
-          name: typeof item.name === 'string' && item.name.trim() ? item.name : item.title || 'Unknown',
-          primaryArtists: credit(item),
-          image: [{ url: videoCover(item.thumbnails) }],
-          duration: item.duration || 0,
-          source: 'youtube',
-        }));
-    },
-  },
-};
 
 export const MOODS = [
   { id: 'm1', name: 'Party', color: '#e57373', query: 'Party Hits' },
@@ -198,58 +122,8 @@ export async function fetchLaunch(
   }
 }
 
-// Home-feed songs carry no stream URL, so look the song up (by id, then by title) to get a playable one.
-export async function resolveSong(it: CatalogItem, signal?: AbortSignal): Promise<Track | null> {
-  try {
-    const r = await fetch(`${API_BASE}/songs?id=${encodeURIComponent(it.id)}`, { signal }).then((x) => x.json());
-    const records = catalogList(Array.isArray(r?.data) ? r.data : (r?.data?.songs ?? [r?.data]));
-    const d = records.find((song) => String(song.id) === String(it.id));
-    if (d?.downloadUrl?.length)
-      return {
-        id: String(d.id),
-        name: d.name,
-        ...songMetadata(d),
-        primaryArtists: credit(d),
-        artistId: artistIdOf(d),
-        image: d.image,
-        downloadUrl: d.downloadUrl,
-        duration: d.duration,
-        source: 'saavn',
-      };
-  } catch {
-    /* fall through to search */
-  }
-  if (signal?.aborted) return null;
-  const found = await APIs.saavn.search(`${it.name} ${(it.subtitle || '').split(' - ')[0]}`, signal);
-  return found.find((x) => String(x.id) === String(it.id)) || null;
-}
-
-// Combine caller cancellation and a timeout, including on browsers without AbortSignal.any.
-function timedRequest(ms: number, parent?: AbortSignal) {
-  const controller = new AbortController();
-  const cancel = () => controller.abort();
-  if (parent?.aborted) cancel();
-  else parent?.addEventListener('abort', cancel, { once: true });
-  const timer = setTimeout(cancel, ms);
-  return {
-    signal: controller.signal,
-    close: () => {
-      clearTimeout(timer);
-      parent?.removeEventListener('abort', cancel);
-    },
-  };
-}
-
-export async function fetchJson(url: string, ms = 8000, parent?: AbortSignal): Promise<CatalogResponse> {
-  const request = timedRequest(ms, parent);
-  try {
-    const response = await fetch(url, { signal: request.signal });
-    if (!response.ok) return {};
-    const data = await response.json();
-    return isRecord(data) && data.success !== false ? data : {};
-  } catch {
-    return {};
-  } finally {
-    request.close();
-  }
+// Launch tiles have no stream metadata. Never substitute a similarly titled recording.
+export function resolveSong(it: CatalogItem, signal?: AbortSignal): Promise<Track | null> {
+  const name = [it.name, (it.subtitle || '').split(' - ')[0]].filter(Boolean).join(' ');
+  return resolveRecording(APIs, { source: it.source ?? 'saavn', id: String(it.id), name }, signal);
 }

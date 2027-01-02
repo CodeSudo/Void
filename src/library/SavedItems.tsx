@@ -1,5 +1,5 @@
 import { PlaylistCover } from './PlaylistAppearance';
-import { usePages } from '../ui/usePages';
+import { TrackList } from '../ui/TrackList';
 import { createPortal } from 'react-dom';
 import { useMemo, useState } from 'react';
 import { type Playlist } from '../domain/music';
@@ -83,7 +83,6 @@ export function SmartPlaylists({
   );
   const current = rules[selected];
   const songs = useMemo(() => (current ? smartSongs(current, sources) : []), [current, sources]);
-  const page = usePages(songs.length, 'Smart playlist songs');
   const dismiss = () => setDraft(null);
   function edit(i: number) {
     setIndex(i);
@@ -106,7 +105,6 @@ export function SmartPlaylists({
             aria-pressed={selected === i}
             onClick={() => {
               setSelected(i);
-              page.show(0);
             }}
           >
             {rule.name}
@@ -131,12 +129,9 @@ export function SmartPlaylists({
             </button>
           </div>
           {songs.length ? (
-            <>
-              {page.controls}
-              <div className="rows one">
-                {songs.slice(page.start, page.end).map((s, i) => row(s, page.start + i, songs))}
-              </div>
-            </>
+            <TrackList length={songs.length} label="Smart playlist songs">
+              {(i) => row(songs[i], i, songs)}
+            </TrackList>
           ) : (
             <p className="empty">No matches yet. Try fewer filters.</p>
           )}
